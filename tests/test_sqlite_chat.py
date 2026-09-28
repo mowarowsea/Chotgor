@@ -79,14 +79,26 @@ class TestChatSessionCRUD:
         """セッションを削除後、取得できなくなること。"""
         sid = str(uuid.uuid4())
         sqlite_store.create_chat_session(session_id=sid, model_id="alice@gemini")
-        ok = sqlite_store.delete_chat_session(sid)
-        assert ok is True
+        deleted = sqlite_store.delete_chat_session(sid)
+        assert deleted == []
         assert sqlite_store.get_chat_session(sid) is None
 
-    def test_delete_nonexistent_returns_false(self, sqlite_store):
-        """存在しないセッションの削除は False を返すこと。"""
+    def test_delete_nonexistent_returns_none(self, sqlite_store):
+        """存在しないセッションの削除は None を返すこと。"""
         result = sqlite_store.delete_chat_session("no-such-id")
-        assert result is False
+        assert result is None
+
+    def test_delete_session_returns_deleted_message_ids(self, sqlite_store):
+        """セッション削除は消したメッセージIDを返すこと（chat_turns 掃除用）。"""
+        sid = str(uuid.uuid4())
+        sqlite_store.create_chat_session(session_id=sid, model_id="alice@gemini")
+        mids = [str(uuid.uuid4()) for _ in range(2)]
+        for mid in mids:
+            sqlite_store.create_chat_message(
+                message_id=mid, session_id=sid, role="user", content="x"
+            )
+        deleted = sqlite_store.delete_chat_session(sid)
+        assert sorted(deleted) == sorted(mids)
 
 
 # --- ChatMessage CRUD ---
@@ -234,9 +246,9 @@ class TestDeleteChatMessagesFrom:
         sid = self._make_session(sqlite_store)
         ids = self._add_messages(sqlite_store, sid, 4)
 
-        ok = sqlite_store.delete_chat_messages_from(sid, ids[0])
+        deleted = sqlite_store.delete_chat_messages_from(sid, ids[0])
 
-        assert ok is True
+        assert deleted == ids
         assert sqlite_store.list_chat_messages(sid) == []
 
     def test_delete_from_middle_removes_from_pivot_onwards(self, sqlite_store):
@@ -248,9 +260,10 @@ class TestDeleteChatMessagesFrom:
         sid = self._make_session(sqlite_store)
         ids = self._add_messages(sqlite_store, sid, 4)
 
-        ok = sqlite_store.delete_chat_messages_from(sid, ids[2])
+        deleted = sqlite_store.delete_chat_messages_from(sid, ids[2])
 
-        assert ok is True
+        # 消したIDを返す（API 層が LanceDB chat_turns の掃除に使う）
+        assert deleted == ids[2:]
         remaining = sqlite_store.list_chat_messages(sid)
         assert len(remaining) == 2
         assert [m.id for m in remaining] == [ids[0], ids[1]]
@@ -260,24 +273,24 @@ class TestDeleteChatMessagesFrom:
         sid = self._make_session(sqlite_store)
         ids = self._add_messages(sqlite_store, sid, 3)
 
-        ok = sqlite_store.delete_chat_messages_from(sid, ids[-1])
+        deleted = sqlite_store.delete_chat_messages_from(sid, ids[-1])
 
-        assert ok is True
+        assert deleted == [ids[-1]]
         remaining = sqlite_store.list_chat_messages(sid)
         assert len(remaining) == 2
         assert ids[-1] not in [m.id for m in remaining]
 
-    def test_returns_false_for_nonexistent_message_id(self, sqlite_store):
-        """存在しないメッセージIDを指定した場合は False を返すこと。"""
+    def test_returns_none_for_nonexistent_message_id(self, sqlite_store):
+        """存在しないメッセージIDを指定した場合は None を返すこと。"""
         sid = self._make_session(sqlite_store)
         self._add_messages(sqlite_store, sid, 2)
 
-        ok = sqlite_store.delete_chat_messages_from(sid, "no-such-message-id")
+        deleted = sqlite_store.delete_chat_messages_from(sid, "no-such-message-id")
 
-        assert ok is False
+        assert deleted is None
 
-    def test_returns_false_for_message_in_different_session(self, sqlite_store):
-        """別セッションに属するメッセージIDを指定した場合は False を返し、
+    def test_returns_none_for_message_in_different_session(self, sqlite_store):
+        """別セッションに属するメッセージIDを指定した場合は None を返し、
         対象外セッションのメッセージは削除されないこと。"""
         sid_a = self._make_session(sqlite_store)
         sid_b = self._make_session(sqlite_store)
@@ -285,9 +298,9 @@ class TestDeleteChatMessagesFrom:
         ids_b = self._add_messages(sqlite_store, sid_b, 2)
 
         # sid_b のメッセージIDを sid_a に対して指定する（クロスセッション）
-        ok = sqlite_store.delete_chat_messages_from(sid_a, ids_b[0])
+        deleted = sqlite_store.delete_chat_messages_from(sid_a, ids_b[0])
 
-        assert ok is False
+        assert deleted is None
         # sid_b のメッセージは無傷であること
         assert len(sqlite_store.list_chat_messages(sid_b)) == 2
 

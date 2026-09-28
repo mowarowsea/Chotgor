@@ -230,6 +230,15 @@ frontend useChat
   `docs/planned/chat_turn_variants_plan.md`。
   発話そのものを書き換える**編集**は従来どおり「以降を削除して再送」（発話が変わる以上、
   それに対して引いた応答は無効なので残さない）。
+- **`chat_messages` から物理削除した行は LanceDB `chat_turns` からも消す**。
+  対象は編集・末尾削除ボタン（`DELETE /sessions/{sid}/messages/from/{mid}`）、
+  過去ターンからの引き直し（物理削除フォールバック）、セッション削除
+  （`DELETE /sessions/{sid}`）の4経路。ストアの `delete_chat_messages_from` /
+  `delete_chat_session` は消した `chat_messages.id` のリストを返し（対象なしは `None`）、
+  API 層がそれを `LanceStore.delete_chat_turns` へバックグラウンドで渡す
+  （枝切替と同じ `_variant_vector_lock` で直列化）。これを怠ると、画面からは消えた発話が
+  `power_recall` の会話履歴想起にだけ残り続ける。退避応答（`chat_message_variants`）は
+  退避時点でベクトルから外れているので、削除時に改めて消す必要はない。
 - tool-use 対応プロバイダーはネイティブ function calling、非対応（Claude CLI / Ollama 等）は
   `lib/tag_parser.py` による `[TAG:...]` 抽出でツールを実行する（二経路ある点に注意）。
 - claude_cli プロバイダーだけは特殊で、CLI を subprocess 起動し MCP（mcp_server.py）経由で

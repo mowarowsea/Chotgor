@@ -63,8 +63,14 @@ class ChatStoreMixin:
             session.refresh(obj)
             return obj
 
-    def delete_chat_session(self, session_id: str) -> bool:
-        """チャットセッションとそのメッセージ・添付レコードを削除する。"""
+    def delete_chat_session(self, session_id: str) -> list[str] | None:
+        """チャットセッションとそのメッセージ・添付レコードを削除する。
+
+        Returns:
+            削除した chat_messages.id のリスト（メッセージ0件なら空リスト）。
+            セッションが存在しなければ None。呼び出し側は LanceDB chat_turns の
+            掃除にこのリストを使う。
+        """
         with self.get_session() as session:
             from backend.repositories.sqlite.store import (
                 ChatAttachment, ChatMessage, ChatMessageVariant, ChatSession,
@@ -88,10 +94,10 @@ class ChatStoreMixin:
             obj = session.get(ChatSession, session_id)
             if not obj:
                 session.commit()
-                return False
+                return None
             session.delete(obj)
             session.commit()
-            return True
+            return message_ids
 
     # --- Chat Messages ---
 
@@ -330,11 +336,17 @@ class ChatStoreMixin:
             )
             return rows
 
-    def delete_chat_messages_from(self, session_id: str, message_id: str) -> bool:
+    def delete_chat_messages_from(
+        self, session_id: str, message_id: str
+    ) -> list[str] | None:
         """指定メッセージ以降（自身を含む）をすべて削除する。
 
         消えるユーザ発話を起点とする退避応答（chat_message_variants）も一緒に消す。
         発話が変わる／なくなる以上、それに対して引いた応答は無効なため。
+
+        Returns:
+            削除した chat_messages.id のリスト。指定メッセージがセッション内に
+            なければ None。呼び出し側は LanceDB chat_turns の掃除にこのリストを使う。
         """
         with self.get_session() as session:
             from backend.repositories.sqlite.store import ChatMessage, ChatMessageVariant
@@ -348,7 +360,7 @@ class ChatStoreMixin:
                 )
             ]
             if message_id not in all_ids:
-                return False
+                return None
             pivot_idx = all_ids.index(message_id)
             ids_to_delete = all_ids[pivot_idx:]
             session.query(ChatMessage).filter(
@@ -362,7 +374,7 @@ class ChatStoreMixin:
                 session, "chat_messages", ids_to_delete
             )
             session.commit()
-            return True
+            return ids_to_delete
 
     # --- Chat Message Variants（1on1 レスポンスガチャ）---
     # docs/planned/chat_turn_variants_plan.md。選ばれなかった応答は chat_messages から
