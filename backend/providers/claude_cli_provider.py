@@ -246,7 +246,11 @@ def _clean_env() -> dict:
 
 
 def _parse_stream_json(raw: str) -> str:
-    """Extract assistant text from Claude CLI stream-json output."""
+    """Claude CLI stream-json 出力から本文テキストを抽出する。
+
+    催促後の書き直しの除去を逐次表示と揃えるため、_StreamChunkParser を通す。
+    """
+    parser = _StreamChunkParser()
     collected = ""
     for line in raw.splitlines():
         line = line.strip()
@@ -256,11 +260,9 @@ def _parse_stream_json(raw: str) -> str:
             event = json.loads(line)
         except json.JSONDecodeError:
             continue
-        etype = event.get("type")
-        if etype == "assistant":
-            for block in event.get("message", {}).get("content", []):
-                if block.get("type") == "text":
-                    collected += block["text"]
+        for ctype, text in parser.feed(event):
+            if ctype == "text":
+                collected += text
     return collected
 
 
@@ -321,6 +323,18 @@ def _extract_thinking_from_stream_json(raw: str) -> str:
     return collected
 
 
+def _is_no_visible_output_nudge(event: dict) -> bool:
+    """CLI が差し込む「可視出力が無かった」催促の合成 user メッセージかを判定する。
+
+    isSynthetic は他の合成メッセージ（出力上限での続行指示等）にも付き得るため、
+    文言でも絞る。文言が変わったら判定が外れ、従来どおり本文が二重になるだけ。
+    """
+    if not event.get("isSynthetic"):
+        return False
+    content = (event.get("message") or {}).get("content")
+    return "no visible output" in _content_text(content)
+
+
 class _StreamChunkParser:
     """stream-json のイベント列から表示用の型付きチャンク（"text" / "thinking"）を切り出す。
 
@@ -329,14 +343,33 @@ class _StreamChunkParser:
     差分を流したメッセージの assistant イベントは捨て、差分が来なかったメッセージ
     （partial 非対応の CLI 等）だけ assistant イベントから拾う。判定は message.id 単位
     （content_block_delta 自体は id を持たないため、直前の message_start の id に紐付ける）。
+
+    CLI は「本文 → ツール → thinking だけで終了」のとき、ターン全体では本文を出していても
+    最終メッセージに可視出力が無いと見なし、合成 user メッセージで催促する。催促を受けた
+    キャラは本文を丸ごと書き直すため、本文が出た後の催促以降の text は捨てる
+    （最初に書いた本文を正とする。thinking はログ用に残す）。
     """
 
     def __init__(self) -> None:
         self._current_id: str | None = None
         self._streamed_ids: set[str] = set()
+        self._text_emitted = False
+        self._suppress_text = False
 
     def feed(self, event: dict) -> list[tuple[str, str]]:
+        chunks = self._feed(event)
+        if self._suppress_text:
+            chunks = [c for c in chunks if c[0] != "text"]
+        if any(c[0] == "text" for c in chunks):
+            self._text_emitted = True
+        return chunks
+
+    def _feed(self, event: dict) -> list[tuple[str, str]]:
         etype = event.get("type")
+        if etype == "user":
+            if self._text_emitted and _is_no_visible_output_nudge(event):
+                self._suppress_text = True
+            return []
         if etype == "stream_event":
             inner = event.get("event") or {}
             itype = inner.get("type")

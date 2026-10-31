@@ -15,7 +15,11 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from backend.providers.claude_cli_provider import ClaudeCliProvider, _StreamChunkParser
+from backend.providers.claude_cli_provider import (
+    ClaudeCliProvider,
+    _parse_stream_json,
+    _StreamChunkParser,
+)
 from backend.services.chat.models import ChatRequest, Message
 from backend.services.chat.service import ChatService
 
@@ -108,6 +112,82 @@ class TestStreamChunkParser:
             {"type": "result", "result": "x"},
         ])
         assert chunks == []
+
+
+_NUDGE = {
+    "type": "user",
+    "message": {"role": "user", "content": [{
+        "type": "text",
+        "text": "[Your previous response had no visible output. "
+                "Please continue and produce a user-visible response.]",
+    }]},
+    "isSynthetic": True,
+}
+
+
+class TestNoVisibleOutputNudge:
+    """CLI の「可視出力なし」催促で本文が二重になる問題への対策を検証する。
+
+    実例（debug/0838f6d6）: はるが本文を書いた後に post_working_memory_thread を呼び、
+    ツール結果を受けて thinking だけで end_turn した。CLI は最終メッセージだけを見て
+    「出力なし」と判断し、isSynthetic な user メッセージで催促 → はるが同じ本文を
+    書き直し、フロント表示・chat_messages 保存・次回の履歴まで本文が二重になった。
+    対策は「本文が出た後の催促」以降の text を捨てること。逆に、本文がまだ一度も
+    出ていない状態での催促は正当な続行なので、その後の本文は残す必要がある。
+    """
+
+    def _scenario(self, before_text: str | None) -> list[dict]:
+        events: list[dict] = [_message_start("m1")]
+        if before_text:
+            events.append(_text_delta(before_text))
+        events += [
+            _assistant("m1", [{"type": "tool_use", "id": "t1", "name": "x", "input": {}}]),
+            {"type": "user", "message": {"content": [{"type": "tool_result"}]}},
+            _message_start("m2"),
+            _thinking_delta("もう言うことはない"),
+            _NUDGE,
+            _message_start("m3"),
+            _thinking_delta("催促された"),
+            _text_delta("書き直し"),
+            _assistant("m3", [{"type": "text", "text": "書き直し"}]),
+        ]
+        return events
+
+    def _feed_all(self, events: list[dict]) -> list[tuple[str, str]]:
+        parser = _StreamChunkParser()
+        out: list[tuple[str, str]] = []
+        for ev in events:
+            out.extend(parser.feed(ev))
+        return out
+
+    def test_rewrite_after_nudge_is_dropped_when_text_already_emitted(self):
+        """本文が出た後の催促以降は text を捨て、thinking は残すこと。"""
+        chunks = self._feed_all(self._scenario("最初の本文"))
+        assert chunks == [
+            ("text", "最初の本文"),
+            ("thinking", "もう言うことはない"),
+            ("thinking", "催促された"),
+        ]
+
+    def test_text_after_nudge_is_kept_when_nothing_emitted_yet(self):
+        """本文ゼロでの催促は正当な続行なので、その後の本文を残すこと。"""
+        chunks = self._feed_all(self._scenario(None))
+        assert ("text", "書き直し") in chunks
+
+    def test_other_synthetic_user_message_does_not_suppress(self):
+        """文言の違う合成メッセージ（出力上限での続行等）では抑止しないこと。"""
+        other = {**_NUDGE, "message": {"content": [{"type": "text", "text": "Resume directly."}]}}
+        chunks = self._feed_all([
+            _message_start("m1"), _text_delta("前半"),
+            other,
+            _message_start("m2"), _text_delta("後半"),
+        ])
+        assert chunks == [("text", "前半"), ("text", "後半")]
+
+    def test_parse_stream_json_applies_same_rule(self):
+        """一括経路（_parse_stream_json）も催促後の書き直しを除去すること。"""
+        raw = "\n".join(json.dumps(e, ensure_ascii=False) for e in self._scenario("最初の本文"))
+        assert _parse_stream_json(raw) == "最初の本文"
 
 
 def _mock_proc(events: list[dict]) -> MagicMock:

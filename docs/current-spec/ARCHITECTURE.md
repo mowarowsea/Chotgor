@@ -270,6 +270,11 @@ frontend useChat
     トークン差分（`stream_event` の text_delta / thinking_delta）と完成版 `assistant`
     イベントを二重に出すので、`_StreamChunkParser` が message.id 単位で差分を流した
     メッセージの完成版を捨てる（差分が来なかったメッセージだけ完成版から拾う）。
+    また CLI は、ツール呼び出し後の最終メッセージが thinking だけで終わると
+    合成 user メッセージ（`isSynthetic: true`、"…no visible output…"）で催促し、
+    キャラは既に書いた本文を書き直してしまう。同じパーサが、催促より前に本文が
+    出ていればそれ以降の text を捨てる（最初に書いた本文を正とする。thinking は残す）。
+    文言一致で判定するため、CLI が文言を変えたら従来どおり二重になる（安全側に倒れる）。
     バッチ処理（`ask_character_with_tools` 等）は従来どおり一括の `generate_with_tools()`。
     in-process でツールループを回すプロバイダー（Anthropic 等）は途中にツール実行が挟まる
     ため逐次化していない。
