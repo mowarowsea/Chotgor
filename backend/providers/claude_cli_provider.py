@@ -242,6 +242,12 @@ def _clean_env() -> dict:
     # 自動メモリ（~/.claude/projects/.../memory/MEMORY.md）の読み込みを無効化し、
     # システムプロンプトへの不要な注入を防いでトークン消費を削減する。
     env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"
+    # claude.ai アカウント側のコネクタ（Claude Docs / Gmail / Calendar / Drive 等）の
+    # 自動同期を止める。これらは --strict-mcp-config 無しの起動だと chotgor MCP と一緒に
+    # 接続され、開発者向けの命令口調なサーバ指示がキャラクターの system prompt に毎ターン
+    # 混入する。未認証コネクタは init の mcp_servers に connected 以外で並ぶため、
+    # MCP 接続レースガード（_mcp_pending_in_init）の誤リトライ要因にもなりうる。
+    env["ENABLE_CLAUDEAI_MCP_SERVERS"] = "false"
     return env
 
 
