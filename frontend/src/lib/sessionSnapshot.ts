@@ -19,8 +19,6 @@ import type { ChatMessage } from "../api";
 
 /** セッション内容の退避キー。 */
 const SNAPSHOT_KEY = "chotgor:session-snapshot";
-/** スクロール位置の退避キー。 */
-const SCROLL_KEY = "chotgor:scroll-pos";
 
 /** リロード復帰時に即描画するためのセッション画面状態。 */
 export interface SessionSnapshot {
@@ -30,13 +28,6 @@ export interface SessionSnapshot {
   messages: ChatMessage[];
   reasoningMap: Record<string, string>;
   msgLogIds: Record<string, string>;
-}
-
-/** 退避したスクロール位置。 */
-export interface ScrollPos {
-  scrollTop: number;
-  /** 最下部付近を見ていたか。true なら復元せず最新へ寄せる。 */
-  atBottom: boolean;
 }
 
 /**
@@ -67,28 +58,6 @@ export function saveSessionSnapshot(snap: SessionSnapshot): void {
 export function clearSessionSnapshot(): void {
   try {
     sessionStorage.removeItem(SNAPSHOT_KEY);
-  } catch {
-    // 同上。
-  }
-}
-
-/** 指定セッションのスクロール位置を取り出す。別セッションのものなら null。 */
-export function loadScrollPos(sessionId: string): ScrollPos | null {
-  try {
-    const raw = sessionStorage.getItem(SCROLL_KEY);
-    if (!raw) return null;
-    const saved = JSON.parse(raw) as ScrollPos & { sessionId: string };
-    if (saved.sessionId !== sessionId) return null;
-    return { scrollTop: saved.scrollTop, atBottom: saved.atBottom };
-  } catch {
-    return null;
-  }
-}
-
-/** スクロール位置を退避する。失敗は無視する。 */
-export function saveScrollPos(sessionId: string, pos: ScrollPos): void {
-  try {
-    sessionStorage.setItem(SCROLL_KEY, JSON.stringify({ sessionId, ...pos }));
   } catch {
     // 同上。
   }

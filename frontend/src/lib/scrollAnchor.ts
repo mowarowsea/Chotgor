@@ -26,3 +26,53 @@ export function scrollAnchorToTop(
     FLOATING_HEADER_OFFSET;
   container.scrollTo({ top, behavior });
 }
+
+/** 開いた直後に起点を留め直し続ける時間。画像・Markdown 等の遅れた高さ変化を吸収する。 */
+const PIN_DURATION_MS = 3000;
+
+/**
+ * `anchor` を上端へ寄せ、しばらくのあいだ毎フレーム位置を確かめて、ずれたら寄せ直す。
+ *
+ * 一度だけ寄せても、その後に起点より上のバブルの高さが伸びる（画像の読み込み・
+ * Markdown や推論ブロックの描画など）と表示が下へ押し出され、古いターンが見えてしまう。
+ * ResizeObserver ではなく rAF で測るのは、シナリオのラッパーが display: contents で
+ * 監視対象の箱を持たないなど、DOM 構造に依存したくないため。
+ *
+ * ユーザが自分でスクロールし始めた時点（wheel / touch / キー / ポインタ）か、
+ * 一定時間経過・起点が DOM から外れた時点で解除する。
+ * 呼び出し側は、送信開始など別のスクロール制御が始まるときに戻り値で解除すること。
+ */
+export function pinAnchorToTop(container: HTMLElement, anchor: Element): () => void {
+  let frame = 0;
+  const deadline = performance.now() + PIN_DURATION_MS;
+  const stop = () => {
+    cancelAnimationFrame(frame);
+    for (const ev of USER_SCROLL_EVENTS) container.removeEventListener(ev, stop);
+  };
+  const tick = () => {
+    if (!anchor.isConnected || performance.now() > deadline) {
+      stop();
+      return;
+    }
+    const offset =
+      anchor.getBoundingClientRect().top -
+      container.getBoundingClientRect().top -
+      FLOATING_HEADER_OFFSET;
+    // 最下端で止まっている（応答が短い）ときは offset が残り続けるので、
+    // 実際に動かせる余地があるときだけ寄せ直す。
+    const maxTop = container.scrollHeight - container.clientHeight;
+    if (Math.abs(offset) > 1 && !(offset > 0 && container.scrollTop >= maxTop - 1)) {
+      container.scrollTop += offset;
+    }
+    frame = requestAnimationFrame(tick);
+  };
+  for (const ev of USER_SCROLL_EVENTS) {
+    container.addEventListener(ev, stop, { passive: true });
+  }
+  scrollAnchorToTop(container, anchor, "auto");
+  frame = requestAnimationFrame(tick);
+  return stop;
+}
+
+/** ユーザ自身がスクロールを始めたとみなすイベント。scroll は自前の寄せ直しでも出るので含めない。 */
+const USER_SCROLL_EVENTS = ["wheel", "touchstart", "keydown", "pointerdown"] as const;

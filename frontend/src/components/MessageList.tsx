@@ -2,13 +2,11 @@
  * メッセージ一覧表示共通コンポーネント。
  * メッセージのループ表示、自動スクロール、キャラクターごとのカラー設定、考え中インジケーターを管理する。
  */
-import { useCallback, useEffect, useRef } from "react";
-import type { UIEvent } from "react";
+import { useEffect, useRef } from "react";
 import type { Attachment, ChatMessage } from "../api";
 import { CharacterBubble, CharacterAvatar, CharacterMessageRow, UserBubble, ThinkingBlock, Bubble } from "./ChatBubbles";
 import { useHeaderVisibilityOnScroll } from "../hooks/useHeaderVisibilityOnScroll";
-import { scrollAnchorToTop } from "../lib/scrollAnchor";
-import { loadScrollPos, saveScrollPos } from "../lib/sessionSnapshot";
+import { pinAnchorToTop, scrollAnchorToTop } from "../lib/scrollAnchor";
 
 interface Props {
     /** 表示するメッセージ一覧 */
@@ -92,36 +90,16 @@ export default function MessageList({
     translucentBubbles = false,
 }: Props) {
     const bottomRef = useRef<HTMLDivElement>(null);
-    /** スクロールコンテナ。位置の退避・復元に使う。 */
+    /** スクロールコンテナ。起点の位置合わせに使う。 */
     const scrollRef = useRef<HTMLDivElement>(null);
-    /** 位置復元を済ませたセッションID。セッションごとに 1 回だけ復元するための番人。 */
+    /** 開いた直後の位置合わせを済ませたセッションID。セッションごとに 1 回だけ行うための番人。 */
     const restoredForRef = useRef<string | null>(null);
-    /** 退避処理の多重予約を防ぐフラグ（スクロールは連続発火するため rAF で間引く）。 */
-    const savePendingRef = useRef(false);
+    /** 開いた直後の起点留め直しの解除関数。次のスクロール制御が始まったら止める。 */
+    const unpinRef = useRef<(() => void) | null>(null);
     /** 直前の描画時点の sending。送信中→完了の切り替わりを検出するために持つ。 */
     const prevSendingRef = useRef(sending);
     /** スクロールに応じてヘッダー表示状態を判定する onScroll ハンドラ。 */
     const handleScroll = useHeaderVisibilityOnScroll(onHeaderVisibilityChange);
-
-    /**
-     * ヘッダー表示判定に加えて、スクロール位置を退避する onScroll ハンドラ。
-     * 1 フレームに 1 回へ間引く（sessionStorage への書き込みが毎イベント走るのを避ける）。
-     */
-    const handleScrollAndSave = useCallback((e: UIEvent<HTMLDivElement>) => {
-        handleScroll(e);
-        const el = e.currentTarget;
-        if (!sessionId || savePendingRef.current) return;
-        savePendingRef.current = true;
-        requestAnimationFrame(() => {
-            savePendingRef.current = false;
-            saveScrollPos(sessionId, {
-                scrollTop: el.scrollTop,
-                // 最下部付近なら位置ではなく「最新を見ていた」として扱う。
-                // 復帰後にメッセージが増えていても最新に追従させたいため。
-                atBottom: el.scrollHeight - el.scrollTop - el.clientHeight < 80,
-            });
-        });
-    }, [handleScroll, sessionId]);
 
     /**
      * キャラクター別配色バブル（cb0〜cb9）を使うかどうか。
@@ -134,9 +112,10 @@ export default function MessageList({
      *
      * 例外は 2 つで、どちらも最後のユーザ発話を画面上端へ寄せる（長い応答を頭から読めるように）:
      *   - 応答が出揃った瞬間（送信中→完了）。smooth で動かす。
-     *   - セッションを開いた最初の 1 回（リロード・サイドバーからの切替）。ぱっと出す。
-     *     ただし退避した位置があればそこへ戻す（過去ログを読んでいる最中にリロードされても、
-     *     読んでいた場所に戻る）。
+     *   - セッションを開いた最初の 1 回（リロード・サイドバーからの切替）。ぱっと出し、
+     *     しばらくは上側の高さが後から伸びても起点を上端に留め直す（pinAnchorToTop）。
+     *     スクロール位置の退避・復元はしない。px 値の復元は描画途中の高さに左右されて
+     *     数ターン前を映してしまうため、常に直近の起点へ寄せる方に倒した。
      * 応答が短ければスクロール量が足りずに最下部のまま止まるので、従来と同じ見た目になる。
      *
      * 依存は messages そのものではなく末尾 id にする。スナップショット描画のあとの
@@ -149,6 +128,8 @@ export default function MessageList({
         const justFinished = prevSendingRef.current && !sending;
         prevSendingRef.current = sending;
         const container = scrollRef.current;
+        unpinRef.current?.();
+        unpinRef.current = null;
         const lastUserBubble = () => {
             const userBubbles = container?.querySelectorAll<HTMLElement>("[data-user-bubble]");
             return userBubbles?.[userBubbles.length - 1] ?? null;
@@ -162,14 +143,9 @@ export default function MessageList({
                 bottomRef.current?.scrollIntoView({ behavior: "auto" });
                 return;
             }
-            const saved = loadScrollPos(sessionId);
-            if (container && saved && !saved.atBottom) {
-                container.scrollTop = saved.scrollTop;
-                return;
-            }
             const anchor = lastUserBubble();
             if (container && anchor) {
-                scrollAnchorToTop(container, anchor, "auto");
+                unpinRef.current = pinAnchorToTop(container, anchor);
                 return;
             }
             bottomRef.current?.scrollIntoView({ behavior: "auto" });
@@ -183,11 +159,14 @@ export default function MessageList({
         bottomRef.current?.scrollIntoView({ behavior: "smooth" });
     }, [lastMessageId, messagesSessionId, sending, streamingContent, waitingCharacter, sessionId]);
 
+    // アンマウント時に留め直しを止める（rAF とリスナーを残さない）。
+    useEffect(() => () => unpinRef.current?.(), []);
+
     return (
         <div
             ref={scrollRef}
             className={"flex-1 overflow-y-auto overflow-x-hidden" + (translucentBubbles ? " ch-face-to-face-bg" : "")}
-            onScroll={handleScrollAndSave}
+            onScroll={handleScroll}
         >
           {/* pt-16: 浮遊ヘッダー分の上余白。 */}
           <div className="max-w-[760px] mx-auto px-4 sm:px-6 pt-16 pb-6 space-y-3">

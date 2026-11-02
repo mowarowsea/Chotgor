@@ -39,7 +39,7 @@ import {
   UserBubble,
 } from "../ChatBubbles";
 import type { ActionHandler } from "../ChatBubbles";
-import { scrollAnchorToTop } from "../../lib/scrollAnchor";
+import { pinAnchorToTop, scrollAnchorToTop } from "../../lib/scrollAnchor";
 import MessageInput from "../MessageInput";
 import { findLatestSendStart, trimEnd } from "./helpers";
 import { NpcDetailDialog } from "./npc";
@@ -194,10 +194,15 @@ function ScenarioChatViewInner({
    * 下の「応答完了時の起点スクロール」が打ち消されてしまう。
    */
   const pendingDep = pendingBubbles.length > 0 ? pendingBubbles : null;
+  /** 開いた直後の起点留め直しの解除関数。ターンが増えたら最下端追従へ譲る。 */
+  const unpinRef = useRef<(() => void) | null>(null);
   useEffect(() => {
+    unpinRef.current?.();
+    unpinRef.current = null;
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [lastTurnId, pendingDep]);
+  useEffect(() => () => unpinRef.current?.(), []);
 
   /** ターン id のバブルを画面上端へ寄せる。見つからなければ何もしない（最下端のまま）。 */
   const scrollTurnToTop = useCallback((turnId: string, behavior: ScrollBehavior) => {
@@ -245,7 +250,8 @@ function ScenarioChatViewInner({
 
   /**
    * セッションを開いた最初の 1 回（リロード・サイドバーからの切替）も、
-   * 直近の送信の起点を画面上端へ寄せる。こちらは smooth にせずぱっと出す。
+   * 直近の送信の起点を画面上端へ寄せる。こちらは smooth にせずぱっと出し、
+   * しばらくは上側の高さが後から伸びても起点を上端に留め直す（pinAnchorToTop）。
    */
   const initialScrolledForRef = useRef<string | null>(null);
   useEffect(() => {
@@ -256,8 +262,13 @@ function ScenarioChatViewInner({
     initialScrolledForRef.current = session.id;
     // 空のセッションで初回送信したときなど。生成中は最下端追従に任せる。
     if (sending) return;
-    scrollTurnToTop(findLatestSendStart(turns).id, "auto");
-  }, [session.id, turns, sending, scrollTurnToTop]);
+    const el = scrollRef.current;
+    // ラッパーは display: contents で箱を持たないので、中身の要素で位置を測る。
+    const anchor = el
+      ?.querySelector(`[data-turn-id="${findLatestSendStart(turns).id}"]`)
+      ?.firstElementChild;
+    if (el && anchor) unpinRef.current = pinAnchorToTop(el, anchor);
+  }, [session.id, turns, sending]);
 
   /**
    * 遡り読み込みで先頭に追加されたぶん、見ている位置がずれないよう補正する。
