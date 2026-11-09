@@ -302,3 +302,117 @@ class TestDeleteChatMessagesFrom:
 
         # sid_b の全メッセージは残っていること
         assert len(sqlite_store.list_chat_messages(sid_b)) == 3
+
+
+# --- list_chat_messages の直近ウィンドウ・遡り読み込み ---
+
+class TestListChatMessagesWindow:
+    """list_chat_messages の `limit` / `before_id`（1on1 履歴ウィンドウ）を検証する。
+
+    scenario_history_perf_plan.md「1on1 への横展開」。`chat_messages` には turn_index が
+    無いので、カーソルは `(created_at, rowid)` の複合キーで切る。
+    """
+
+    def _make_session(self, store):
+        sid = str(uuid.uuid4())
+        store.create_chat_session(session_id=sid, model_id="alice@gemini")
+        return sid
+
+    def _add_messages(self, store, session_id, count):
+        ids = []
+        for i in range(count):
+            mid = str(uuid.uuid4())
+            store.create_chat_message(
+                message_id=mid, session_id=session_id,
+                role="user" if i % 2 == 0 else "character", content=f"msg-{i}",
+            )
+            ids.append(mid)
+        return ids
+
+    def test_limit_returns_tail_in_ascending_order(self, sqlite_store):
+        """limit は末尾（新しい側）から数え、結果は昇順で返ること。"""
+        sid = self._make_session(sqlite_store)
+        ids = self._add_messages(sqlite_store, sid, 5)
+        window = sqlite_store.list_chat_messages(sid, limit=2)
+        assert [m.id for m in window] == ids[3:]
+
+    def test_limit_larger_than_count_returns_all(self, sqlite_store):
+        """件数より大きい limit は全件を返すこと。"""
+        sid = self._make_session(sqlite_store)
+        ids = self._add_messages(sqlite_store, sid, 3)
+        assert [m.id for m in sqlite_store.list_chat_messages(sid, limit=10)] == ids
+
+    def test_before_id_returns_window_just_before_anchor(self, sqlite_store):
+        """before_id はそのメッセージを含まず、手前の直近 limit 件を昇順で返すこと。"""
+        sid = self._make_session(sqlite_store)
+        ids = self._add_messages(sqlite_store, sid, 6)
+        window = sqlite_store.list_chat_messages(sid, limit=2, before_id=ids[4])
+        assert [m.id for m in window] == ids[2:4]
+
+    def test_paging_backwards_covers_everything_without_overlap(self, sqlite_store):
+        """before_id で遡り続けると全件を重複なく辿れること。"""
+        sid = self._make_session(sqlite_store)
+        ids = self._add_messages(sqlite_store, sid, 7)
+        seen = []
+        page = sqlite_store.list_chat_messages(sid, limit=3)
+        while page:
+            seen = [m.id for m in page] + seen
+            page = sqlite_store.list_chat_messages(sid, limit=3, before_id=page[0].id)
+        assert seen == ids
+
+    def _add_same_created_at(self, store, session_id, ids):
+        """ids の順で insert し、全行の created_at を同一時刻に揃える（同時刻衝突の再現）。"""
+        from datetime import datetime
+        from backend.repositories.sqlite.store import ChatMessage
+
+        for mid in ids:
+            store.create_chat_message(message_id=mid, session_id=session_id, role="user", content=mid)
+        same = datetime(2026, 1, 1, 0, 0, 0)
+        with store.get_session() as s:
+            s.query(ChatMessage).filter(ChatMessage.session_id == session_id).update({"created_at": same})
+            s.commit()
+
+    def test_same_created_at_keeps_insertion_order(self, sqlite_store):
+        """created_at が同一でも挿入順（rowid）で順序が定まり、カーソルがその順序で切れること。
+
+        id（乱数 UUID）を第 2 キーにすると、user 発話と預かり通知のように続けて insert した
+        行の前後が入れ替わる。id を辞書順と逆の順で入れて、挿入順が勝つことを確かめる。
+        """
+        sid = self._make_session(sqlite_store)
+        self._add_same_created_at(sqlite_store, sid, ["b", "a", "c"])
+
+        assert [m.id for m in sqlite_store.list_chat_messages(sid)] == ["b", "a", "c"]
+        assert [m.id for m in sqlite_store.list_chat_messages(sid, limit=1, before_id="a")] == ["b"]
+        assert [m.id for m in sqlite_store.list_chat_messages(sid, limit=5, before_id="c")] == ["b", "a"]
+        assert [m.id for m in sqlite_store.list_chat_messages(sid, limit=2)] == ["a", "c"]
+
+    def test_delete_from_uses_same_order_as_window(self, sqlite_store):
+        """同時刻の行でも「ここから削除」の境界がウィンドウの並びと一致すること。"""
+        sid = self._make_session(sqlite_store)
+        self._add_same_created_at(sqlite_store, sid, ["b", "a", "c"])
+
+        assert sqlite_store.delete_chat_messages_from(sid, "a") is True
+        assert [m.id for m in sqlite_store.list_chat_messages(sid)] == ["b"]
+
+    def test_get_last_chat_message_by_role(self, sqlite_store):
+        """get_last_chat_message は正本順の末尾を返し、role で絞れること。"""
+        sid = self._make_session(sqlite_store)
+        ids = self._add_messages(sqlite_store, sid, 4)  # user, character, user, character
+        assert sqlite_store.get_last_chat_message(sid).id == ids[3]
+        assert sqlite_store.get_last_chat_message(sid, role="user").id == ids[2]
+        assert sqlite_store.get_last_chat_message(str(uuid.uuid4())) is None
+
+    def test_unknown_before_id_raises(self, sqlite_store):
+        """このセッションに無い before_id は ValueError。"""
+        sid = self._make_session(sqlite_store)
+        self._add_messages(sqlite_store, sid, 2)
+        with pytest.raises(ValueError):
+            sqlite_store.list_chat_messages(sid, limit=2, before_id="no-such-id")
+
+    def test_before_id_from_other_session_raises(self, sqlite_store):
+        """別セッションのメッセージ ID をカーソルにしても使えないこと。"""
+        sid_a = self._make_session(sqlite_store)
+        sid_b = self._make_session(sqlite_store)
+        ids_b = self._add_messages(sqlite_store, sid_b, 1)
+        with pytest.raises(ValueError):
+            sqlite_store.list_chat_messages(sid_a, limit=2, before_id=ids_b[0])
