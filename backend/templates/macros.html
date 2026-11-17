@@ -53,3 +53,26 @@
     {% endfor %}
 </div>
 {%- endmacro %}
+
+
+{#- 画像トリミング用モーダル。1 ページに 1 つだけ置き、後ろで /static/crop.js を読む。
+    タイトルは openCropModal(file, {title}) が差し替える。 -#}
+{% macro ch_crop_modal() -%}
+<div id="crop-modal" class="crop-modal-overlay" style="display:none">
+    <div class="crop-modal-card">
+        <h3 id="crop-modal-title">画像をトリミング</h3>
+        <div class="crop-container">
+            <img id="crop-img" src="" alt="">
+        </div>
+        <div class="crop-zoom-row">
+            <span class="crop-zoom-label">縮小</span>
+            <input type="range" id="crop-zoom-slider" min="0" max="3" step="0.01" value="0" class="crop-zoom-slider">
+            <span class="crop-zoom-label">拡大</span>
+        </div>
+        <div class="crop-modal-actions">
+            <button type="button" class="ch-btn ch-btn--ghost" onclick="cancelCrop()">キャンセル</button>
+            <button type="button" class="ch-btn ch-btn--primary" onclick="confirmCrop()">確定</button>
+        </div>
+    </div>
+</div>
+{%- endmacro %}

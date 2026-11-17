@@ -7,7 +7,7 @@
 {% endblock %}
 
 {# 長い注意書きはラベル脇の ⓘ に畳む（インラインの ch-hint は一言だけに留める） #}
-{% from "macros.html" import ch_help, ch_swatches %}
+{% from "macros.html" import ch_help, ch_swatches, ch_crop_modal %}
 
 {% block content %}
 {# シナリオ設定テキスト（Scenario / Intro / PC・NPC の Description）で共通に使える
@@ -385,23 +385,7 @@
     {% endif %}
 
     {# クロップモーダル（バナー / NPC / PC アバターで共有。アスペクト比は呼び出し側が指定） #}
-    <div id="crop-modal" class="crop-modal-overlay" style="display:none">
-        <div class="crop-modal-card">
-            <h3 id="crop-modal-title">画像をトリミング</h3>
-            <div class="crop-container">
-                <img id="crop-img" src="" alt="">
-            </div>
-            <div class="crop-zoom-row">
-                <span class="crop-zoom-label">縮小</span>
-                <input type="range" id="crop-zoom-slider" min="0" max="3" step="0.01" value="0" class="crop-zoom-slider">
-                <span class="crop-zoom-label">拡大</span>
-            </div>
-            <div class="crop-modal-actions">
-                <button type="button" class="ch-btn ch-btn--ghost" onclick="cancelCrop()">キャンセル</button>
-                <button type="button" class="ch-btn ch-btn--primary" onclick="confirmCrop()">確定</button>
-            </div>
-        </div>
-    </div>
+    {{ ch_crop_modal() }}
 </div>
 
 <script>
@@ -424,76 +408,7 @@ function resetCustomSystemPrompt() {
         });
 }
 
-// ── 画像トリミング (Cropper.js / バナー・NPC・PC アバター共有) ──────────
-
-/** @type {Cropper|null} 現在のCropperインスタンス */
-var _cropper = null;
-/** @type {function|null} confirmCrop 時に呼ぶコールバック（canvas を受け取る） */
-var _cropCallback = null;
-/** @type {object|null} getCroppedCanvas へ渡す出力サイズ。形式: { width, height } */
-var _cropOutput = null;
-
-/**
- * クロップモーダルを開く。
- * @param {File} file 選択された画像ファイル
- * @param {object} opts 形式: { aspect, output: { width, height }, title }
- * @param {(canvas: HTMLCanvasElement) => void} callback 確定時に切り抜き canvas を受け取る
- */
-function openCropModal(file, opts, callback) {
-    var reader = new FileReader();
-    reader.onload = function (ev) {
-        var cropImg = document.getElementById('crop-img');
-        cropImg.src = ev.target.result;
-        document.getElementById('crop-modal-title').textContent = opts.title || '画像をトリミング';
-        document.getElementById('crop-modal').style.display = 'flex';
-
-        if (_cropper) { _cropper.destroy(); _cropper = null; }
-        _cropCallback = callback;
-        _cropOutput = opts.output;
-        _cropper = new Cropper(cropImg, {
-            aspectRatio: opts.aspect,
-            viewMode: 1,
-            dragMode: 'move',
-            autoCropArea: 0.85,
-            restore: false,
-            guides: false,
-            center: false,
-            highlight: false,
-            cropBoxMovable: false,
-            cropBoxResizable: false,
-            toggleDragModeOnDblclick: false,
-            ready() {
-                document.getElementById('crop-zoom-slider').value = 0;
-            },
-            zoom(e) {
-                document.getElementById('crop-zoom-slider').value = e.detail.ratio;
-            },
-        });
-    };
-    reader.readAsDataURL(file);
-}
-
-/** ズームスライダーの操作を Cropper に伝える。 */
-document.getElementById('crop-zoom-slider').addEventListener('input', function () {
-    if (_cropper) _cropper.zoomTo(parseFloat(this.value));
-});
-
-/** クロップをキャンセルしてモーダルを閉じる。 */
-function cancelCrop() {
-    document.getElementById('crop-modal').style.display = 'none';
-    if (_cropper) { _cropper.destroy(); _cropper = null; }
-    _cropCallback = null;
-    _cropOutput = null;
-}
-
-/** クロップ領域を確定し、コールバックへ canvas を渡す。 */
-function confirmCrop() {
-    if (!_cropper) return;
-    var canvas = _cropper.getCroppedCanvas(_cropOutput || undefined);
-    var cb = _cropCallback;
-    cancelCrop();
-    if (cb) cb(canvas);
-}
+// 画像トリミングの共通処理（openCropModal / cropCanvasToFile 等）は static/crop.js。
 
 // ── バナー画像（3:1 で切り抜き） ──────────
 
@@ -503,19 +418,19 @@ document.getElementById('banner-file-input').addEventListener('change', function
     this.value = '';
     if (!file) return;
     openCropModal(file, { aspect: 3, output: { width: 1200, height: 400 }, title: 'バナーをトリミング' }, function (canvas) {
-        canvas.toBlob(function (blob) {
+        cropCanvasToFile(canvas, 'banner', function (imgFile, dataUrl) {
             var dt = new DataTransfer();
-            dt.items.add(new File([blob], 'banner.png', { type: 'image/png' }));
+            dt.items.add(imgFile);
             document.getElementById('banner-file-input').files = dt.files;
 
             document.getElementById('banner-preview-container').innerHTML =
-                '<img src="' + canvas.toDataURL() + '" class="scenario-banner-preview" alt="banner">';
+                '<img src="' + dataUrl + '" class="scenario-banner-preview" alt="banner">';
             document.getElementById('remove-banner-flag').value = '';
             document.getElementById('remove-banner-btn').style.display = '';
 
             // クロップ確定はイベントを伴わないため、明示的に自動保存をトリガーする。
             if (window.chotgorAutosave) window.chotgorAutosave('#scenarioMainForm');
-        }, 'image/png');
+        });
     });
 });
 
@@ -540,16 +455,16 @@ document.querySelectorAll('.npc-image-input').forEach(function (input) {
         this.value = '';
         if (!file) return;
         openCropModal(file, { aspect: 1, output: { width: 256, height: 256 }, title: 'アバターをトリミング' }, function (canvas) {
-            canvas.toBlob(function (blob) {
+            cropCanvasToFile(canvas, 'icon', function (imgFile, dataUrl) {
                 var dt = new DataTransfer();
-                dt.items.add(new File([blob], 'icon.png', { type: 'image/png' }));
+                dt.items.add(imgFile);
                 input.files = dt.files;
 
                 // 同じモーダル内のプレビューを更新する
                 var form = input.closest('form');
                 var preview = form && form.querySelector('.npc-icon-preview');
                 if (preview) {
-                    preview.innerHTML = '<img src="' + canvas.toDataURL() + '" class="icon-preview" alt="preview">';
+                    preview.innerHTML = '<img src="' + dataUrl + '" class="icon-preview" alt="preview">';
                 }
                 // remove_image チェックが残っていたら外す（新画像が優先されるが紛らわしいため）
                 var removeCb = form && form.querySelector('input[name="remove_image"]');
@@ -559,7 +474,7 @@ document.querySelectorAll('.npc-image-input').forEach(function (input) {
                 if (form && form.hasAttribute('data-autosave') && window.chotgorAutosave) {
                     window.chotgorAutosave(form);
                 }
-            }, 'image/png');
+            });
         });
     });
 });
@@ -638,7 +553,7 @@ document.querySelectorAll('.npc-image-input').forEach(function (input) {
         this.value = '';
         if (!file) return;
         openCropModal(file, { aspect: 1, output: { width: 256, height: 256 }, title: 'アバターをトリミング' }, function (canvas) {
-            pcModalImage = canvas.toDataURL('image/png');
+            pcModalImage = cropCanvasToDataURL(canvas);
             renderPcAvatarPreview(nameEl.value);
         });
     });
@@ -777,4 +692,5 @@ document.querySelectorAll('.npc-image-input').forEach(function (input) {
 {% endif %}
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.js"></script>
+<script src="/static/crop.js?v={{ css_version }}"></script>
 {% endblock %}
