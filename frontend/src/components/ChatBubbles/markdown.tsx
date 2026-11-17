@@ -5,8 +5,23 @@ import React, { useCallback, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkBreaks from "remark-breaks";
-import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
-import { oneDark } from "react-syntax-highlighter/dist/esm/styles/prism";
+// パッケージ入口（index）経由だと dev server では hljs 全言語版まで読まれるので直接パスで取る。
+import SyntaxHighlighter from "react-syntax-highlighter/dist/esm/prism-light";
+import oneDark from "react-syntax-highlighter/dist/esm/styles/prism/one-dark";
+import java from "react-syntax-highlighter/dist/esm/languages/prism/java";
+import python from "react-syntax-highlighter/dist/esm/languages/prism/python";
+import javascript from "react-syntax-highlighter/dist/esm/languages/prism/javascript";
+import sql from "react-syntax-highlighter/dist/esm/languages/prism/sql";
+
+// 全言語版（Prism）は約300言語を起動時に読み込み、vite dev server 経由だと
+// F5 のたびに 500 本超のモジュール取得が走ってリロードが重くなる。
+// よく使う言語だけ登録する。未登録の言語はハイライトなし（等幅表示）になる。
+SyntaxHighlighter.registerLanguage("java", java);
+SyntaxHighlighter.registerLanguage("python", python);
+SyntaxHighlighter.registerLanguage("py", python);
+SyntaxHighlighter.registerLanguage("javascript", javascript);
+SyntaxHighlighter.registerLanguage("js", javascript);
+SyntaxHighlighter.registerLanguage("sql", sql);
 
 /** コードブロック表示コンポーネント。右上にコピーボタンを重ねて表示する。 */
 function CodeBlock({
