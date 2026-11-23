@@ -316,7 +316,7 @@ def _parse_availability_schedule(form) -> dict | None:
 
     Returns:
         {"mon": [{"from": "09:00", "to": "18:00", "label": "仕事"}], ...,
-        "exceptions": {"2026-08-12": {"as": "sun"}}} 形式の dict。
+        "holidays_as": "sun", "exceptions": {"2026-08-12": {"as": "sun"}}} 形式の dict。
         空 / 不正 / 全曜日空なら None。
     """
     raw = (form.get("availability_schedule_json") or "").strip()
@@ -354,9 +354,12 @@ def _parse_availability_schedule(form) -> dict | None:
         if clean_blocks:
             schedule[day] = clean_blocks
     exceptions = _parse_schedule_exceptions(parsed, date.today())
-    # 曜日テンプレが空なら例外日は上書きする相手が無いので載せない
+    # 曜日テンプレが空なら例外日・祝日指定は上書きする相手が無いので載せない
     if exceptions and schedule:
         schedule["exceptions"] = exceptions
+    holidays_as = str(parsed.get("holidays_as") or "").strip().lower()
+    if schedule and (holidays_as in _SCHEDULE_WEEKDAY_KEYS or holidays_as == "off"):
+        schedule["holidays_as"] = holidays_as
     return schedule or None
 
 

@@ -519,6 +519,21 @@
                     <button type="button" class="ch-btn ch-btn--xs ch-btn--ghost"
                         onclick="addScheduleException()">+ 例外日</button>
                 </div>
+                {# 祝日（内閣府 CSV を自動取得）の一括指定。手入力の例外日がある日はそちらが勝つ。 #}
+                <div class="ch-schedule__block">
+                    <span class="ch-schedule__dayname">祝日{{ ch_help(
+                        '<p>国民の祝日・振替休日（内閣府の祝日一覧を自動取得）を、何曜日扱いにするかを決めます。</p>'
+                        '<p>「祝日の特別扱いなし」なら、祝日もふだんの曜日のままです。</p>'
+                        '<p>祝日でも出勤する日は、下の例外日で上書きできます（例外日が優先）。</p>'
+                    ) }}</span>
+                    <select class="ch-input" id="schedule-holidays-as">
+                        <option value="">祝日の特別扱いなし</option>
+                        {% for k, l in [('mon','月'),('tue','火'),('wed','水'),('thu','木'),('fri','金'),('sat','土'),('sun','日')] %}
+                        <option value="{{ k }}">{{ l }}曜と同じ</option>
+                        {% endfor %}
+                        <option value="off">予定なし（終日そのまま）</option>
+                    </select>
+                </div>
                 <div class="ch-schedule__blocks" data-exceptions></div>
             </div>
             <input type="hidden" name="availability_schedule_json" id="availability_schedule_json"
@@ -1096,6 +1111,8 @@
         exContainer.appendChild(makeScheduleExceptionRow(d, exceptions[d]));
       });
     }
+    const holidaysAs = document.getElementById('schedule-holidays-as');
+    if (holidaysAs) holidaysAs.value = sched.holidays_as || '';
   }
 
   /** DOM を走査して隠しフィールドへ直列化する。両端が揃った時間帯だけ採用。 */
@@ -1133,6 +1150,8 @@
       });
       if (Object.keys(exceptions).length) out.exceptions = exceptions;
     }
+    const holidaysAs = document.getElementById('schedule-holidays-as');
+    if (holidaysAs && holidaysAs.value) out.holidays_as = holidaysAs.value;
     const hidden = document.getElementById('availability_schedule_json');
     if (hidden) hidden.value = JSON.stringify(out);
   }

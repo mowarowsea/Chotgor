@@ -94,7 +94,7 @@
 | `character_actions/` | キャラクターが使うツール（inscribe / recall / carve / WMスレッド操作 / take_leave / web_search / read_dear_ghost ＋文脈別ツール）の定義・タグ抽出・実行 |
 | `adapters/openai/` | OpenAI互換API（`/v1/models`, `/v1/chat/completions`）。外部クライアント向けの残存経路 |
 | `batch/` | 夜間バッチ。`chronicle_job.py`（WM棚卸し・蒸留、設定時刻デフォルト03:00。棚卸し時に Open×Close の類似検出で「もう決着済みの話題を Open のまま抱えていないか」の気づき材料を提示する＝判定のみで close はしない）と `forget_job.py`（長期記憶の忘却、04:00固定）。加えて `retrace_job.py`（WM の時制の辿り直し。スケジューラーには載せず API から手動起動する単発バッチ） |
-| `lib/` | 横断ユーティリティ。`tag_parser`（非tool-useプロバイダーのタグ抽出・**現役**）、`debug_logger`、`debug_log_archiver`（生ログの月次退避）、`time_awareness`、`web_fetch`、`log_context`、`usage_recorder`（LLM使用量記録）、`tool_event_recorder`（ツール実行イベント記録 → `tool_call_events`。Logs画面のツール使用表示の source of truth）、`instrument_recorder`（計器アラームの発火口。どこからでも呼べる）、`sse_runner`（SSE送出と生成の分離。1on1／シナリオ共用）、`optimistic_lock`（設定フォームの楽観ロック＝端末間の先祖返り防止）、`attachments`（添付の受け入れMIME判定＝`attachment_kind` の唯一の根拠）、`initiative_budget`（キャラ自発リクエストの日次予算。reach_out と speak_later が共有）、`notify`（ntfy プッシュ）、`stream_json`（Claude CLI の NDJSON 入出力）、`lenient_json`（LLM 応答の壊れた JSON 救済）、`utils` |
+| `lib/` | 横断ユーティリティ。`tag_parser`（非tool-useプロバイダーのタグ抽出・**現役**）、`debug_logger`、`debug_log_archiver`（生ログの月次退避）、`time_awareness`、`jp_holidays`（内閣府 `syukujitsu.csv` の自動取得・キャッシュと祝日判定。生活時間割の `holidays_as` と時刻表示の祝日名が引く）、`web_fetch`、`log_context`、`usage_recorder`（LLM使用量記録）、`tool_event_recorder`（ツール実行イベント記録 → `tool_call_events`。Logs画面のツール使用表示の source of truth）、`instrument_recorder`（計器アラームの発火口。どこからでも呼べる）、`sse_runner`（SSE送出と生成の分離。1on1／シナリオ共用）、`optimistic_lock`（設定フォームの楽観ロック＝端末間の先祖返り防止）、`attachments`（添付の受け入れMIME判定＝`attachment_kind` の唯一の根拠）、`initiative_budget`（キャラ自発リクエストの日次予算。reach_out と speak_later が共有）、`notify`（ntfy プッシュ）、`stream_json`（Claude CLI の NDJSON 入出力）、`lenient_json`（LLM 応答の壊れた JSON 救済）、`utils` |
 | `mcp_server.py` | Claude CLI 用 MCP stdio サーバー（backendへのHTTPプロキシ） |
 | `templates/` + `static/` | 管理UIのJinja2テンプレートと `chotgor.css`（デザインシステム。規約は CLAUDE.md） |
 
@@ -155,6 +155,7 @@
 |---|---|
 | `data/chotgor.db` | SQLite。キャラクター・セッション・記憶メタデータ・設定の source of truth |
 | `data/lancedb/` | LanceDB。`inscribed_memories` / `chat_turns` / `definitions` / `working_memory_threads` の4テーブル（単一テーブル＋`character_id` フィルタ方式） |
+| `data/syukujitsu.csv` | 内閣府の祝日一覧のキャッシュ。`lib/jp_holidays.py` が無い／30日より古いときに自動取得する（失敗時は手元のファイルで続行） |
 | `data/uploads/` | チャット添付の実体（画像・音声・テキスト）。ファイル名は添付ID（拡張子なし）、種別・MIME は `chat_attachments` 側 |
 
 ### debug/ ・ logs/（gitignore対象）

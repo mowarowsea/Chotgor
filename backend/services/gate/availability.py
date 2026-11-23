@@ -31,6 +31,8 @@
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from backend.lib.jp_holidays import holiday_name
+
 # 曜日キー（Python の weekday() 順: 月=0 〜 日=6）
 _WEEKDAY_KEYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
@@ -89,14 +91,32 @@ def _parse_hhmm(value: str) -> tuple[int, int] | None:
     return (h, m)
 
 
+def _resolve_override_key(schedule: dict, target_date) -> str | None:
+    """その日の上書き指定（曜日キー / "off"）を返す。例外日 ＞ 祝日。無ければ None。"""
+    exceptions = schedule.get("exceptions")
+    if isinstance(exceptions, dict):
+        override = exceptions.get(target_date.isoformat())
+        if isinstance(override, dict):
+            as_key = str(override.get("as") or "").strip().lower()
+            if as_key == "off" or as_key in _WEEKDAY_KEYS:
+                return as_key
+    holidays_as = str(schedule.get("holidays_as") or "").strip().lower()
+    if holidays_as == "off" or holidays_as in _WEEKDAY_KEYS:
+        if holiday_name(target_date):
+            return holidays_as
+    return None
+
+
 def resolve_day_blocks(schedule: dict | None, target_date) -> list:
     """その日付に適用する時間帯ブロック列を返す（例外日 > 曜日テンプレ・schedule_plan.md §2）。
 
     曜日の繰り返しだけでは「今週の水曜だけ休み」を表現できないため、同じ JSON 内の
     ``exceptions`` に日付キーの上書きを置ける。`as` はその日に適用する**曜日キー**
     （mon〜sun。「この日は日曜ということにする」）か ``off``（予定なし）。
+    祝日は ``holidays_as``（同じ語彙）で一括指定でき、優先順位は 例外日 ＞ 祝日 ＞ 曜日。
 
-        {"mon": [...], "exceptions": {"2026-08-12": {"as": "sun", "label": "お盆休み"}}}
+        {"mon": [...], "holidays_as": "sun",
+         "exceptions": {"2026-08-12": {"as": "sun", "label": "お盆休み"}}}
 
     Args:
         schedule: characters.availability_schedule の値。
@@ -109,15 +129,11 @@ def resolve_day_blocks(schedule: dict | None, target_date) -> list:
     if not schedule or not isinstance(schedule, dict):
         return []
     day_key = _WEEKDAY_KEYS[target_date.weekday()]
-    exceptions = schedule.get("exceptions")
-    if isinstance(exceptions, dict):
-        override = exceptions.get(target_date.isoformat())
-        if isinstance(override, dict):
-            as_key = str(override.get("as") or "").strip().lower()
-            if as_key == "off":
-                return []
-            if as_key in _WEEKDAY_KEYS:
-                day_key = as_key
+    as_key = _resolve_override_key(schedule, target_date)
+    if as_key == "off":
+        return []
+    if as_key in _WEEKDAY_KEYS:
+        day_key = as_key
     blocks = schedule.get(day_key)
     return blocks if isinstance(blocks, list) else []
 

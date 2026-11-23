@@ -21,6 +21,7 @@ import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
+from backend.lib.jp_holidays import holiday_name
 from backend.services.gate.availability import resolve_day_blocks
 
 # 占有圧の4段ラベル → 内部値（schedule_plan.md §4。初期値・計器で調整）
@@ -307,7 +308,8 @@ def format_template_exceptions(schedule: dict | None, week_start: date) -> str:
     """対象週に掛かる例外日（§2）を GM プロンプト用のテキストへ整形する。
 
     展開後のブロックには「なぜその日だけ違うのか」が残らないため、①GM には例外日を
-    別立てで見せる（「8/12 は日曜と同じ扱い（お盆休み）」）。
+    別立てで見せる（「8/12 は日曜と同じ扱い（お盆休み）」）。祝日（`holidays_as`）も
+    祝日名をラベルにして同じ節へ載せる。
 
     Args:
         schedule: characters.availability_schedule の値。
@@ -320,14 +322,21 @@ def format_template_exceptions(schedule: dict | None, week_start: date) -> str:
         return ""
     exceptions = schedule.get("exceptions")
     if not isinstance(exceptions, dict):
-        return ""
+        exceptions = {}
+    holidays_as = str(schedule.get("holidays_as") or "").strip().lower()
     day_labels = ("月", "火", "水", "木", "金", "土", "日")
     lines = []
     for day_idx in range(7):
         day = week_start + timedelta(days=day_idx)
         override = exceptions.get(day.isoformat())
+        holiday = holiday_name(day)
         if not isinstance(override, dict):
-            continue
+            # 手入力の例外日が無い日だけ祝日の一括指定が効く（例外日 ＞ 祝日・§2）
+            if not holiday or not (holidays_as == "off" or holidays_as in _DAY_INDEX):
+                continue
+            override = {"as": holidays_as, "label": holiday}
+        elif holiday and not str(override.get("label") or "").strip():
+            override = {**override, "label": holiday}
         as_key = str(override.get("as") or "").strip().lower()
         if as_key == "off":
             as_text = "予定なし（終日そのままの時間）"

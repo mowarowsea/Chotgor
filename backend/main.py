@@ -815,8 +815,12 @@ async def _weekly_schedule_tick(app: FastAPI) -> None:
     （機能有効化・取りこぼし復旧）では当週分を即時生成する。
     冪等キー = キャラごとの対象 ISO 週（判定の詳細は services/schedule/weekly_batch.py）。
     """
+    from backend.lib.jp_holidays import refresh_if_stale
     from backend.services.schedule import run_pending_weekly_batches
 
+    # 祝日CSV（内閣府）を週次バッチより先に新しくしておく。無い／30日より古いときだけ取りに行き、
+    # 失敗しても手元のファイルで続行する（schedule_plan.md §2「祝日の自動反映」）。
+    await refresh_if_stale()
     await run_pending_weekly_batches(app.state)
 
 

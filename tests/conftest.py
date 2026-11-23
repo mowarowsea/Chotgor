@@ -38,3 +38,15 @@ def _disable_intent_pickup(monkeypatch):
         "run_intent_pickup",
         AsyncMock(return_value={"status": "skipped", "reason": "テストでは既定無効"}),
     )
+
+
+@pytest.fixture(autouse=True)
+def _isolate_holiday_csv(monkeypatch, tmp_path):
+    """祝日CSV（data/syukujitsu.csv）をテストから切り離す autouse フィクスチャ。
+
+    実機では backend が内閣府の CSV を data/ へ自動取得するため、そのまま読むと
+    「テストを走らせた日・ファイルの有無」で時刻表示（祝日名の添え書き）や
+    生活時間割の解決（holidays_as）が変わってしまう。既定では存在しないパスを向けて
+    「祝日なし」に固定し、祝日の検証は tests/test_jp_holidays.py が自前の CSV を書いて行う。
+    """
+    monkeypatch.setenv("HOLIDAYS_CSV_PATH", str(tmp_path / "no_holidays.csv"))

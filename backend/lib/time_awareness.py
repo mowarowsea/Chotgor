@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
+from .jp_holidays import holiday_name
 from .utils import format_time_delta
 
 
@@ -28,6 +29,12 @@ _WEEKDAY_JA = ("月", "火", "水", "木", "金", "土", "日")
 def japanese_weekday(now: datetime) -> str:
     """曜日を日本語 1 文字（月〜日）で返す。"""
     return _WEEKDAY_JA[now.weekday()]
+
+
+def weekday_with_holiday(now: datetime) -> str:
+    """曜日に祝日名を添える（「月・勤労感謝の日」）。祝日でなければ曜日だけ。"""
+    name = holiday_name(now)
+    return f"{japanese_weekday(now)}・{name}" if name else japanese_weekday(now)
 
 
 def japanese_time_of_day(now: datetime) -> str:
@@ -78,7 +85,7 @@ def format_time_context(now: datetime | None = None) -> str:
         now = datetime.now()
     return (
         f"いまは {now.year}年{now.month}月{now.day}日"
-        f"（{japanese_weekday(now)}）の {now.hour:02d}:{now.minute:02d}"
+        f"（{weekday_with_holiday(now)}）の {now.hour:02d}:{now.minute:02d}"
         f"（{japanese_time_of_day(now)}）。"
         f"季節は{japanese_season(now)}。"
     )
@@ -116,7 +123,8 @@ def compute_time_awareness(
 
     # 曜日を添える: 「今週」「先週」のような週単位の言い回しを本人が絶対日付へ
     # 結び直せるようにするため（日付なしの相対表現が記憶へ残る事故への対策）。
-    current_time_str = now.strftime("%Y-%m-%d") + f"({japanese_weekday(now)}) " + now.strftime("%H:%M:%S")
+    # 祝日なら名前も添える（世界の事実なので生活時間割の設定に関係なく出す・schedule_plan.md §2）。
+    current_time_str = now.strftime("%Y-%m-%d") + f"({weekday_with_holiday(now)}) " + now.strftime("%H:%M:%S")
     time_since_last = ""
 
     last_str = settings.get(f"last_interaction_{character_id}")
