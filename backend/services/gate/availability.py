@@ -305,8 +305,9 @@ def _check_availability_legacy(
 def _check_availability_scheduled(character, now: datetime, sqlite) -> Availability:
     """生活カレンダー経路（living_schedule_enabled=1）— schedule_plan.md §2/§7.5。
 
-    優先順位: away_until(offline相当) > 対面(OnTime強制) > schedule_entries(占有圧最大) >
-              エントリなし(OnTime)。うつつシーン進行中は判定材料にしない（§7.5で削除）。
+    優先順位: away_until(offline相当) > 対面(OnTime強制。対面中に眠っている間は offline・§7.7) >
+              schedule_entries(占有圧最大) > エントリなし(OnTime)。
+              うつつシーン進行中は判定材料にしない（§7.5で削除）。
 
     Args:
         character: Character ORM。
@@ -320,9 +321,20 @@ def _check_availability_scheduled(character, now: datetime, sqlite) -> Availabil
     if away is not None:
         return away
 
-    # 対面中は予定に割り込まれない — OnTime を強制（§7 (a)）
+    # 対面中は予定に割り込まれない — OnTime を強制（§7 (a)）。
+    # ただし就寝中に対面を始めて、まだ起きていない間は眠ったまま（offline・§7.7）。
     if int(getattr(character, "face_to_face_mode", 0) or 0):
-        return _availability_from_state("OnTime")
+        from backend.services.gate.face_to_face_sleep import asleep_in_face_to_face
+
+        sleep_entry = asleep_in_face_to_face(character, sqlite, now)
+        if sleep_entry is None:
+            return _availability_from_state("OnTime")
+        return _availability_from_state(
+            "offline",
+            reason=str(getattr(sleep_entry, "label", None) or "睡眠"),
+            occupancy=float(getattr(sleep_entry, "occupancy", 0.0) or 0.0),
+            entry=sleep_entry,
+        )
 
     # now を含む planned エントリのうち占有圧最大が勝つ（重なりは読み取り時に解決）
     entries = sqlite.get_active_schedule_entries(character.id, now)

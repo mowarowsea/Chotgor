@@ -32,6 +32,7 @@ from backend.character_actions.leaver import Leaver
 from backend.character_actions.messenger import Messenger
 from backend.character_actions.rescheduler import Rescheduler
 from backend.character_actions.schedule_peeker import SchedulePeeker
+from backend.character_actions.waker import Waker
 
 # Anthropic形式のツール定義リスト（tool_specs.py の台帳から生成）
 ANTHROPIC_TOOLS: list[dict] = [spec.as_anthropic() for spec in BASE_TOOL_SPECS]
@@ -433,6 +434,17 @@ class ToolExecutor:
             except Exception as e:
                 self.logger.exception("speak_later エラー char=%s", self.character_id)
                 return f"[speak_later error: {e}]"
+        if tool_name == "wake_up":
+            # 1on1・対面中に眠っている間だけ露出（context_tools.py）。目を覚ます。
+            try:
+                return Waker(
+                    self.character_id,
+                    self.session_id,
+                    self.memory_manager.sqlite if self.memory_manager is not None else None,
+                ).wake_up(feeling=str(tool_input.get("feeling", "") or ""))
+            except Exception as e:
+                self.logger.exception("wake_up エラー char=%s", self.character_id)
+                return f"[wake_up error: {e}]"
         self.logger.warning("未知のツール name=%s", tool_name)
         return f"[Unknown tool: {tool_name}]"
 

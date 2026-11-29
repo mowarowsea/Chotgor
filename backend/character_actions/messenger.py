@@ -224,6 +224,10 @@ class Messenger:
         # 会いに行く（対面ON）。availability は対面中 OnTime になる。
         if visit:
             self.sqlite_store.update_character(self.character_id, face_to_face_mode=1)
+            # 本人が会いに行く＝起きている。古い眠りマーカーを残さない（schedule_plan.md §7.7）。
+            # gate パッケージは executor 経由で本モジュールを読むため遅延 import（循環回避）
+            from backend.services.gate.face_to_face_sleep import clear_sleep_markers
+            clear_sleep_markers(self.sqlite_store, self.character_id)
 
         # うつつポーズ要求: シーンループが本人の発言終了後にこれを読んで一時停止し、
         # スケジューラが resume_at 到来で GM へターンを渡す。
@@ -270,6 +274,8 @@ class Messenger:
             return "すでに対面モードです（同じ空間にいます）。"
 
         self.sqlite_store.update_character(self.character_id, face_to_face_mode=1)
+        from backend.services.gate.face_to_face_sleep import clear_sleep_markers
+        clear_sleep_markers(self.sqlite_store, self.character_id)
         logger.info(
             "visit_user 執行 char=%s reason=%.50s", self.character_id, reason,
         )

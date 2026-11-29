@@ -24,6 +24,7 @@
   {block_memories}              — 想起された長期記憶
   {block_time}                  — 時刻コンテキスト
   {block_place}                 — 対面中の場所（なりゆきの場所判定ラベル）
+  {block_sleep}                 — 対面中に眠っている／起こされた直後（schedule_plan.md §7.7）
   {block_schedule}              — 予定コンテキスト（生活カレンダー）
   {block_fetched}               — フェッチした Web コンテンツ
   {block_wm_recalled}           — ワーキングメモリ heat 想起（前景の task/topic）
@@ -201,6 +202,8 @@ TURN_ANNOTATION_TEMPLATE = """\
 {block_time}
 
 {block_place}
+
+{block_sleep}
 
 {block_schedule}
 
@@ -410,6 +413,56 @@ def _build_place_block(face_to_face: bool, current_bg_label: str | None) -> str:
     if not label:
         return ""
     return f"## 現在の文脈（場所）\n- 【いまいる場所：{label}】"
+
+
+def _fmt_hm(dt) -> str:
+    return f"{dt:%H:%M}" if dt is not None else ""
+
+
+def _build_sleep_block(sleep_context: dict | None, user_label: str = "") -> str:
+    """対面中の眠りブロックを返す（眠っている間／起こされた直後の最初のターン）。
+
+    就寝中に対面が始まると、本人は眠ったまま話しかけられる。起きるかどうかを本人が
+    決められるよう、就寝予定の時刻と判断の基準（頼みに応えるかではなく、この場面で
+    目を覚ますのが自然か）を渡す。寝起きに普段どおりのテンションで話し出さないよう、
+    寝起きの反応が自然であることも添える。
+    """
+    if not sleep_context:
+        return ""
+    user = (user_label or "").strip() or _FALLBACK_USER_LABEL
+    label = sleep_context.get("label") or "睡眠"
+    start_at = sleep_context.get("start_at")
+    end_at = sleep_context.get("end_at")
+    if sleep_context.get("state") == "asleep":
+        lines = ["## いま、あなたは眠っています"]
+        if start_at is not None and end_at is not None:
+            lines.append(
+                f"- 予定: {label}（{_fmt_hm(start_at)}に眠りについた・{_fmt_hm(end_at)}に起きる予定）"
+            )
+        lines += [
+            f"- {user}が対面で、眠っているあなたのそばに来ています。"
+            "話しかけたり、揺すったりしているようです。",
+            "- 目を覚ますかどうかは、相手の頼みに応える役としてではなく、"
+            "この場面であなたが目を覚ますのが自然かどうかで決めてください"
+            "（眠りの深さ・時刻・起こされ方・何度目か）。",
+            "- 眠り続けるなら、寝息・寝言・寝返りくらいの反応にとどめてください。"
+            "目を覚ますなら `wake_up` を呼んでください。",
+            "- 起きるとしても寝起きです。寝ぼけたり、不機嫌になったり、混乱したり、"
+            "声がうまく出なかったりするのも、ごく自然な反応です。",
+        ]
+        return "\n".join(lines)
+    lines = ["## あなたはさっき起こされたばかりです"]
+    if end_at is not None:
+        lines.append(
+            f"- {label}の時間（{_fmt_hm(end_at)}に起きる予定）に、{user}に起こされて目を覚ましたところです。"
+        )
+    else:
+        lines.append(f"- 眠っていたところを{user}に起こされて、目を覚ましたところです。")
+    lines.append(
+        "- まだ寝起きです。寝ぼけたり、不機嫌になったり、混乱したり、"
+        "声がうまく出なかったりするのも、ごく自然な反応です。"
+    )
+    return "\n".join(lines)
 
 
 def _build_fetched_block(fetched_contents: list[dict] | None) -> str:
@@ -866,6 +919,7 @@ def build_turn_annotation(
     face_to_face: bool = False,
     current_bg_label: str = "",
     user_label: str = "",
+    sleep_context: dict | None = None,
 ) -> str:
     """毎ターン変動する文脈情報を「ターン注釈」として構築する。
 
@@ -892,6 +946,7 @@ def build_turn_annotation(
             face_to_face_since,
         ),
         "{block_place}": _build_place_block(face_to_face, current_bg_label),
+        "{block_sleep}": _build_sleep_block(sleep_context, user_label),
         "{block_schedule}": _build_schedule_block(schedule_lines),
         "{block_fetched}": _build_fetched_block(fetched_contents),
         "{block_wm_recalled}": _build_wm_recalled_block(wm_recalled_threads),

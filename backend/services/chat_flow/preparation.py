@@ -332,6 +332,21 @@ async def prepare_context(
         except Exception:
             _log.exception("対面開始時刻の算出に失敗 char=%s", request.character_id)
 
+    # --- 対面中の眠り: 眠っている間／起こされた直後の最初のターン（schedule_plan.md §7.7）---
+    sleep_context: dict | None = None
+    if request.face_to_face:
+        try:
+            from backend.services.gate.face_to_face_sleep import build_sleep_context
+            _sleep_sqlite = getattr(memory_manager, "sqlite", None)
+            if _sleep_sqlite is not None and request.character_id:
+                sleep_context = build_sleep_context(
+                    _sleep_sqlite,
+                    _sleep_sqlite.get_character(request.character_id),
+                    request.session_id or None,
+                )
+        except Exception:
+            _log.exception("対面中の眠りの判定に失敗 char=%s", request.character_id)
+
     # --- システムプロンプト構築（安定ブロックのみ） ---
     # 毎ターン変動する情報はターン注釈として最新 user メッセージ側へ付加する
     # （プロンプトキャッシュ対応）。
@@ -374,6 +389,7 @@ async def prepare_context(
         face_to_face=request.face_to_face,
         current_bg_label=request.current_bg_label,
         user_label=request.user_label,
+        sleep_context=sleep_context,
     )
     messages = append_turn_annotation(messages, annotation)
 

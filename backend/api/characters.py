@@ -170,34 +170,63 @@ async def update_face_to_face_mode(request: Request, character_id: str, body: Fa
     1on1チャット画面のトグルから叩く。Settings UI のフル更新（PATCH）を毎クリック
     走らせないため独立させている。enabled=true で 1、false で 0 を書き込む。
 
-    生活カレンダー有効キャラの**起動ガード**（schedule_plan.md §7 (b)）: 就寝中・超繁忙中
-    （offline / busy）には対面を始められない。理由（「いま仕事中」等）を返して DB は変更しない。
+    生活カレンダー有効キャラの**起動ガード**（schedule_plan.md §7 (b)）: 超繁忙中（busy）・
+    本人の離席中には対面を始められない。理由（「いま仕事中」等）を返して DB は変更しない。
+    就寝中（予定が offline）は対面を始められ、眠ったままの対面になる（§7.7。`asleep: true` を返す）。
     無効キャラは従来どおり無条件で切り替わる（従来挙動を変えない）。解除（enabled=false）は
     常に許可する。
     """
+    from backend.services.gate.face_to_face_sleep import (
+        clear_sleep_markers,
+        current_sleep_entry,
+        mark_asleep,
+    )
+
     state = request.app.state
     char = state.sqlite.get_character(character_id)
     if not char:
         raise HTTPException(status_code=404, detail="Character not found")
 
-    # 起動ガード: 生活カレンダー有効キャラを、active/OnTime 以外の時間帯には対面起動させない
-    if body.enabled and int(getattr(char, "living_schedule_enabled", 0) or 0):
+    if not body.enabled:
+        state.sqlite.update_character(character_id, face_to_face_mode=0)
+        clear_sleep_markers(state.sqlite, character_id)
+        return {"character_id": character_id, "face_to_face_mode": 0}
+
+    # すでに対面中なら何もしない（眠りマーカーを触ると、眠っている人が起きてしまう）
+    if int(getattr(char, "face_to_face_mode", 0) or 0):
+        return {"character_id": character_id, "face_to_face_mode": 1}
+
+    asleep_label: str | None = None
+    if int(getattr(char, "living_schedule_enabled", 0) or 0):
+        from datetime import datetime
+
         from backend.services.gate import check_availability
 
-        availability = check_availability(char, sqlite=state.sqlite)
-        if availability.state not in ("OnTime", "active"):
+        now = datetime.now()
+        availability = check_availability(char, now, sqlite=state.sqlite)
+        away_until = getattr(char, "away_until", None)
+        away = away_until is not None and away_until > now
+        sleep_entry = None if away else current_sleep_entry(state.sqlite, character_id, now)
+        if sleep_entry is not None:
+            asleep_label = str(getattr(sleep_entry, "label", None) or "睡眠")
+        elif availability.state not in ("OnTime", "active"):
             return {
                 "character_id": character_id,
-                "face_to_face_mode": int(getattr(char, "face_to_face_mode", 0) or 0),
+                "face_to_face_mode": 0,
                 "blocked": True,
                 "reason": availability.reason or availability.state,
             }
 
-    state.sqlite.update_character(
-        character_id,
-        face_to_face_mode=1 if body.enabled else 0,
-    )
-    return {"character_id": character_id, "face_to_face_mode": 1 if body.enabled else 0}
+    if asleep_label is not None:
+        mark_asleep(state.sqlite, character_id, asleep_label)
+    else:
+        clear_sleep_markers(state.sqlite, character_id)
+    state.sqlite.update_character(character_id, face_to_face_mode=1)
+    result: dict = {"character_id": character_id, "face_to_face_mode": 1}
+    if asleep_label is not None:
+        result["asleep"] = True
+        result["reason"] = asleep_label
+    return result
 
 
 @router.post("/{character_id}/pressure_interview")

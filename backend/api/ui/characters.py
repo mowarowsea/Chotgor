@@ -195,6 +195,10 @@ async def update_character(request: Request, character_id: str):
         )
 
     sqlite.update_character(character_id, **update_kwargs)
+    if not update_kwargs["face_to_face_mode"]:
+        # 対面を切ったら眠り・起床マーカーも消す（古いマーカーが次の対面へ残らないように）
+        from backend.services.gate.face_to_face_sleep import clear_sleep_markers
+        clear_sleep_markers(sqlite, character_id)
     # 同一フォームに同梱された うつつ（生活世界）設定も併せて保存する。
     # PC 枠の名前には更新後の最新キャラ名を使う。
     char = sqlite.get_character(character_id)

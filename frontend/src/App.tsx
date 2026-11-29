@@ -202,7 +202,18 @@ export default function App() {
       ),
     );
     try {
-      await updateFaceToFaceMode(activeCharacter.id, enabled);
+      const result = await updateFaceToFaceMode(activeCharacter.id, enabled);
+      if (result.blocked) {
+        // 起動ガード（仕事中・席を外している等）で弾かれた: 楽観更新を戻して理由を出す
+        setCharacters((prevList) =>
+          prevList.map((c) =>
+            c.id === activeCharacter.id ? { ...c, face_to_face_mode: prev } : c,
+          ),
+        );
+        setError(
+          `${activeCharacter.name}はいま対面に応じられないようです（${result.reason ?? "予定あり"}）`,
+        );
+      }
     } catch (e) {
       setCharacters((prevList) =>
         prevList.map((c) =>

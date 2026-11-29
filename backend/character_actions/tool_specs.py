@@ -72,6 +72,11 @@ from backend.character_actions.threader import (
     REOPEN_WORKING_MEMORY_THREAD_SCHEMA,
     REOPEN_WORKING_MEMORY_THREAD_TOOL_DESCRIPTION,
 )
+from backend.character_actions.waker import (
+    WAKE_UP_SCHEMA,
+    WAKE_UP_TOOL_DESCRIPTION,
+    WAKE_UP_TOOLS_HINT,
+)
 from backend.character_actions.web_searcher import (
     WEB_SEARCH_SCHEMA,
     WEB_SEARCH_TOOL_DESCRIPTION,
@@ -165,5 +170,9 @@ CONTEXT_TOOL_SPECS: dict[str, ToolSpec] = {
     "speak_later": ToolSpec(
         "speak_later", SPEAK_LATER_TOOL_DESCRIPTION, SPEAK_LATER_SCHEMA,
         hint=SPEAK_LATER_TOOLS_HINT,
+    ),
+    "wake_up": ToolSpec(
+        "wake_up", WAKE_UP_TOOL_DESCRIPTION, WAKE_UP_SCHEMA,
+        hint=WAKE_UP_TOOLS_HINT,
     ),
 }

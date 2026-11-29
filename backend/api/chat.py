@@ -532,7 +532,14 @@ async def stream_message(request: Request, session_id: str, body: MessageCreate)
         sqlite=state.sqlite,
     )
     # 引き直しは「配達済みのターンをやり直す」操作なので、預かり判定は通さない。
-    _sync_response = regen_user_msg is not None or _availability.state == "OnTime"
+    # 対面中に眠っている（§7.7）なら預かりに回さず本人へ届ける — そばで話しかけられた
+    # 眠っている本人が、起きるかどうかをそのターンの中で決める。
+    from backend.services.gate.face_to_face_sleep import asleep_in_face_to_face
+    _sync_response = (
+        regen_user_msg is not None
+        or _availability.state == "OnTime"
+        or asleep_in_face_to_face(char_for_estranged, state.sqlite) is not None
+    )
 
     if regen_user_msg is not None:
         # 引き直しでは発話を作り直さない（同じ発話への応答だけを引き直す）。

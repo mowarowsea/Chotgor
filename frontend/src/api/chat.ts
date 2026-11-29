@@ -124,14 +124,29 @@ export async function fetchCharacters(): Promise<Character[]> {
   return res.json();
 }
 
+/** 対面モード切替 API の結果。 */
+export interface FaceToFaceModeResult {
+  face_to_face_mode: number;
+  /** 起動ガードで弾かれた（仕事中・席を外している等）。DB は変わっていない。 */
+  blocked?: boolean;
+  /** 就寝中に対面を始めた（眠ったままの対面。起きるかどうかは本人が決める）。 */
+  asleep?: boolean;
+  /** blocked / asleep の理由（予定のラベル等）。 */
+  reason?: string;
+}
+
 /** 対面モードの現在値を切り替える（チャット画面トグル専用）。 */
-export async function updateFaceToFaceMode(characterId: string, enabled: boolean): Promise<void> {
+export async function updateFaceToFaceMode(
+  characterId: string,
+  enabled: boolean,
+): Promise<FaceToFaceModeResult> {
   const res = await fetch(`/api/characters/${characterId}/face_to_face_mode`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ enabled }),
   });
   if (!res.ok) throw new Error("対面モードの切り替えに失敗しました");
+  return res.json();
 }
 
 /** 利用可能なモデル（character@preset）一覧を取得する。 */

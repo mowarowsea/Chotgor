@@ -273,6 +273,21 @@ class ChatStoreMixin:
                 .first()
             )
 
+    def count_character_messages_since(self, session_id: str, since: datetime) -> int:
+        """セッション内で since 以降のキャラ発話（システムメッセージ除く）の件数を返す。"""
+        with self.get_session() as session:
+            from backend.repositories.sqlite.store import ChatMessage
+            return (
+                session.query(ChatMessage)
+                .filter(
+                    ChatMessage.session_id == session_id,
+                    ChatMessage.role == "character",
+                    (ChatMessage.is_system_message == None) | (ChatMessage.is_system_message == 0),  # noqa: E711
+                    ChatMessage.created_at >= since,
+                )
+                .count()
+            )
+
     def get_messages_for_character_on_date(
         self, character_name: str, date_start: datetime, date_end: datetime
     ) -> list:
