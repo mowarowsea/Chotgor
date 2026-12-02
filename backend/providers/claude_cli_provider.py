@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 
 from backend.lib.log_context import (
@@ -44,14 +45,37 @@ _REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir, 
 _CLAUDE_CWD = os.path.join(os.path.dirname(_REPO_ROOT), "Chotgor_ClaudeCodeWorkDir")
 
 
+_MCP_CONFIG_NAME = "chotgor_mcp.json"
+
+
+def _write_mcp_config(path: str) -> None:
+    """chotgor MCP サーバーだけを定義した --mcp-config 用ファイルを書く。
+
+    --setting-sources= で user スコープを止めると、``~/.claude.json`` に
+    ``claude mcp add -s user`` で登録した chotgor MCP も読まれなくなる。そのため
+    backend 自身が接続先を宣言する。python は backend と同じインタプリタを使う
+    （mcp_server.py の依存が確実に入っているため）。
+    """
+    config = {
+        "mcpServers": {
+            "chotgor": {
+                "type": "stdio",
+                "command": sys.executable,
+                "args": [os.path.join(_REPO_ROOT, "backend", "mcp_server.py")],
+            }
+        }
+    }
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(config, f, ensure_ascii=False)
+
+
 def _ensure_claude_cwd() -> str | None:
     """実行時 claude CLI 用の作業ディレクトリを冪等に用意し、その絶対パスを返す。
 
-    Chotgor リポジトリ外で CLI を起動すると、リポジトリの ``.claude/settings.json``
-    （MCP ツール許可 permissions.allow）も読まれなくなる。非対話（``--print``）モードでは
-    未許可ツールが拒否されてしまうため、リポジトリ側 settings.json をこの作業
-    ディレクトリへ複製し、inscribe_memory などの MCP ツールが従来どおり許可される
-    状態を保つ。リポジトリ側を source of truth として毎起動時に複製するため、
+    非対話（``--print``）モードでは未許可ツールが拒否されてしまうため、リポジトリ側
+    ``.claude/settings.json``（MCP ツール許可 permissions.allow）をこの作業ディレクトリへ
+    複製し、``--settings`` で明示的に読ませる（settings の自動読み込みは
+    ``--setting-sources=`` で止めているため、自動では読まれない）。リポジトリ側を source of truth として毎起動時に複製するため、
     許可の二重管理（追加し忘れ）が起きない。
 
     ディレクトリ準備に失敗した場合は None を返す。呼び出し側は cwd 指定なし
@@ -63,6 +87,7 @@ def _ensure_claude_cwd() -> str | None:
         repo_settings = os.path.join(_REPO_ROOT, ".claude", "settings.json")
         if os.path.isfile(repo_settings):
             shutil.copyfile(repo_settings, os.path.join(claude_dir, "settings.json"))
+        _write_mcp_config(os.path.join(claude_dir, _MCP_CONFIG_NAME))
         return _CLAUDE_CWD
     except Exception:
         return None
@@ -70,6 +95,19 @@ def _ensure_claude_cwd() -> str | None:
 
 # モジュールロード時に1回だけ作業ディレクトリを用意する（None ならフォールバック）。
 _CLAUDE_CWD_READY = _ensure_claude_cwd()
+
+# --settings で渡す許可リスト。作業ディレクトリへの複製に失敗したときはリポジトリ側を直接読む。
+_CLI_SETTINGS_PATH = (
+    os.path.join(_CLAUDE_CWD_READY, ".claude", "settings.json")
+    if _CLAUDE_CWD_READY
+    else os.path.join(_REPO_ROOT, ".claude", "settings.json")
+)
+# --mcp-config で渡す接続先。作業ディレクトリが無ければ一時ディレクトリへ書く。
+if _CLAUDE_CWD_READY:
+    _CLI_MCP_CONFIG_PATH = os.path.join(_CLAUDE_CWD_READY, ".claude", _MCP_CONFIG_NAME)
+else:
+    _CLI_MCP_CONFIG_PATH = os.path.join(tempfile.gettempdir(), _MCP_CONFIG_NAME)
+    _write_mcp_config(_CLI_MCP_CONFIG_PATH)
 
 
 def _build_tools_flag(allowed_tools: dict) -> str:
@@ -108,11 +146,9 @@ def _build_cli_args(
     「claude CLI が見つからない」という誤った原因に見えてしまう罠がある。
 
     Args:
-        mcp_enabled: False なら --strict-mcp-config を付け、Chotgor MCP サーバーを
-            一切接続しない状態で CLI を起動する。chotgor MCP はユーザグローバルの
-            ``~/.claude.json`` に登録されているため、何もしないと cwd に関わらず
-            接続され、ツール無しのはずの問い合わせ（generate()）にもツール一覧が
-            見えてしまう。その経路は character_id を env へ渡していないので、
+        mcp_enabled: True なら --mcp-config で chotgor MCP だけを明示接続する。
+            False なら --mcp-config 無しの --strict-mcp-config で MCP を0本にする。
+            ツール無しのはずの問い合わせ（generate()）にツール一覧が見えると、その経路は character_id を env へ渡していないので、
             キャラクターがツールへ手を伸ばしても必ず
             ``[Error: CHOTGOR_CHARACTER_ID が設定されていません]`` になる
             （debug/2a46c2cb）。「使えない手を見せない」ために閉じる。
@@ -130,8 +166,18 @@ def _build_cli_args(
         "--thinking", "adaptive", # thinking blockが出ない問題対応。効かないかも。（ClaudeCodeCLI Issueに記載あり）
         "--thinking-display", "summarized", # thinking blockが出ない問題対応。効かないかも。（ClaudeCodeCLI Issueに記載あり）
         "--include-partial-messages", # stream_event（トークン差分）を出させる。読むのは _StreamChunkParser
+        # settings / CLAUDE.md の自動読み込みを止める。ユーザ設定は開発用 Claude Code と共有で、
+        # 英文の言語指示・hooks・effortLevel 等がキャラクター応答へ漏れていた（ARCHITECTURE.md）。
+        "--setting-sources=",
+        # 上で止めた settings のうち、MCP ツールの許可リストだけは --print で必須なので明示的に読ませる
+        "--settings", _CLI_SETTINGS_PATH,
+        "--disable-slash-commands",
     ]
-    if not mcp_enabled:
+    if mcp_enabled:
+        # user スコープ（~/.claude.json）の登録は --setting-sources= で読まれないため、
+        # 接続先を明示する。strict で他の MCP 設定（claude.ai コネクタ等）は一切混ぜない。
+        args.extend(["--mcp-config", _CLI_MCP_CONFIG_PATH, "--strict-mcp-config"])
+    else:
         # --mcp-config を渡さずに --strict-mcp-config を付けると、参照する MCP 設定が
         # 「指定なし」に確定し、接続されるサーバーが 0 本になる。
         args.append("--strict-mcp-config")

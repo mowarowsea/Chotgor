@@ -325,12 +325,23 @@ class TestMcpEnabledFlag:
         return _build_cli_args("sys prompt", **kwargs)
 
     def test_default_keeps_mcp_connected(self):
-        """既定（mcp_enabled 省略）では --strict-mcp-config を付けないこと。
+        """既定（mcp_enabled 省略）では --mcp-config で chotgor MCP を明示接続すること。
 
-        tool-use ループ（generate_with_tools）はこの既定で動く。ここに紛れ込むと
-        記憶ツールが丸ごと使えなくなり、キャラクターが記憶を残せなくなる。
+        tool-use ループ（generate_with_tools）はこの既定で動く。--setting-sources= で
+        ~/.claude.json の user スコープ登録が読まれなくなったため、--mcp-config が
+        欠けると strict と組み合わさって MCP 0本になり、記憶ツールが丸ごと消える
+        （キャラクターが記憶を残せなくなる）。指す先の設定ファイルに chotgor が
+        定義されていることまで確かめる。
         """
-        assert "--strict-mcp-config" not in self._args()
+        import json
+
+        args = self._args()
+        assert "--mcp-config" in args
+        config_path = args[args.index("--mcp-config") + 1]
+        with open(config_path, encoding="utf-8") as f:
+            servers = json.load(f)["mcpServers"]
+        assert list(servers) == ["chotgor"]
+        assert servers["chotgor"]["args"][0].endswith("mcp_server.py")
 
     def test_disabled_adds_strict_flag_without_mcp_config(self):
         """mcp_enabled=False で --strict-mcp-config が付き、--mcp-config は付かないこと。
@@ -522,3 +533,41 @@ class TestExtractUsageFromStreamJson:
 
         assert extracted is not None
         assert extracted["model"] == "model-a"
+
+
+class TestSettingIsolation:
+    """Claude Code の settings 由来の注入を遮断する契約のテスト。
+
+    ユーザ設定（~/.claude/settings.json）は開発用 Claude Code と共有で、そのまま
+    読ませると英文の言語指示（"Always respond in japanese…"）・hooks・effortLevel・
+    作業ディレクトリの CLAUDE.md がキャラクター応答へ混入していた（2026-12-03 実測）。
+    --setting-sources= で自動読み込みを止め、--print で必須の MCP ツール許可リスト
+    だけを --settings で明示的に渡す。--settings が欠けると MCP ツールが全拒否され、
+    --setting-sources= が欠けると開発用設定が再び漏れる。どちらの退行もここで検知する。
+    """
+
+    def _args(self, **kwargs):
+        from backend.providers.claude_cli_provider import _build_cli_args
+
+        return _build_cli_args("sys prompt", **kwargs)
+
+    def test_setting_sources_disabled(self):
+        """--setting-sources= が付き、スキル一覧も --disable-slash-commands で止まること。"""
+        args = self._args()
+        assert "--setting-sources=" in args
+        assert "--disable-slash-commands" in args
+
+    def test_permission_settings_passed_explicitly(self):
+        """--settings が MCP ツール許可を含む settings.json を指すこと。"""
+        import json
+
+        args = self._args()
+        settings_path = args[args.index("--settings") + 1]
+        with open(settings_path, encoding="utf-8") as f:
+            allow = json.load(f)["permissions"]["allow"]
+        assert "mcp__chotgor__inscribe_memory" in allow
+
+    def test_isolation_also_applies_without_mcp(self):
+        """ツール無し経路（GM 等）でも settings 遮断は同じく効くこと。"""
+        args = self._args(mcp_enabled=False)
+        assert "--setting-sources=" in args

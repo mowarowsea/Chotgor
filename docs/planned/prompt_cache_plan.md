@@ -174,6 +174,8 @@ claude_cli 固有の追加事情: 会話履歴はメッセージ配列ではな�
   セッション保存自体を切っている。
 - cwd は `Chotgor_ClaudeCodeWorkDir`（CLAUDE.md/MEMORY.md 注入回避）。
   `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` も設定済み — この2つは維持してよい。
+  2026-12-03 以降は `--setting-sources=` ＋ `--settings`（許可リストのみ）＋
+  `--disable-slash-commands` で settings 由来の注入も遮断している（ARCHITECTURE.md 参照）。
 - B案（常駐化）をやる場合は `generate_stream` / `generate_stream_typed` の
   スレッド＋キュー設計（L577-758）に手が入る。A案が成立していればプロセス跨ぎでも
   プレフィックス一致で当たる理屈なので、まず A案＋実測で判断する（計画どおり）。

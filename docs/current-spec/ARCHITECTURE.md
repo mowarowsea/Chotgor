@@ -279,6 +279,38 @@ frontend useChat
     `generate_stream_typed()`（シナリオ GM・あらすじ生成）も同様に閉じる。
     `generate_with_tools()` / `generate_with_tools_stream()` は MCP ループ本体なので
     従来どおり接続する。
+  - **Claude Code 由来の注入を最小化する**: `--system-prompt-file` で Claude Code 本体の
+    システムプロンプトは差し替わるが、それとは別に CLI は settings 由来のコンテキストを
+    足してくる。実測（2026-12-03）で混入していたのは、作業ディレクトリの CLAUDE.md、
+    ユーザ設定 `language` 由来の英文の言語指示（"Always respond in japanese…"、the user
+    と話す開発用エージェント向けの文面）、ユーザ設定の hooks（応答ごとの通知）、
+    `effortLevel` / `model` の既定値だった。これらは開発用 Claude Code と共有の設定で、
+    キャラクター応答に漏れていた。そこで次のフラグで遮断する。
+    - `--setting-sources=`: user / project / local の settings と CLAUDE.md の自動読み込みを止める
+    - `--settings <作業ディレクトリ>/.claude/settings.json`: MCP ツールの許可
+      （permissions.allow）だけを明示的に読ませる。これが無いと `--print` で
+      MCP ツールがすべて拒否される
+    - `--mcp-config <作業ディレクトリ>/.claude/chotgor_mcp.json --strict-mcp-config`:
+      `--setting-sources=` で user スコープを止めると `~/.claude.json` の chotgor MCP 登録も
+      読まれなくなるため、backend が起動時に接続先（backend と同じ python で
+      `mcp_server.py`）を書き出して明示接続する。ツール無し経路は従来どおり
+      `--mcp-config` 無しの `--strict-mcp-config`（0本）
+    - `--disable-slash-commands`: スキル一覧を入れない
+    - 組み込みツール（Read/Write/Bash 等）は `--tools ""` で従来から0個（実測で mcp__chotgor__* のみ）
+    - 旧来は作業ディレクトリの CLAUDE.md に書いていた「ツール使用の注意」（擬似構文を
+      本文に書かない）は、Chotgor のシステムプロンプト（tool-use 時の Chotgor 操作ガイド）
+      へ移した。GM はツールを使わないので対象外。
+    - **消せない残り**: userEmail、Environment（cwd・OS・シェル・ダウンロードファイルの注意）、
+      日付・モデル名・知識カットオフ。これらは CLI に組み込みで、`--bare`
+      （`CLAUDE_CODE_SIMPLE=1`）でしか消えないが、`--bare` は OAuth を読まず
+      `Not logged in` になるのでサブスク運用では使えない。完全に消したいなら
+      anthropic プロバイダー（API キー・従量課金）を使う。
+    - **不採用**: Claude Agent SDK への移行。SDK も内部で同じ `claude` CLI を起動するだけで、
+      `system_prompt` / `setting_sources` は上のフラグと同じ効果しかなく、消せない残りも同じ。
+      `language` 設定を `--settings` で個別に戻す案も、同じ開発者向け英文が再注入されるため
+      不採用（日本語の system prompt と履歴で応答言語は十分決まる。thinking が英語に
+      戻る可能性は許容し、気になれば Chotgor 側プロンプトで書く）。
+    - `effortLevel` を読まなくなったため、プリセットの effort が `default` のときは CLI の既定値で動く。
   - **1on1 は逐次表示（`STREAMS_TOOL_TURNS`）**: ツールループが CLI 内で完結するため、
     ChatFlow はツール方式でも `generate_with_tools_stream()` で本文を逐次流す
     （マーカー除去はタグ方式と同じ `StreamingTagStripper`、予想・意図決着タグの抽出は
