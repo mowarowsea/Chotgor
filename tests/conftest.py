@@ -50,3 +50,19 @@ def _isolate_holiday_csv(monkeypatch, tmp_path):
     「祝日なし」に固定し、祝日の検証は tests/test_jp_holidays.py が自前の CSV を書いて行う。
     """
     monkeypatch.setenv("HOLIDAYS_CSV_PATH", str(tmp_path / "no_holidays.csv"))
+
+
+@pytest.fixture(autouse=True)
+def _no_real_notifications(monkeypatch):
+    """テストからスマホへ本物のプッシュ通知を飛ばさない autouse フィクスチャ。
+
+    発話の到着経路（1on1 返信・預かり配達・能動 push）を通すテストは
+    notify_character_spoke まで届く。止めないと、テスト全体を流すたびに
+    「aliceが発話（1on1）」のような通知が数十件、LocalLauncher のハブ経由で
+    実際のスマホへ届く（ntfy へ直接送っていた頃から同じだった）。
+
+    通知そのものの検証は tests/test_notify_source_label.py が自分で有効に戻して行う。
+    """
+    import backend.lib.notify as notify_mod
+
+    monkeypatch.setattr(notify_mod, "NOTIFY_ENABLED", False)

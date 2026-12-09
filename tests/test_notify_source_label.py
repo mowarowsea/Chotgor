@@ -1,10 +1,11 @@
-"""ntfy 通知の発話経路ラベル（source）のテスト。
+"""プッシュ通知の発話経路ラベル（source）のテスト。
 
 通知本文だけでは「うつつのシーン内発話」と「うつつ派生ではる発の 1on1 発話」の
 区別がつかなかった問題（2026-07-18）への対処を検証する。
 
-- notify_character_spoke: source ラベルが通知本文末尾に埋め込まれること、
-  無効化時・キャラ名空のときは送信されないこと。
+- notify_character_spoke: source ラベルが通知タイトル末尾に埋め込まれること、
+  無効化時・キャラ名空のときは送信されないこと。通知は LocalLauncher のハブへ渡し、
+  「Chotgor」の名乗りはハブに任せること。
 - _save_turn（シナリオ/うつつ共通のターン保存経路）: セッションの engine_type を見て
   "usual_days" なら「うつつ」、それ以外（対面シナリオプレイ）なら「シナリオ」の
   ラベルで通知が飛ぶこと。PC 以外の話者（GM/NPC/user）では通知しないこと。
@@ -37,32 +38,71 @@ class _ImmediateThread:
 
 
 class TestNotifyCharacterSpoke:
-    """notify_character_spoke 単体のラベル埋め込みと抑止条件のテスト。"""
+    """notify_character_spoke 単体のラベル埋め込み・ハブへ渡す中身・抑止条件のテスト。
+
+    通知は LocalLauncher のハブ（POST /api/hub/notify）へ渡し、届け先（スマホの
+    Chotgor トピック・PC トーストの有無）と「Chotgor」の名乗り・アイコンはハブ側の
+    設定で決まる。ここでは Chotgor が渡す中身だけを固める:
+    タイトルに「誰が・どの経路で」発話したかが入り、自分では名乗らないこと。
+    """
 
     def _capture(self, monkeypatch):
-        """送信を同期化し、_send に渡った本文をリストで捕捉するヘルパ。"""
+        """送信を同期化し、_send に渡ったペイロードをリストで捕捉するヘルパ。"""
         sent = []
-        monkeypatch.setattr(notify_mod, "NTFY_ENABLED", True)
+        monkeypatch.setattr(notify_mod, "NOTIFY_ENABLED", True)
         monkeypatch.setattr(notify_mod.threading, "Thread", _ImmediateThread)
-        monkeypatch.setattr(notify_mod, "_send", lambda message: sent.append(message))
+        monkeypatch.setattr(notify_mod, "_send", lambda payload: sent.append(payload))
         return sent
 
     def test_source_label_is_embedded(self, monkeypatch):
-        """source ラベルが通知本文の末尾（全角括弧）に入る。"""
+        """source ラベルが通知タイトルの末尾（全角括弧）に入る。"""
         sent = self._capture(monkeypatch)
         notify_mod.notify_character_spoke("はる", source="うつつ")
-        assert sent == ["Chotgor:はるが発話（うつつ）"]
+        assert [p["title"] for p in sent] == ["はるが発話（うつつ）"]
 
     def test_1on1_label(self, monkeypatch):
         """1on1 経路のラベル。ユーザ発への返信もキャラ発の話しかけも同一表記。"""
         sent = self._capture(monkeypatch)
         notify_mod.notify_character_spoke("はる", source="1on1")
-        assert sent == ["Chotgor:はるが発話（1on1）"]
+        assert [p["title"] for p in sent] == ["はるが発話（1on1）"]
+
+    def test_payload_leaves_name_and_destination_to_hub(self, monkeypatch):
+        """ハブの名簿上の ID で送り、「Chotgor」は書かない（ハブが付けるので二重になる）。
+
+        押した時の飛び先はチャット画面への相対パス。宛先トピックは書かない
+        （どのトピックへ届けるかは LocalLauncher の config.yaml が決める）。
+        """
+        sent = self._capture(monkeypatch)
+        notify_mod.notify_character_spoke("はる", source="1on1")
+        (payload,) = sent
+        assert payload["source"] == "chotgor-back"
+        assert "Chotgor" not in payload["title"]
+        assert payload["emoji"] == "💬"
+        assert payload["click"] == "/app/"
+        assert "topic" not in payload
+
+    def test_send_posts_to_hub_and_swallows_errors(self, monkeypatch):
+        """_send はハブの /api/hub/notify へ JSON で POST し、失敗しても例外を外へ出さない。"""
+        posted = []
+
+        class _Res:
+            def raise_for_status(self):
+                raise RuntimeError("LocalLauncher が止まっている")
+
+        def fake_post(url, *, json, timeout):
+            posted.append((url, json))
+            return _Res()
+
+        monkeypatch.setattr(notify_mod.httpx, "post", fake_post)
+        notify_mod._send({"source": "chotgor-back", "title": "はるが発話（1on1）"})
+        assert posted == [
+            (f"{notify_mod.HUB_URL}/api/hub/notify", {"source": "chotgor-back", "title": "はるが発話（1on1）"})
+        ]
 
     def test_disabled_sends_nothing(self, monkeypatch):
-        """NTFY_ENABLED=False なら送信しない。"""
+        """NOTIFY_ENABLED=False なら送信しない。"""
         sent = self._capture(monkeypatch)
-        monkeypatch.setattr(notify_mod, "NTFY_ENABLED", False)
+        monkeypatch.setattr(notify_mod, "NOTIFY_ENABLED", False)
         notify_mod.notify_character_spoke("はる", source="1on1")
         assert sent == []
 

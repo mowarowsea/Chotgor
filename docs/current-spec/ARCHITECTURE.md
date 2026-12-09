@@ -94,7 +94,7 @@
 | `character_actions/` | キャラクターが使うツール（inscribe / recall / carve / WMスレッド操作 / take_leave / web_search / read_dear_ghost ＋文脈別ツール）の定義・タグ抽出・実行 |
 | `adapters/openai/` | OpenAI互換API（`/v1/models`, `/v1/chat/completions`）。外部クライアント向けの残存経路 |
 | `batch/` | 夜間バッチ。`chronicle_job.py`（WM棚卸し・蒸留、設定時刻デフォルト03:00。棚卸し時に Open×Close の類似検出で「もう決着済みの話題を Open のまま抱えていないか」の気づき材料を提示する＝判定のみで close はしない）と `forget_job.py`（長期記憶の忘却、04:00固定）。加えて `retrace_job.py`（WM の時制の辿り直し。スケジューラーには載せず API から手動起動する単発バッチ） |
-| `lib/` | 横断ユーティリティ。`tag_parser`（非tool-useプロバイダーのタグ抽出・**現役**）、`debug_logger`、`debug_log_archiver`（生ログの月次退避）、`time_awareness`、`jp_holidays`（内閣府 `syukujitsu.csv` の自動取得・キャッシュと祝日判定。生活時間割の `holidays_as` と時刻表示の祝日名が引く）、`web_fetch`、`log_context`、`usage_recorder`（LLM使用量記録）、`tool_event_recorder`（ツール実行イベント記録 → `tool_call_events`。Logs画面のツール使用表示の source of truth）、`instrument_recorder`（計器アラームの発火口。どこからでも呼べる）、`sse_runner`（SSE送出と生成の分離。1on1／シナリオ共用）、`optimistic_lock`（設定フォームの楽観ロック＝端末間の先祖返り防止）、`attachments`（添付の受け入れMIME判定＝`attachment_kind` の唯一の根拠）、`initiative_budget`（キャラ自発リクエストの日次予算。reach_out と speak_later が共有）、`notify`（ntfy プッシュ）、`stream_json`（Claude CLI の NDJSON 入出力）、`lenient_json`（LLM 応答の壊れた JSON 救済）、`utils` |
+| `lib/` | 横断ユーティリティ。`tag_parser`（非tool-useプロバイダーのタグ抽出・**現役**）、`debug_logger`、`debug_log_archiver`（生ログの月次退避）、`time_awareness`、`jp_holidays`（内閣府 `syukujitsu.csv` の自動取得・キャッシュと祝日判定。生活時間割の `holidays_as` と時刻表示の祝日名が引く）、`web_fetch`、`log_context`、`usage_recorder`（LLM使用量記録）、`tool_event_recorder`（ツール実行イベント記録 → `tool_call_events`。Logs画面のツール使用表示の source of truth）、`instrument_recorder`（計器アラームの発火口。どこからでも呼べる）、`sse_runner`（SSE送出と生成の分離。1on1／シナリオ共用）、`optimistic_lock`（設定フォームの楽観ロック＝端末間の先祖返り防止）、`attachments`（添付の受け入れMIME判定＝`attachment_kind` の唯一の根拠）、`initiative_budget`（キャラ自発リクエストの日次予算。reach_out と speak_later が共有）、`notify`（プッシュ通知。LocalLauncher のハブへ渡し、届け先トピック・名乗り・アイコンはハブ側の設定）、`stream_json`（Claude CLI の NDJSON 入出力）、`lenient_json`（LLM 応答の壊れた JSON 救済）、`utils` |
 | `mcp_server.py` | Claude CLI 用 MCP stdio サーバー（backendへのHTTPプロキシ） |
 | `templates/` + `static/` | 管理UIのJinja2テンプレートと `chotgor.css`（デザインシステム。規約は CLAUDE.md） |
 
@@ -550,7 +550,7 @@ main.py うつつ tick（_run_every_minute 同乗・冪等キー=日付+スロ�
 - 1on1 では、うつつ有効キャラのシステムプロンプトに「ユーザの知らない日常と記憶がある」注釈を挿入。
 - **reach_out（本人発プッシュ）とシーンポーズ**（2026-07-11 要件①）: うつつ PC ターンに
   `reach_out` ツールが露出（context_tools.py）。執行すると行動権 push と同一経路
-  （`execute_push` = 新規セッション＋キャラ発メッセージ＋ntfy）で**現実に届き**、
+  （`execute_push` = 新規セッション＋キャラ発メッセージ＋プッシュ通知）で**現実に届き**、
   settings キー `usual_push_pause_{character_id}` にポーズ要求（sent_at/resume_at=15分後/visit）
   が立つ。loop_strategies が本人の発言終了後にこれを検知して `push_paused` → stop_condition が
   シーン停止（`run_usual_days_scene` は paused_for_push=True を返し、封筒・蒸留・意図拾い上げを
