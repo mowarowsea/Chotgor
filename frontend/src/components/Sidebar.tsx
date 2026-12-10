@@ -159,9 +159,10 @@ export default function Sidebar({
       `}
       style={{ borderRight: "1px solid var(--ch-sep)" }}
     >
-      {/* ヘッダー: ブランド + 新規作成ボタン */}
-      <div className="flex items-center gap-1.5 px-3.5 pt-3.5 pb-2.5">
-        <span className="text-ch-t1 text-base font-bold flex-1" style={{ letterSpacing: "-0.02em" }}>
+      {/* ヘッダー: ブランド + 新規作成ボタン。高さと紋章・名前の寸法は自作サービス共通の帯（theme.css の --hd-*） */}
+      <div className="flex items-center gap-2 px-3.5 shrink-0" style={{ height: "var(--hd-h)" }}>
+        <span className="flex items-center gap-2 text-ch-t1 font-bold flex-1 leading-none" style={{ letterSpacing: "-0.02em", fontSize: "var(--hd-name)" }}>
+          <img src="/static/favicon.svg" alt="" className="block rounded-md" style={{ width: "var(--hd-mark)", height: "var(--hd-mark)" }} />
           Chotgor
         </span>
         <button

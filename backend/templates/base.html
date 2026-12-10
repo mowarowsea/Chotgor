@@ -22,15 +22,26 @@
 <body class="ch-root">
     {# 現在のパスでナビをハイライトするためのヘルパ #}
     {% set path = request.url.path %}
+    {# 画面上の帯。形は自作サービス共通（theme.css の --hd-*）。主要ナビは帯の下の 2 段目で、≡ で開け閉めする #}
     <header class="ch-topbar">
-        <div class="ch-topbar__left">
-            <a href="/ui/" class="ch-brand">Chotgor</a>
-            <span class="ch-eyebrow ch-hide-sm">{% block breadcrumb %}{% endblock %}</span>
+        <div class="ch-topbar__bar">
+            <div class="ch-topbar__left">
+                <a href="/ui/" class="ch-brand"><img class="ch-brand__mark" src="/static/favicon.svg?v={{ css_version }}" alt="" width="28" height="28">Chotgor</a>
+                <span class="ch-eyebrow ch-hide-sm">{% block breadcrumb %}{% endblock %}</span>
+            </div>
+            <button type="button" class="ch-nav-toggle" aria-label="メニュー" title="メニューを開け閉め" aria-controls="ch-primary-nav" aria-expanded="true">
+                <span class="ch-nav-toggle__icon" aria-hidden="true"></span>
+            </button>
         </div>
-        {# ハンバーガートグル（モバイル時のみ表示。CSSで制御） #}
-        <button type="button" class="ch-nav-toggle" aria-label="メニュー" aria-controls="ch-primary-nav" aria-expanded="false">
-            <span class="ch-nav-toggle__icon" aria-hidden="true"></span>
-        </button>
+        <script>
+          // 閉じた状態を覚えていれば、ナビを描く前に閉じておく（ページを移るたびにちらつかせない）
+          try {
+            if (localStorage.getItem('chotgor.navClosed') === '1') {
+              document.currentScript.parentElement.classList.add('is-closed');
+              document.currentScript.previousElementSibling.querySelector('.ch-nav-toggle').setAttribute('aria-expanded', 'false');
+            }
+          } catch (e) {}
+        </script>
         <nav class="ch-topbar__right" id="ch-primary-nav">
             <div class="ch-nav">
                 <a href="/ui/" class="ch-nav__link {% if path == '/ui/' %}is-active{% endif %}">dashboard</a>
@@ -54,22 +65,16 @@
     <!-- data-autosave フォームの自動保存。css_version でキャッシュバスティング。 -->
     <script src="/static/autosave.js?v={{ css_version }}"></script>
     <script>
-      // モバイル時のハンバーガーメニュー開閉トグル。
-      // クリックで .ch-topbar に is-open を付け外しし、aria-expanded を同期する。
-      // ナビ内リンクをクリックしたら自動で閉じる（ページ遷移するため）。
+      // 帯の 2 段目（主要ナビ）の開閉トグル。
+      // クリックで .ch-topbar に is-closed を付け外しし、aria-expanded を同期して、閉じた状態を覚える。
       (function () {
         var topbar = document.querySelector('.ch-topbar');
         var toggle = document.querySelector('.ch-nav-toggle');
         if (!topbar || !toggle) return;
         toggle.addEventListener('click', function () {
-          var opened = topbar.classList.toggle('is-open');
-          toggle.setAttribute('aria-expanded', opened ? 'true' : 'false');
-        });
-        topbar.querySelectorAll('.ch-nav__link').forEach(function (link) {
-          link.addEventListener('click', function () {
-            topbar.classList.remove('is-open');
-            toggle.setAttribute('aria-expanded', 'false');
-          });
+          var closed = topbar.classList.toggle('is-closed');
+          toggle.setAttribute('aria-expanded', closed ? 'false' : 'true');
+          try { localStorage.setItem('chotgor.navClosed', closed ? '1' : ''); } catch (e) {}
         });
       })();
 

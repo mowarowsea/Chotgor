@@ -695,7 +695,10 @@ export default function App() {
                 )}
               </div>
             ) : !sidebarOpen ? (
-              <span className="pointer-events-auto text-ch-t1 font-bold text-base" style={{ letterSpacing: "-0.02em" }}>Chotgor</span>
+              <span className="pointer-events-auto flex items-center gap-2 text-ch-t1 font-bold leading-none" style={{ letterSpacing: "-0.02em", fontSize: "var(--hd-name)" }}>
+                <img src="/static/favicon.svg" alt="" className="block rounded-md" style={{ width: "var(--hd-mark)", height: "var(--hd-mark)" }} />
+                Chotgor
+              </span>
             ) : null}
 
             {/* 右側ボタン群: テキスト/対面切替（1on1のみ） + テーマ切り替え + エクスポート。

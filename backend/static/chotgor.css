@@ -168,7 +168,7 @@
   --ch-shell-max: 880px;   /* 標準コンテンツ幅 */
   --ch-shell-wide: 1100px; /* 広めコンテンツ幅（ログ等） */
   --ch-pad-x: 36px;
-  --ch-topbar-h: 46px;
+  --ch-topbar-h: var(--hd-h);  /* 帯の高さは自作サービス共通 */
 }
 
 /* ============================================================
@@ -230,23 +230,36 @@ html::-webkit-scrollbar-track,
 /* ============================================================
    LAYOUT — topbar / shell
    ============================================================ */
+/* 画面上の帯。地・高さ・紋章と名前の寸法は自作サービス共通（theme.css の --hd-*）。
+   1 段目に紋章・名前・パンくず・≡、2 段目に主要ナビ。≡ で 2 段目を開け閉めする（.is-closed） */
 .ch-topbar {
   position: sticky;
   top: 0;
   z-index: 50;
+  background: var(--hd-bg);
+  -webkit-backdrop-filter: var(--hd-blur);
+  backdrop-filter: var(--hd-blur);
+  border-bottom: 1px solid var(--ch-sep);
+}
+.ch-topbar__bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
   height: var(--ch-topbar-h);
   padding: 0 var(--ch-pad-x);
-  background: color-mix(in srgb, var(--ch-bg) 88%, transparent);
-  backdrop-filter: blur(10px);
-  border-bottom: 1px solid var(--ch-sep);
 }
-
-.ch-topbar__left,
-.ch-topbar__right { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.ch-topbar__left { display: flex; align-items: center; gap: 14px; min-width: 0; }
+/* 2 段目のナビは横一列。入り切らなければ横へ流す（折り返して段を増やさない） */
+.ch-topbar__right {
+  display: flex;
+  padding: 0 var(--ch-pad-x) 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ch-topbar__right::-webkit-scrollbar { display: none; }
+.ch-topbar.is-closed .ch-topbar__right { display: none; }
+.ch-topbar__right .ch-nav__link { white-space: nowrap; }
 
 /* 主要ナビ（topbar 内） */
 .ch-nav { display: flex; align-items: center; gap: 4px; }
@@ -262,10 +275,11 @@ html::-webkit-scrollbar-track,
 .ch-nav__link:hover { color: var(--ch-t); background: var(--ch-sep); }
 .ch-nav__link.is-active { color: var(--ch-a-strong); background: var(--ch-a-faint); }
 
-/* ハンバーガートグル — モバイル時のみ表示（@media で display: inline-flex に切替）。
-   3 本線は ::before / ::after / 中央の span 自身で描く。is-open 時に X 形へ変形。 */
+/* 2 段目の開閉トグル。3 本線は ::before / ::after / 中央の span 自身で描く。
+   2 段目が開いている間はテーマ色で縁取る */
 .ch-nav-toggle {
-  display: none;
+  display: inline-flex;
+  flex: none;
   width: 34px;
   height: 28px;
   align-items: center;
@@ -278,6 +292,7 @@ html::-webkit-scrollbar-track,
   cursor: pointer;
 }
 .ch-nav-toggle:hover { color: var(--ch-t); border-color: var(--ch-sep2); }
+.ch-nav-toggle[aria-expanded="true"] { color: var(--ch-a-strong); border-color: var(--ch-a-faint); }
 .ch-nav-toggle__icon,
 .ch-nav-toggle__icon::before,
 .ch-nav-toggle__icon::after {
@@ -293,9 +308,6 @@ html::-webkit-scrollbar-track,
 .ch-nav-toggle__icon::after { content: ''; position: absolute; left: 0; }
 .ch-nav-toggle__icon::before { top: -5px; }
 .ch-nav-toggle__icon::after  { top:  5px; }
-.ch-topbar.is-open .ch-nav-toggle__icon { background: transparent; }
-.ch-topbar.is-open .ch-nav-toggle__icon::before { top: 0; transform: rotate(45deg); }
-.ch-topbar.is-open .ch-nav-toggle__icon::after  { top: 0; transform: rotate(-45deg); }
 
 /* スクロールするコンテンツ本体 */
 .ch-shell {
@@ -309,12 +321,19 @@ html::-webkit-scrollbar-track,
    ATOMS — typography
    ============================================================ */
 .ch-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
   font-family: var(--ch-f);
-  font-size: var(--fs);
+  font-size: var(--hd-name);
+  line-height: 1;
   font-weight: 600;
   letter-spacing: -0.005em;
   color: var(--ch-t);
 }
+
+.ch-brand__mark { display: block; width: var(--hd-mark); height: var(--hd-mark); border-radius: var(--r-md); }
 
 /* 小さな上ラベル（DM Mono） */
 .ch-eyebrow {
@@ -1212,33 +1231,8 @@ html::-webkit-scrollbar-track,
 
   .ch-shell { padding: 24px var(--ch-pad-x) 64px; }
 
-  /* 左側のセカンダリ情報（breadcrumb）はモバイルでは畳む。
-     右側の .ch-hide-sm（api リンク等）はハンバーガーメニュー内では幅に余裕があるので表示する。 */
-  .ch-topbar__left .ch-hide-sm { display: none; }
-
-  /* ハンバーガーボタンを表示 */
-  .ch-nav-toggle { display: inline-flex; }
-
-  /* ナビ群はハンバーガートグルで開閉するドロップダウンに切り替える */
-  .ch-topbar__right {
-    position: absolute;
-    top: var(--ch-topbar-h);
-    left: 0;
-    right: 0;
-    display: none;
-    padding: 6px var(--ch-pad-x) 10px;
-    background: var(--ch-bg);
-    border-bottom: 1px solid var(--ch-sep);
-    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12);
-  }
-  .ch-topbar.is-open .ch-topbar__right { display: flex; }
-  .ch-topbar__right .ch-nav {
-    flex-direction: column;
-    align-items: stretch;
-    width: 100%;
-    gap: 2px;
-  }
-  .ch-topbar__right .ch-nav__link { padding: 9px 10px; font-size: var(--fs); }
+  /* 左側のセカンダリ情報（breadcrumb）と api リンクはモバイルでは畳む */
+  .ch-hide-sm { display: none; }
 
   /* 行を 2 カラム化（アバター + 本文）、メタは本文下に回す */
   .ch-row {
