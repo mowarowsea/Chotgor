@@ -1,10 +1,12 @@
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=DM+Mono:wght@400;500&display=swap');
+/* 色の決まりは自作サービス共通（platform-kit の theme/theme.css の写し） */
+@import './theme.css';
 
 /* ================================================================
    Chotgor Front — Visual Identity 2026
-   ブルーグレー基調 + ブルーアクセント / ライト・ダーク両対応
-   配色は CSS 変数で定義し、tailwind.config.js から rgb(var(--ch-*)) 経由で参照する。
-   ダークテーマは <html data-dark> 属性で切り替える。
+   ジェード緑のテーマ色（管理UIと同じ）/ ライト・ダーク両対応
+   配色は自作サービス共通の theme.css から作り、--ch-* 変数を tailwind.config.js が参照する。
+   ダークテーマは <html data-dark>（と共通の配色が見る data-theme）で切り替える。
    ================================================================ */
 
 @tailwind base;
@@ -12,30 +14,36 @@
 @tailwind utilities;
 
 /* ── ライトテーマ（デフォルト） ──
-   グレー系トークンは Tailwind の alpha 修飾子と併用するため空白区切りの RGB チャンネルで保持する。 */
+   色の決まりは自作サービス共通の theme.css（platform-kit の theme/theme.css の写し。先頭で読み込む）。
+   Chotgor が書くのはテーマ色（--seed）だけで、地・面・線・字はジェード緑の色相のまま決まった
+   明るさと鮮やかさで作られる。ここでは --ch-* をその色へ向ける（管理UI の chotgor.css と同じテーマ色）。
+   Tailwind の透明度修飾子（bg-ch-bg/95）は tailwind.config.js が oklch(from …) で掛ける。 */
 :root {
-  --ch-bg: 244 246 249;          /* 背景 */
-  --ch-s1: 235 238 244;          /* 第1サーフェス（サイドバー・キャラバブル・入力欄） */
-  --ch-s2: 226 230 238;          /* 第2サーフェス（ホバー等） */
-  --ch-s3: 255 255 255;          /* 第3サーフェス（インプット内・パネル） */
-  --ch-t1: 24 36 58;             /* 最強テキスト */
-  --ch-t2: 106 125 148;          /* 中間テキスト */
-  --ch-t3: 176 190 202;          /* 弱テキスト */
-  --ch-t4: 198 210 220;          /* 最弱テキスト（区切り・ラベル等） */
-  --ch-accent-dim: 227 234 246;  /* 淡いアクセント背景（ボタン用） */
-  --ch-ub: 30 45 71;             /* ユーザバブル背景 */
-  --ch-ut: 221 232 242;          /* ユーザバブル文字色 */
-  --ch-emphasis: 97 102 160;            /* 強調（斜体）テキスト */
-  --ch-emphasis-mobile: 85 96 160;      /* 強調（斜体）テキスト・モバイル用 */
+  --seed: oklch(54% 0.13 158);  /* テーマ色。暗い表示では theme.css が明るさを +0.10 する */
+
+  --ch-bg: var(--bg);            /* 背景 */
+  --ch-s1: var(--sf2);           /* 第1サーフェス（サイドバー・キャラバブル・入力欄） */
+  --ch-s2: color-mix(in oklab, var(--sf2), var(--ink3) 14%);  /* 第2サーフェス（ホバー等） */
+  --ch-s3: var(--sf);            /* 第3サーフェス（インプット内・パネル） */
+  --ch-t1: var(--ink);           /* 最強テキスト */
+  --ch-t2: var(--ink2);          /* 中間テキスト */
+  --ch-t3: var(--ink3);          /* 弱テキスト */
+  --ch-t4: color-mix(in oklab, var(--ink3), var(--ln));  /* 最弱テキスト（区切り・ラベル等） */
+  --ch-accent: var(--ac);        /* アクセント（面・アイコン） */
+  --ch-accent-t: var(--act);     /* アクセントの字 */
+  --ch-accent-dim: var(--acs);   /* 淡いアクセント背景（ボタン用） */
+  --ch-ub: var(--ink);           /* ユーザバブル背景（明るい表示では濃い地に明るい字） */
+  --ch-ut: var(--sf2);           /* ユーザバブル文字色 */
+  --ch-emphasis: rgb(97 102 160);         /* 強調（斜体）テキスト */
+  --ch-emphasis-mobile: rgb(85 96 160);   /* 強調（斜体）テキスト・モバイル用 */
 
   /* インライン style で使う完成形カラー（区切り線・コード等） */
-  --ch-sep: rgba(24, 36, 58, 0.07);
-  --ch-sep2: rgba(24, 36, 58, 0.12);
-  --ch-code-bg: rgba(24, 36, 58, 0.05);
-  --ch-code-border: rgba(24, 36, 58, 0.09);
+  --ch-sep: color-mix(in oklab, var(--ln) 55%, transparent);
+  --ch-sep2: var(--ln);
+  --ch-code-bg: color-mix(in oklab, var(--ink) 5%, transparent);
+  --ch-code-border: color-mix(in oklab, var(--ln) 70%, transparent);
   --ch-overlay: rgba(10, 16, 28, 0.55);
   --ch-shadow: 0 20px 60px rgba(0, 0, 0, 0.22);
-  --ch-accent: oklch(50% 0.13 226);
 
   /* JSON シンタックスハイライト（RAW ログモーダル用） */
   --json-str: #3a7e55;
@@ -47,26 +55,16 @@
   --json-punct: #8899aa;
 }
 
-/* ── ダークテーマ ── */
+/* ── ダークテーマ ──
+   地・面・字は theme.css が data-theme="dark" で切り替える（useTheme.ts が data-dark と一緒に付ける）。
+   ここに書くのは共通の色に無い Chotgor の色だけ。 */
 :root[data-dark] {
-  --ch-bg: 19 27 38;
-  --ch-s1: 14 22 32;
-  --ch-s2: 28 39 53;
-  --ch-s3: 26 36 51;
-  --ch-t1: 196 212 228;
-  --ch-t2: 124 142 162;
-  --ch-t3: 78 100 120;
-  --ch-t4: 52 70 92;
-  --ch-accent-dim: 26 39 64;
-  --ch-ub: 30 48 72;
-  --ch-ut: 196 212 228;
-  --ch-emphasis: 129 133 179;
-  --ch-emphasis-mobile: 129 133 179;
+  --ch-ub: var(--ln);            /* ユーザバブル背景（暗い表示では地より一段明るい面） */
+  --ch-ut: var(--ink);
+  --ch-emphasis: rgb(129 133 179);
+  --ch-emphasis-mobile: rgb(129 133 179);
 
-  --ch-sep: rgba(196, 212, 228, 0.07);
-  --ch-sep2: rgba(196, 212, 228, 0.13);
   --ch-code-bg: rgba(0, 0, 0, 0.25);
-  --ch-code-border: rgba(196, 212, 228, 0.10);
   --ch-overlay: rgba(4, 8, 14, 0.7);
   --ch-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
 
@@ -85,8 +83,8 @@ body {
   font-family: 'DM Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  background-color: rgb(var(--ch-bg));
-  color: rgb(var(--ch-t1));
+  background-color: var(--ch-bg);
+  color: var(--ch-t1);
   transition: background-color 0.2s, color 0.2s;
 }
 
@@ -104,7 +102,7 @@ body {
 ::-webkit-scrollbar       { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--ch-sep2); border-radius: 999px; }
-::-webkit-scrollbar-thumb:hover { background: rgb(var(--ch-t4)); }
+::-webkit-scrollbar-thumb:hover { background: var(--ch-t4); }
 ::-webkit-scrollbar-corner { background: transparent; }
 
 /* react-syntax-highlighter のコードブロックスタイル上書き */
@@ -165,14 +163,14 @@ body {
    - reasons（思考・想起記憶）バブルは普段透明なので、逆に薄く背景色を付けて
      バブルらしい質感を与える。 */
 .ch-face-to-face-bg .ch-bubble--character.bg-ch-s1 {
-  background-color: rgb(var(--ch-s1) / 0.82);
+  background-color: oklch(from var(--ch-s1) l c h / 0.82);
 }
 .ch-face-to-face-bg .ch-bubble--user {
-  background: rgb(var(--ch-ub) / 0.82) !important;
+  background: oklch(from var(--ch-ub) l c h / 0.82) !important;
 }
 /* 補助情報バブル（ThinkingBlock / ログ折りたたみ枠）の対面モード時背景。
    通常時は各コンポーネントの inline スタイル（透明 or var(--ch-sep)）を使うが、
    対面背景が透ける場面では薄い ch-s1 を当ててバブルらしい質感に揃える。 */
 .ch-face-to-face-bg .ch-aux-bubble {
-  background: rgb(var(--ch-s1) / 0.55) !important;
+  background: oklch(from var(--ch-s1) l c h / 0.55) !important;
 }

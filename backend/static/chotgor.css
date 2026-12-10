@@ -1,9 +1,9 @@
 /*
  * Chotgor Design System
  * ------------------------------------------------------------
- * モノクローム濃紺基調 + ジェードグリーンアクセント。
+ * ジェードグリーンのテーマ色と、同じ緑の色相の地・字（色は自作サービス共通の theme.css から）。
  * DM Sans（本文） / DM Mono（ラベル・見出し・メタ）。
- * light / dark 両対応（html[data-theme] で切替、既定は dark）。
+ * light / dark 両対応（OS の設定に従う。切り替えは theme.css）。
  *
  * すべて `ch-` プレフィックスで名前空間化しており、旧 style.css の
  * クラス群とは衝突しない。ページ単位で段階的に移行する前提。
@@ -87,40 +87,80 @@
    1. DESIGN TOKENS
    ============================================================ */
 
-/* 既定は dark。OS が light 設定のときだけ末尾の @media で上書きする（OS追従）。 */
+/* 色は自作サービス共通の theme.css（platform-kit の theme/theme.css の写し。base.html で
+   このファイルより先に読む）から作る。Chotgor が書くのはテーマ色（--seed）だけで、地・面・線・字は
+   緑の色相のまま、決まった明るさと鮮やかさになる。明るい／暗いの切り替え（OS 追従）と
+   color-scheme の宣言も theme.css がする（color-scheme が無いと、Android Chrome / Brave の
+   「Web コンテンツの自動ダークテーマ」が"未対応サイト"と判定して色を作り替え、地に沈めた文字
+   （placeholder = --ch-t4 など）を明るく持ち上げてしまう）。
+   ここでは --ch-* を共通の色へ向ける。共通の色に無い意味の色（メモリの種類・キャラの状態・
+   グラフの系列）と影だけを、明るい表示（既定）と暗い表示（下の @media）でそれぞれ持つ。 */
 :root {
-  /* 【必須】自前でテーマを持っていることをブラウザに宣言する。未宣言だと Chromium 系
-     （Android Chrome / Brave）の「Web コンテンツの自動ダークテーマ」が"未対応サイト"と
-     判定して独自に色を作り替え、地に沈めた文字（placeholder = --ch-t4 など）を明るく
-     持ち上げてしまう。併せて time/number 等のネイティブ部品・スクロールバー・オート
-     フィル背景もテーマに追従する。 */
-  color-scheme: dark;
+  --seed: oklch(54% 0.13 158);  /* テーマ色（ジェード緑）。暗い表示では theme.css が明るさを +0.10 する */
 
-  --ch-bg:        #131b26;  /* アプリ背景 */
-  --ch-bg-s:      #0e1620;  /* 沈んだ面（入力・コード・アバター地） */
-  --ch-t:         #c4d4e4;  /* 主要テキスト */
-  --ch-t2:        #7c91a6;  /* 副次テキスト（dark は makeCH より一段持ち上げて可読性確保） */
-  --ch-t3:        #4e6478;  /* 三次テキスト・メタ */
-  --ch-t4:        #2e4258;  /* 最弱・区切りラベル */
+  --ch-bg:        var(--bg);    /* アプリ背景 */
+  --ch-bg-s:      var(--sf2);   /* 2 段目の面（入力・コード・アバター地） */
+  --ch-t:         var(--ink);   /* 主要テキスト */
+  --ch-t2:        var(--ink2);  /* 副次テキスト */
+  --ch-t3:        var(--ink3);  /* 三次テキスト・メタ */
+  --ch-t4:        color-mix(in oklab, var(--ink3), var(--ln));  /* 最弱・区切りラベル（薄い字と線の間） */
 
-  --ch-a:         oklch(64% 0.13 158);          /* アクセント（ジェード緑） */
-  --ch-a-strong:  oklch(70% 0.14 158);          /* アクセント強（見出し内など） */
-  --ch-a-soft:    oklch(64% 0.13 158 / 0.18);   /* アクセント淡背景 */
-  --ch-a-faint:   oklch(64% 0.13 158 / 0.08);   /* アクセント極淡背景 */
-  --ch-on-a:      #07120c;                       /* アクセント上の文字 */
+  --ch-a:         var(--ac);    /* アクセント（ジェード緑） */
+  --ch-a-strong:  var(--act);   /* アクセント強（見出し内など、字に使う時） */
+  --ch-a-soft:    var(--acs);   /* アクセント淡背景 */
+  --ch-a-faint:   color-mix(in oklab, var(--acs) 45%, transparent);  /* アクセント極淡背景 */
+  --ch-on-a:      var(--on);    /* アクセント上の文字 */
 
-  --ch-sep:       rgba(196, 212, 228, 0.07);    /* 区切り線（弱） */
-  --ch-sep2:      rgba(196, 212, 228, 0.13);    /* 区切り線（中）・枠線 */
+  --ch-sep:       color-mix(in oklab, var(--ln) 55%, transparent);  /* 区切り線（弱） */
+  --ch-sep2:      var(--ln);    /* 区切り線（中）・枠線 */
 
   /* コントロールの「浮いた面」（ボタン地）。地の面より一段持ち上げ、区切り線より強い
-     枠線とセットで「押せる物」を色を使わずに示す。dark は明るめグレー、light は白＋影。 */
-  --ch-face:        rgba(196, 212, 228, 0.13);
-  --ch-face-hi:     rgba(196, 212, 228, 0.20);  /* hover 時の面 */
-  --ch-line:        rgba(196, 212, 228, 0.26);  /* コントロールの枠線 */
+     枠線とセットで「押せる物」を色を使わずに示す。light は白＋影、dark は 2 段目の面。 */
+  --ch-face:        var(--sf);
+  --ch-face-hi:     var(--sf);   /* hover 時の面 */
+  --ch-line:        color-mix(in oklab, var(--ln), var(--ink3) 35%);  /* コントロールの枠線 */
+  --ch-face-shadow: 0 1px 2px color-mix(in oklab, var(--ink) 10%, transparent);
+
+  --ch-code-bg:     color-mix(in oklab, var(--ink) 5%, transparent);
+  --ch-code-border: color-mix(in oklab, var(--ln) 70%, transparent);
+
+  /* メモリカテゴリ（light） */
+  --ch-mem-identity:    oklch(50% 0.15 290);
+  --ch-mem-identity-bg: oklch(50% 0.15 290 / 0.10);
+  --ch-mem-user:        oklch(50% 0.14 226);
+  --ch-mem-user-bg:     oklch(50% 0.14 226 / 0.10);
+  --ch-mem-semantic:    oklch(50% 0.13 165);
+  --ch-mem-semantic-bg: oklch(50% 0.13 165 / 0.10);
+  --ch-mem-contextual:    oklch(52% 0.14 65);
+  --ch-mem-contextual-bg: oklch(52% 0.14 65 / 0.10);
+
+  /* ステータス */
+  --ch-st-active:    var(--ch-a);
+  --ch-st-estranged: oklch(56% 0.16 18);
+  --ch-st-dormant:   oklch(56% 0.12 65);
+
+  /* 失敗・削除は全アプリ共通の状態の色。注意（warn）は Chotgor の色 */
+  --ch-danger:    var(--bad);
+  --ch-danger-bg: var(--bad-soft);
+  --ch-warn:      oklch(56% 0.14 65);
+
+  /* データ可視化の系列色（カテゴリカル固定順・CVD/コントラスト検証済み: light面 #f4f6f9 用）
+     順序を崩さない・循環させない。5系列目は「その他」へ畳む。 */
+  --ch-viz-1: #00709f;  /* 青 */
+  --ch-viz-2: #9e5300;  /* 琥珀 */
+  --ch-viz-3: #644fb1;  /* 紫 */
+  --ch-viz-4: #008450;  /* ジェード */
+
+  --ch-shadow: 0 8px 30px color-mix(in oklab, var(--ink) 10%, transparent);
+}
+
+@media (prefers-color-scheme: dark) {
+:root {
+  --ch-face:        var(--sf2);
+  --ch-face-hi:     color-mix(in oklab, var(--sf2), var(--ink3) 18%);
   --ch-face-shadow: none;
 
   --ch-code-bg:     rgba(0, 0, 0, 0.25);
-  --ch-code-border: rgba(196, 212, 228, 0.10);
 
   /* メモリカテゴリ（dark） */
   --ch-mem-identity:    oklch(72% 0.15 290);
@@ -132,77 +172,18 @@
   --ch-mem-contextual:    oklch(74% 0.14 65);
   --ch-mem-contextual-bg: oklch(74% 0.14 65 / 0.14);
 
-  /* ステータス */
-  --ch-st-active:    var(--ch-a);
   --ch-st-estranged: oklch(64% 0.14 18);
   --ch-st-dormant:   oklch(64% 0.10 65);
 
-  --ch-danger:    oklch(62% 0.17 18);
-  --ch-danger-bg: oklch(62% 0.17 18 / 0.12);
   --ch-warn:      oklch(72% 0.14 65);
 
-  /* データ可視化の系列色（カテゴリカル固定順・CVD/コントラスト検証済み: dark面 #131b26）
-     順序を崩さない・循環させない。5系列目は「その他」へ畳む。 */
-  --ch-viz-1: #009ecb;  /* 青 */
-  --ch-viz-2: #c57c28;  /* 琥珀 */
-  --ch-viz-3: #8f7ede;  /* 紫 */
-  --ch-viz-4: #33a36d;  /* ジェード */
+  /* dark 面用に選定・検証済みの系列色 */
+  --ch-viz-1: #009ecb;
+  --ch-viz-2: #c57c28;
+  --ch-viz-3: #8f7ede;
+  --ch-viz-4: #33a36d;
 
   --ch-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
-}
-
-@media (prefers-color-scheme: light) {
-:root {
-  color-scheme: light;
-
-  --ch-bg:        #f4f6f9;
-  --ch-bg-s:      #ebeef4;
-  --ch-t:         #18243a;
-  --ch-t2:        #5a6e85;
-  --ch-t3:        #93a3b4;
-  --ch-t4:        #b0beca;
-
-  --ch-a:         oklch(54% 0.13 158);
-  --ch-a-strong:  oklch(48% 0.14 158);
-  --ch-a-soft:    oklch(54% 0.13 158 / 0.13);
-  --ch-a-faint:   oklch(54% 0.13 158 / 0.06);
-  --ch-on-a:      #ffffff;
-
-  --ch-sep:       rgba(24, 36, 58, 0.08);
-  --ch-sep2:      rgba(24, 36, 58, 0.14);
-
-  --ch-face:        #ffffff;
-  --ch-face-hi:     #ffffff;
-  --ch-line:        rgba(24, 36, 58, 0.20);
-  --ch-face-shadow: 0 1px 2px rgba(24, 36, 58, 0.10);
-
-  --ch-code-bg:     rgba(24, 36, 58, 0.05);
-  --ch-code-border: rgba(24, 36, 58, 0.09);
-
-  --ch-mem-identity:    oklch(50% 0.15 290);
-  --ch-mem-identity-bg: oklch(50% 0.15 290 / 0.10);
-  --ch-mem-user:        oklch(50% 0.14 226);
-  --ch-mem-user-bg:     oklch(50% 0.14 226 / 0.10);
-  --ch-mem-semantic:    oklch(50% 0.13 165);
-  --ch-mem-semantic-bg: oklch(50% 0.13 165 / 0.10);
-  --ch-mem-contextual:    oklch(52% 0.14 65);
-  --ch-mem-contextual-bg: oklch(52% 0.14 65 / 0.10);
-
-  --ch-st-active:    var(--ch-a);
-  --ch-st-estranged: oklch(56% 0.16 18);
-  --ch-st-dormant:   oklch(56% 0.12 65);
-
-  --ch-danger:    oklch(54% 0.18 18);
-  --ch-danger-bg: oklch(54% 0.18 18 / 0.10);
-  --ch-warn:      oklch(56% 0.14 65);
-
-  /* データ可視化の系列色（light面 #f4f6f9 用に選定・検証済み） */
-  --ch-viz-1: #00709f;
-  --ch-viz-2: #9e5300;
-  --ch-viz-3: #644fb1;
-  --ch-viz-4: #008450;
-
-  --ch-shadow: 0 8px 30px rgba(24, 36, 58, 0.10);
 }
 }
 

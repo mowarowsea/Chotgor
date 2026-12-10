@@ -6,7 +6,7 @@
     <title>Chotgor</title>
     <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
     <script>
-      /* テーマのちらつき防止: React マウント前に data-dark 属性を確定させる。
+      /* テーマのちらつき防止: React マウント前に data-dark 属性（と共通の配色が見る data-theme）を確定させる。
          保存値が無ければ OS の配色設定に従う（useTheme.ts と同じ判定）。 */
       (function () {
         try {
@@ -17,6 +17,7 @@
               window.matchMedia &&
               window.matchMedia("(prefers-color-scheme: dark)").matches);
           if (dark) document.documentElement.setAttribute("data-dark", "");
+          document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
         } catch (e) {}
       })();
     </script>

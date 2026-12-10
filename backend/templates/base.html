@@ -7,13 +7,15 @@
     <!-- ファビコン: 白い亡霊がヒスイの石板を抱える紋章。SVG 1枚でモダンブラウザは全て賄える。
          ?v= は css と同じ起動時刻。ブラウザのファビコンキャッシュは特に頑固なため必須。 -->
     <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v={{ css_version }}">
-    <!-- テーマは OS 設定（prefers-color-scheme）に追従。既定 dark、OS が light なら light。 -->
+    <!-- テーマは OS 設定（prefers-color-scheme）に追従（切り替えは theme.css）。 -->
     <!-- フォント: DM Sans（本文） / DM Mono（ラベル・見出し・メタ）。
          セルフホスト（@font-face は chotgor.css）。本文/ラベルの主要ウェイトを preload し、
          初回描画前に取得を完了させて字体差し替えのリフロー（カクつき）を防ぐ。
          crossorigin は同一オリジンでもフォント取得が匿名CORSのため必須（無いと preload が再利用されない）。 -->
     <link rel="preload" as="font" type="font/woff2" href="/static/fonts/dm-sans-latin.woff2" crossorigin>
     <link rel="preload" as="font" type="font/woff2" href="/static/fonts/dm-mono-400-latin.woff2" crossorigin>
+    <!-- 色の決まりは自作サービス共通（platform-kit の theme/theme.css の写し）。chotgor.css より先に読む -->
+    <link rel="stylesheet" href="/static/theme.css?v={{ css_version }}">
     <!-- デザインシステム（全ページ移行済み。旧 style.css は廃止） -->
     <link rel="stylesheet" href="/static/chotgor.css?v={{ css_version }}">
     {% block head %}{% endblock %}

@@ -121,7 +121,7 @@ export default function SynopsisCreateModal({
                         background: active
                           ? "oklch(50% 0.13 226 / 0.10)"
                           : "transparent",
-                        color: active ? "var(--ch-accent)" : "rgb(var(--ch-t2))",
+                        color: active ? "var(--ch-accent)" : "var(--ch-t2)",
                       }}
                       title={`${p.provider} / ${p.model_id || "default"}`}
                     >

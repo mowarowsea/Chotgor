@@ -712,7 +712,7 @@ function ScenarioChatViewInner({
               }`,
               color: synopsisBar.danger
                 ? "oklch(55% 0.20 25)"
-                : "rgb(var(--ch-t2))",
+                : "var(--ch-t2)",
             }}
           >
             <span className="font-medium truncate">{synopsisBar.text}</span>
@@ -742,7 +742,7 @@ function ScenarioChatViewInner({
                 className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] transition-colors disabled:opacity-30"
                 style={{
                   border: "1px solid var(--ch-sep2)",
-                  color: "rgb(var(--ch-t2))",
+                  color: "var(--ch-t2)",
                 }}
               >
                 <CharacterAvatar characterName={name} size={16} />
@@ -757,7 +757,7 @@ function ScenarioChatViewInner({
                 className="rounded-md px-1.5 py-0.5 text-[11px] transition-colors disabled:opacity-30"
                 style={{
                   border: "1px solid var(--ch-sep2)",
-                  color: "rgb(var(--ch-t2))",
+                  color: "var(--ch-t2)",
                 }}
               >
                 @ALL
@@ -770,7 +770,7 @@ function ScenarioChatViewInner({
               className="rounded-md px-1.5 py-0.5 text-[11px] transition-colors disabled:opacity-30"
               style={{
                 border: "1px solid var(--ch-sep2)",
-                color: "rgb(var(--ch-t2))",
+                color: "var(--ch-t2)",
               }}
             >
               @GM

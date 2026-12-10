@@ -72,8 +72,8 @@ export function InlineEditor({
         }`}
         style={
           isUser
-            ? { background: "rgb(var(--ch-ub))", color: "rgb(var(--ch-ut))" }
-            : { background: "rgb(var(--ch-s2))", color: "rgb(var(--ch-t1))" }
+            ? { background: "var(--ch-ub)", color: "var(--ch-ut)" }
+            : { background: "var(--ch-s2)", color: "var(--ch-t1)" }
         }
       />
       <div className="flex gap-2 justify-end items-center">

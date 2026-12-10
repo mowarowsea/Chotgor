@@ -1,11 +1,11 @@
 /** @type {import('tailwindcss').Config} */
 
 /**
- * CSS 変数（空白区切り RGB チャンネル）を Tailwind のカラートークンへ変換するヘルパー。
- * `<alpha-value>` プレースホルダにより `bg-ch-bg/95` のような透明度修飾子も機能する。
+ * CSS 変数（完成形の色）を Tailwind のカラートークンへ変換するヘルパー。
+ * 相対色 `oklch(from …)` で `<alpha-value>` を掛けるので、`bg-ch-bg/95` のような透明度修飾子も機能する。
  */
 function ch(name) {
-  return `rgb(var(--ch-${name}) / <alpha-value>)`;
+  return `oklch(from var(--ch-${name}) l c h / <alpha-value>)`;
 }
 
 module.exports = {
@@ -19,16 +19,15 @@ module.exports = {
         mono: ["DM Mono", "ui-monospace", "SFMono-Regular", "Menlo", "monospace"],
       },
       colors: {
-        /* Chotgor デザインシステム：ブルーグレー基調 + ブルーアクセント。
+        /* Chotgor デザインシステム：ジェード緑のテーマ色（色は自作サービス共通の theme.css から）。
            実体は index.css の CSS 変数で、ライト/ダークは <html data-dark> で切り替わる。 */
         ch: {
           bg:    ch("bg"),        // 背景
           s1:    ch("s1"),        // 第1サーフェス（サイドバー等）
           s2:    ch("s2"),        // 第2サーフェス（ホバー等）
           s3:    ch("s3"),        // 第3サーフェス（インプット内・パネル）
-          /* アクセントはライト/ダーク共通のブルー。oklch でも <alpha-value> が機能する。 */
-          accent:       "oklch(50% 0.13 226 / <alpha-value>)",
-          "accent-t":   "oklch(50% 0.13 226 / <alpha-value>)",
+          accent:       ch("accent"),    // アクセント（面・アイコン）
+          "accent-t":   ch("accent-t"),  // アクセントの字
           "accent-dim": ch("accent-dim"),  // 淡いアクセント背景（ボタン用）
           t1:    ch("t1"),        // 最強テキスト
           t2:    ch("t2"),        // 中間テキスト

@@ -42,8 +42,8 @@ export function Bubble({
         onPointerUp={onPointerUp}
         className="ch-bubble ch-bubble--user inline-block max-w-full px-3.5 py-1.5 text-sm leading-relaxed overflow-hidden break-words"
         style={{
-          background: "rgb(var(--ch-ub))",
-          color: "rgb(var(--ch-ut))",
+          background: "var(--ch-ub)",
+          color: "var(--ch-ut)",
           borderRadius: "14px 14px 4px 14px",
         }}
       >

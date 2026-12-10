@@ -98,7 +98,7 @@ export default function CharPresetMenu({ models, currentModelId, onApply, onClos
               style={{
                 border: `1px solid ${active ? "var(--ch-accent)" : "var(--ch-sep2)"}`,
                 background: active ? "oklch(50% 0.13 226 / 0.08)" : "transparent",
-                color: active ? "var(--ch-accent)" : "rgb(var(--ch-t2))",
+                color: active ? "var(--ch-accent)" : "var(--ch-t2)",
               }}
             >
               <CharacterAvatar characterName={c} size={16} />
@@ -122,7 +122,7 @@ export default function CharPresetMenu({ models, currentModelId, onApply, onClos
               className="text-left rounded-md px-2 py-1 text-xs transition-colors"
               style={{
                 background: active ? "oklch(50% 0.13 226 / 0.10)" : "transparent",
-                color: active ? "var(--ch-accent)" : "rgb(var(--ch-t2))",
+                color: active ? "var(--ch-accent)" : "var(--ch-t2)",
               }}
             >
               {p}

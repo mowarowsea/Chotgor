@@ -74,7 +74,7 @@ function PresetButtons({
             style={{
               border: `1px solid ${active ? "var(--ch-accent)" : "var(--ch-sep2)"}`,
               background: active ? "oklch(50% 0.13 226 / 0.10)" : "transparent",
-              color: active ? "var(--ch-accent)" : "rgb(var(--ch-t2))",
+              color: active ? "var(--ch-accent)" : "var(--ch-t2)",
             }}
             title={`${p.provider} / ${p.model_id || "default"}`}
           >
@@ -209,7 +209,7 @@ export default function ScenarioSettingsModal({
                 onClick={() => setTab(t.key)}
                 className="px-4 py-2 text-xs transition-colors"
                 style={{
-                  color: active ? "var(--ch-accent)" : "rgb(var(--ch-t2))",
+                  color: active ? "var(--ch-accent)" : "var(--ch-t2)",
                   borderBottom: active
                     ? "2px solid var(--ch-accent)"
                     : "2px solid transparent",

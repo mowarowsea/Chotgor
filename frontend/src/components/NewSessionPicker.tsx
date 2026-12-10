@@ -89,10 +89,10 @@ function BannerFallback() {
         aspectRatio: "3 / 1",
         background: `repeating-linear-gradient(
           -45deg,
-          rgb(var(--ch-s2)) 0px,
-          rgb(var(--ch-s2)) 6px,
-          rgb(var(--ch-s1)) 6px,
-          rgb(var(--ch-s1)) 12px
+          var(--ch-s2) 0px,
+          var(--ch-s2) 6px,
+          var(--ch-s1) 6px,
+          var(--ch-s1) 12px
         )`,
         borderBottom: "1px solid var(--ch-sep2)",
       }}
@@ -101,8 +101,8 @@ function BannerFallback() {
         className="text-[10px] font-mono px-2 py-0.5 rounded"
         style={{
           letterSpacing: "0.12em",
-          color: "rgb(var(--ch-t3))",
-          background: "rgb(var(--ch-s3) / 0.72)",
+          color: "var(--ch-t3)",
+          background: "oklch(from var(--ch-s3) l c h / 0.72)",
           border: "1px solid var(--ch-sep2)",
         }}
       >
@@ -315,7 +315,7 @@ export default function NewSessionPicker({
                   >
                     <div
                       className="text-xs font-semibold mb-0.5"
-                      style={{ color: active ? "var(--ch-accent)" : "rgb(var(--ch-t1))" }}
+                      style={{ color: active ? "var(--ch-accent)" : "var(--ch-t1)" }}
                     >
                       {t.label}
                     </div>
@@ -345,7 +345,7 @@ export default function NewSessionPicker({
                           style={{
                             border: `1px solid ${active ? "var(--ch-accent)" : "var(--ch-sep2)"}`,
                             background: active ? "oklch(50% 0.13 226 / 0.08)" : "transparent",
-                            color: active ? "var(--ch-accent)" : "rgb(var(--ch-t2))",
+                            color: active ? "var(--ch-accent)" : "var(--ch-t2)",
                           }}
                         >
                           <CharacterAvatar characterName={c} size={18} />
@@ -370,7 +370,7 @@ export default function NewSessionPicker({
                           style={{
                             border: `1px solid ${active ? "var(--ch-accent)" : "var(--ch-sep2)"}`,
                             background: active ? "oklch(50% 0.13 226 / 0.10)" : "transparent",
-                            color: active ? "var(--ch-accent)" : "rgb(var(--ch-t2))",
+                            color: active ? "var(--ch-accent)" : "var(--ch-t2)",
                           }}
                         >
                           {p}
@@ -426,7 +426,7 @@ export default function NewSessionPicker({
                           )}
                           <div
                             className="text-xs font-semibold px-2.5 py-2"
-                            style={{ color: active ? "var(--ch-accent)" : "rgb(var(--ch-t1))" }}
+                            style={{ color: active ? "var(--ch-accent)" : "var(--ch-t1)" }}
                           >
                             {t.title}
                           </div>
@@ -464,7 +464,7 @@ export default function NewSessionPicker({
                           style={{
                             border: `1px solid ${active ? "var(--ch-accent)" : "var(--ch-sep2)"}`,
                             background: active ? "oklch(50% 0.13 226 / 0.10)" : "transparent",
-                            color: active ? "var(--ch-accent)" : "rgb(var(--ch-t2))",
+                            color: active ? "var(--ch-accent)" : "var(--ch-t2)",
                           }}
                           title={`${p.provider} / ${p.model_id || "default"}`}
                         >
@@ -520,7 +520,7 @@ export default function NewSessionPicker({
                         <div
                           className="text-xs font-semibold mb-0.5"
                           style={{
-                            color: active ? "var(--ch-accent)" : "rgb(var(--ch-t1))",
+                            color: active ? "var(--ch-accent)" : "var(--ch-t1)",
                           }}
                         >
                           {opt.label}

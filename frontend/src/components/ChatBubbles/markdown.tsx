@@ -61,7 +61,7 @@ function CodeBlock({
           onClick={handleCopy}
           title="コピー"
           className="opacity-0 group-hover/code:opacity-100 transition-opacity text-ch-t3 hover:text-ch-t2 rounded p-1"
-          style={{ background: "rgb(var(--ch-s1))" }}
+          style={{ background: "var(--ch-s1)" }}
         >
           {copied ? (
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" width={12} height={12}>
