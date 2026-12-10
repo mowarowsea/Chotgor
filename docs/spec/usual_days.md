@@ -185,7 +185,10 @@
 - **窓の起点**（`resolve_since_dt`）: **N 個前の SCENE_CLOSE 時刻**（N = `usual_config.scenes_per_day`）。
   直近1日ぶんの生活（うつつシーン群＋その間の 1on1）が丸ごとオーバーラップして流入するようにする。
   SCENE_CLOSE が N 個未満ならあるだけ古いもの、0件なら最古のうつつターン、それも無ければ 24 時間前
-  （`_DEFAULT_LOOKBACK_HOURS`）。**N 個の数え方は意図どおりに動いていない**（「既知の不整合」A-1）。
+  （`_DEFAULT_LOOKBACK_HOURS`）。
+  数えるのは**閉じたシーン**: 同じセッション・同じ `raw_response` が続く行（GM の1レスポンスが話者ごとに割れたもの）を
+  1回と数え、選ばれなかった枝（`is_active=0`）と、主人公 PC 未発話のまま出て抑止された早すぎる SCENE_CLOSE
+  （前回の閉幕以降に PC 行が無いもの）は数えない。マーカーの表記揺れは `scene_close._has_scene_close` で拾う。
 - 想起クエリは統合履歴の**末尾 N 文字**に切られる（1on1 と同じ単一規則。上限が無いと embedding が 422 になり
   想起が全滅する。[memory_recall_algorithm.md](memory_recall_algorithm.md) §0）。
 - うつつ以外のシナリオ PC で使う従来整形（`pc_runner._format_scenario_history_for_pc`）は、SCENE_CLOSE を含む
@@ -321,12 +324,6 @@
 ### 既知の不整合（2026-12-10 棚卸し・未対応）
 詳細は `docs/history/spec_audit_2026-12-10.md` を参照。
 
-- **A-1【最重要・実データで確認済】統合履歴の窓（§6）が実質効いていない**: `external_scenes._nth_latest_scene_close_time`
-  が SCENE_CLOSE を**行（話者ブロック）単位**で数える。GM の1レスポンスは複数行に割れて全行が同じ `raw_response` を
-  持つため、1シーンが複数回数えられる。はるの実データでは SCENE_CLOSE を含む行 151・`raw_response` の種類 94、最新の
-  閉幕だけで5行あり、N=3 の起点が最新シーンの中に落ちて実質 N=1 以下の窓になっていた。`is_active` で枝を除いておらず、
-  抑止された早すぎる SCENE_CLOSE も数える。2026-07-16（`df4da4a`）から。テストは1レスポンス1行の形しか見ていない。
-  意図した仕様は「`raw_response` 単位で N 個前のシーン閉幕」
 - **A-3** reach_out 後のポーズ待機中に③突発・臨時うつつが起動しうる（待機判定は `_run_due_usual_scenes` にしか無い）。
   起動すると最初の PC 発言後に止まり、あらすじ蒸留・封筒・意図拾い上げが飛ぶ（推定・15分窓）
 - **A-27** `_USUAL_USER_ABSENT_PREFIX` が 2026-06-28（`ab7b400`）以降 GM に届かない残骸になっている。
@@ -362,10 +359,11 @@
 - 2026-06-28 GM のユーザ言動捏造を主語ベースの3段ルールで塞ぐ。名簿からユーザを外す（`ab7b400`）
 - 2026-07-07 預かり中の 1on1 メッセージを統合履歴から除外（`66ec29b`）
 - 2026-07-11 reach_out とシーンのポーズ・push 再開、予定コンテキスト `{block_schedule}`（`22a3999`）
-- 2026-07-16 統合履歴の窓の起点を「最新 SCENE_CLOSE」から「N=scenes_per_day 個前の SCENE_CLOSE」へ（`df4da4a`。A-1 により実効は未達）
+- 2026-07-16 統合履歴の窓の起点を「最新 SCENE_CLOSE」から「N=scenes_per_day 個前の SCENE_CLOSE」へ（`df4da4a`。行単位で数えていたため 2026-12-11 まで実効は未達）
 - 2026-07-22 `time_grid` をキャラ編集 UI ごと撤去（`0bcec1b`）
 - 2026-07-27 シーン起動の排他（1キャラ同時1シーン・先勝ち）（`28a364f`）
 - 2026-08-01 口火を形容詞×名詞の種に置換。旧 `_USUAL_LIGHT_OPENING` / `roll_usual_event` / `_format_usual_event_hint` を削除し、
   `event_categories` / `event_probability` は③週次突発専用に（`820b59a`）。同日、種に「事件を立ち上げない」枠を追加（`5ab4c24`）
 - 2026-08-10 キャラ編集画面の章立て整理でうつつは Chapter 5 に（`cdd68a0`）
 - 2026-12-10 テンプレ整形。ARCHITECTURE「うつつ」節にしか無かった現仕様（不在ユーザ・reach_out・統合履歴・起動条件・日次上限の共有など）を本書へ取り込み、計画書の Phase 分け・未確定事項を本節へ畳んだ
+- 2026-12-11 統合履歴の窓の起点で、SCENE_CLOSE を行単位でなく閉じたシーン（同じ `raw_response` の連続行）単位で数えるように。非活性の枝・抑止された早すぎる閉幕を除き、表記揺れも拾う。はるの実データで N=3 の起点が最新シーン内から3シーン前へ戻ることを確認

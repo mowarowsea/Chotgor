@@ -33,10 +33,10 @@
 
 | # | 内容 | 主な箇所 | 確度 |
 |---|---|---|---|
-| 1 | **うつつ PC の履歴窓（N個前の SCENE_CLOSE から渡す修正）が実質効いていない**。SCENE_CLOSE を「行」単位で数えるため、閉じたシーン1つが複数件に数えられる。GM の1レスポンスは複数行に割れ、全行が同じ raw_response を持つため。はるの実データでは、N=3 の起点が最新シーン自身の中に落ちていた。あわせて is_active で絞っていない、抑止された早すぎる SCENE_CLOSE も数える、表記揺れの SCENE_CLOSE は境界にならない、という問題もある | `services/scenario_chat/external_scenes.py` `_nth_latest_scene_close_time` | 実データ |
-| 2 | **Forget の昇華中に `inscribe_memory` を呼べる**。候補と同じカテゴリで類似した内容（距離 < 0.15）を刻むと候補の ID に上書きされ、直後の全件削除で一緒に消える。2026-06-02 の `force_insert_memory` 対策は d5a94ae で外れている | `batch/forget_job.py`、`services/character_query.ask_character_with_tools`、`services/memory/manager.py` | 推定 |
-| 3 | **TRPG（ensemble_pc）の棚卸し経路が非活性の枝を読む**。ガチャで選ばれなかった枝（本人の PC 発話を含む）が、Chronicle と 1on1 への外部シーン注入に流れ込む。d3651ca ではうつつの未処理経路にしかフィルタを足していなかった | `stores/scenario_store.py` `get_unchronicled_trpg_turns_for_character` / `get_trpg_turns_for_character_on_date` / `get_usual_turns_for_character_on_date` | 推定（高） |
-| 4 | **`wake_up` が `.claude/settings.json` の許可リストに無い**。claude_cli 経由では、眠ったまま対面している本人が起きられない可能性が高い（peek / override / speak_later は許可リストにある） | `.claude/settings.json` | 推定（高） |
+| 1 | **【2026-12-11 修正済み】**うつつ PC の履歴窓（N個前の SCENE_CLOSE から渡す修正）が実質効いていない**。SCENE_CLOSE を「行」単位で数えるため、閉じたシーン1つが複数件に数えられる。GM の1レスポンスは複数行に割れ、全行が同じ raw_response を持つため。はるの実データでは、N=3 の起点が最新シーン自身の中に落ちていた。あわせて is_active で絞っていない、抑止された早すぎる SCENE_CLOSE も数える、表記揺れの SCENE_CLOSE は境界にならない、という問題もある | `services/scenario_chat/external_scenes.py` `_nth_latest_scene_close_time` | 実データ |
+| 2 | **【2026-12-11 修正済み】**Forget の昇華中に `inscribe_memory` を呼べる**。候補と同じカテゴリで類似した内容（距離 < 0.15）を刻むと候補の ID に上書きされ、直後の全件削除で一緒に消える。2026-06-02 の `force_insert_memory` 対策は d5a94ae で外れている | `batch/forget_job.py`、`services/character_query.ask_character_with_tools`、`services/memory/manager.py` | 推定 |
+| 3 | **【2026-12-11 修正済み】**TRPG（ensemble_pc）の棚卸し経路が非活性の枝を読む**。ガチャで選ばれなかった枝（本人の PC 発話を含む）が、Chronicle と 1on1 への外部シーン注入に流れ込む。d3651ca ではうつつの未処理経路にしかフィルタを足していなかった | `stores/scenario_store.py` `get_unchronicled_trpg_turns_for_character` / `get_trpg_turns_for_character_on_date` / `get_usual_turns_for_character_on_date` | 推定（高） |
+| 4 | **【2026-12-11 修正済み】**`wake_up` が `.claude/settings.json` の許可リストに無い**。claude_cli 経由では、眠ったまま対面している本人が起きられない可能性が高い（peek / override / speak_later は許可リストにある） | `.claude/settings.json` | 推定（高） |
 | 5 | **1on1 の引き直し中にモデルがエラーを返すと、旧応答がエラー文に置き換わる**。provider_error が text 扱いになり、正常応答とみなされる。最新ターンの旧応答は variants へ退避されるが、過去ターンからの引き直しでは物理削除される | `services/chat_flow/flow.py`、`strategies/one_on_one.py`、`api/chat.py` `_drop_replaced_turn` | 推定 |
 | 6 | **Chronicle プロンプトが本人に古い説明を出している**。「theta_base（既定 0.75）」は実際には本人の体調圧分布の p75。見出し「## 今日の会話」は、同じプロンプトの「『今日』と書くとズレる」と矛盾する | `batch/chronicle_job.py` | 確実 |
 | 7 | 行動権の research（調べもの）でも、意図の対象がユーザなら `counterpart="user"` になる。社会圧が下がり、うつつ GM には「ユーザへ働きかけがあった」と伝わる。push では接触が二重に数えられる | `services/actions/runner.py` → `pressure/engine.py`、`timeline/projector.py` | 確実 |

@@ -509,6 +509,51 @@ async def test_forget_distill_path_deletes_all_candidates(sqlite_store):
 
 
 @pytest.mark.asyncio
+async def test_forget_distill_path_keeps_candidate_rewritten_during_loop(sqlite_store):
+    """昇華ループ中に本人が刻み直した（類似判定で上書きされた）候補は削除しないこと。
+
+    2026-12-10 棚卸し #2: inscribe_memory の類似判定は、同カテゴリで近い内容の既存記憶の
+    ID へ上書きする。Forget の昇華中に候補と似た内容を刻むと候補の ID が上書きされ、
+    直後の「候補を全件手放す」で、刻んだばかりの記憶が一緒に消えていた。
+    ここではループ中の上書きを update_inscribed_memory_for_overwrite で再現し、
+    上書きされた m2 だけが残り、残りは従来どおり削除されることを確かめる。
+    """
+    char_id = "char-distill-rewritten"
+    preset_id = _make_preset(sqlite_store)
+    manager = _make_manager_with_candidates(sqlite_store, char_id, ["m1", "m2", "m3"])
+    target = sqlite_store.get_inscribed_memory("m2")
+
+    async def fake_loop(**kwargs):
+        # 本人が昇華ループの中で「m2 の言い直し」を刻んだ状態を作る
+        sqlite_store.update_inscribed_memory_for_overwrite(
+            target.id,
+            content="m2 を刻み直したもの",
+            memory_category=target.memory_category,
+            contextual_importance=0.9,
+            semantic_importance=0.5,
+            identity_importance=0.5,
+            user_importance=0.5,
+        )
+        return True
+
+    with patch("backend.batch.forget_job.ask_character_with_tools", new=fake_loop):
+        result = await run_forget_process(
+            character_id=char_id,
+            character_name="TestChar",
+            memory_manager=manager,
+            sqlite=sqlite_store,
+            settings={},
+            threshold=1.0,
+            ghost_model=preset_id,
+        )
+
+    assert result["deleted_count"] == 2
+    assert result["rewritten_count"] == 1
+    active = sqlite_store.get_all_active_inscribed_memories(char_id)
+    assert [m.content for m in active] == ["m2 を刻み直したもの"]
+
+
+@pytest.mark.asyncio
 async def test_forget_distill_path_records_night_envelope(sqlite_store):
     """蒸留パス完走時に night.forget 封筒が正本へ1件残ること。
 

@@ -742,9 +742,6 @@ feature=`collision_ruling`）、**内圧の確認も同時に行う**。
 
 詳細は `docs/history/spec_audit_2026-12-10.md` を参照。
 
-- **wake_up の許可設定漏れ**: `.claude/settings.json` の permissions.allow に `mcp__chotgor__wake_up` が
-  無い（peek / override / speak_later はある）。claude_cli プロバイダーでは眠った本人が wake_up を呼べない
-  可能性が高い（推定）。
 - **自然に目覚めても眠りマーカーが残る**: §13 ⑥で朝が来て目覚めた後もマーカーが消えないため、対面が
   翌晩の就寝時刻まで続くと再び眠り扱いになる。§13 の棄却案（対面中に就寝時刻が来て眠り扱いになる）と
   衝突する（推定）。
@@ -803,3 +800,4 @@ feature=`collision_ruling`）、**内圧の確認も同時に行う**。
 - 2026-12-10 `docs/spec/schedule.md` へ移動（`d2d7777`）。テンプレ整形: 本文を現仕様へ書き直し、
   実装フェーズ表を本履歴へ畳み、override_schedule・予定通知・③伏せ枠の細部・玉突き裁定の現仕様を
   本文に追記、棚卸しの不整合を「既知の不整合」へ
+- 2026-12-11 `.claude/settings.json` の許可リストへ `mcp__chotgor__wake_up` を追加（claude_cli で眠った本人が起きられなかった）。全ツールと許可リストの突き合わせを `tests/test_tool_permissions.py` で固定

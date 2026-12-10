@@ -1077,17 +1077,12 @@ Ollama の思考を切る `ollama_no_think` はプリセットではなくグロ
   1on1 では text 扱いのため正常応答とみなされて旧ターンが置き換わり、エラー文がキャラ発話として保存される（推定）。
 - **キャラ削除のカスケード範囲**: `chat_message_variants` と `data/uploads/` の添付実体が消えない。intents・timeline_events・
   schedule_entries・speech_reservations・scheduler_decisions・meter_snapshots・うつつシナリオを消すかは未定義。
-- **シナリオの枝が chronicle に流入**: `list_scenario_turns` を通らない TRPG/うつつの棚卸し経路（`get_unchronicled_trpg_turns_for_character` 等）と
-  `external_scenes.py` が `is_active` で絞らず、選ばれなかった枝が記憶蒸留と 1on1 外部シーン注入へ入りうる（推定）。
 - **GM の履歴窓のレスポンス単位**: GM 履歴窓は `raw_response` が NULL の行（PC 発話・intro）を1行ずつ数えるが、フロントと
   `_find_response_group` は連続する NULL 行をまとめるため「同じ単位」になっていない。
-- **うつつ PC の履歴窓の起点**: `external_scenes._nth_latest_scene_close_time` が [SCENE_CLOSE] を行単位で数え、1シーンを複数回数える
-  （GM 1レスポンス＝複数行）。小文字完全一致のため表記揺れも起点にならない。
 - **うつつのポーズ待機中**: 判定が `main.py` のうつつ起動にしか無く、③突発・臨時うつつが待機中に起動しうる（推定）。
 - **不在ユーザの3段ルール**: GM 向けブロックは `characters.user_label` だけを見て `user_name` に戻らないため、`user_label` が空だと出ない。
 - **対面中の行動権**: 聖域化は「③④保留」だが、行動権（`_action_tick`）は対面を見ない。キャラ編集画面の対面チェックは
   busy・離席中でも `face_to_face_mode=1` を書き、就寝中に ON にしても眠りマーカーが立たない。
-- **`wake_up` の許可**: `.claude/settings.json` の permissions.allow に `wake_up` が無く、claude_cli では呼べない可能性が高い。
 - **heartbeat 監視**: Tier 1 `scheduler_heartbeat` と予報の監視リストに `speech_reservation`・`debug_archive` が無い。
 - **Tier 3 判定巡回**: `instruments_judge_preset_id` を設定する UI が無く、事実上止まっている可能性がある。
 - **シナリオ履歴窓の既定値**: `scenario_chat_default_history_*` は設定 UI に無いが、コードコメント・シナリオ編集画面は「設定で変えられる」と書く。
@@ -1123,3 +1118,4 @@ Ollama の思考を切る `ollama_no_think` はプリセットではなくグロ
 - 2026-12-03 claude_cli を `--setting-sources=` 等で起動し、Claude Code の settings 由来の注入をキャラクター応答から外す（`5610685`）
 - 2026-12-09 プッシュ通知を LocalLauncher のハブ経由に（`2f67f0d`）
 - 2026-12-10 テンプレ整形・棚卸し反映（スケジューラ一覧・ツール出し分けの集約、global_settings キー一覧・仕様の空白の補完、表セル内の経緯を設計メモ・変更履歴へ移動）
+- 2026-12-11 棚卸しの不具合を修正: うつつ PC 履歴窓の幕引きをレスポンス単位で数える、TRPG／うつつの棚卸し経路から非活性の枝を除く、`wake_up` を claude_cli の許可リストへ（`tests/test_tool_permissions.py` で突き合わせを固定）

@@ -58,6 +58,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
 
+from backend.services.scenario_chat.scene_close import _has_scene_close
 from backend.services.scenario_chat.format_speech import (
     _escape_xml_content,
     _sanitize_xml_tag_name,
@@ -105,12 +106,21 @@ class Scene:
 def _nth_latest_scene_close_time(
     sqlite, character_id: str, n: int
 ) -> datetime | None:
-    """指定キャラの usual_days セッションで、SCENE_CLOSE を含む「直近から n 番目」の
-    ターン時刻を返す。
+    """指定キャラの usual_days セッションで、直近から n 番目に「閉じたシーン」の終了時刻を返す。
 
-    - n=1 が最新の SCENE_CLOSE。n=2 は「2 個前」（＝直近の1つ前）の SCENE_CLOSE。
-    - n が SCENE_CLOSE の総数を超えるときは、あるだけ古い（＝最古の）SCENE_CLOSE 時刻。
-    - SCENE_CLOSE が 0 件なら None（呼び出し側が別のフォールバックに落ちる）。
+    - n=1 が最新の幕引き。n=2 は「2 個前」（＝直近の1つ前）の幕引き。
+    - n が幕引きの総数を超えるときは、あるだけ古い（＝最古の）幕引き時刻。
+    - 幕引きが 0 件なら None（呼び出し側が別のフォールバックに落ちる）。
+
+    数え方の落とし穴（行単位で数えると窓が縮む）:
+        GM の 1 レスポンスは話者ごとに複数行へ割れ、全行が同じ raw_response を持つ。
+        行ごとに [SCENE_CLOSE] を数えると、閉じたシーン 1 つが行数ぶん数えられ、
+        N 個前の起点が最新シーンの中に落ちてしまう。そこで
+        「同じセッション・同じ raw_response が続く行」を 1 回の幕引きとして数える。
+    除外するもの:
+        - is_active=0 の行（ガチャで選ばれなかった枝）
+        - 早すぎて抑止された幕引き（前回の幕引き以降に主人公 PC が一度も発話していない）。
+          loop_strategies の抑止条件（pc_responses == 0）を保存済みの行から再現したもの。
     """
     from backend.repositories.sqlite.store import Scenario, ScenarioSession, ScenarioTurn
 
@@ -118,25 +128,49 @@ def _nth_latest_scene_close_time(
 
     with sqlite.get_session() as session:
         rows = (
-            session.query(ScenarioTurn.created_at, ScenarioTurn.raw_response, ScenarioTurn.content)
+            session.query(
+                ScenarioTurn.created_at,
+                ScenarioTurn.session_id,
+                ScenarioTurn.speaker_type,
+                ScenarioTurn.raw_response,
+                ScenarioTurn.content,
+            )
             .join(ScenarioSession, ScenarioTurn.session_id == ScenarioSession.id)
             .join(Scenario, ScenarioSession.scenario_id == Scenario.id)
             .filter(
                 Scenario.owner_character_id == character_id,
                 ScenarioSession.engine_type == "usual_days",
+                ScenarioTurn.is_active == 1,
             )
-            .order_by(ScenarioTurn.created_at.desc())
+            .order_by(ScenarioTurn.created_at.asc(), ScenarioTurn.turn_index.asc())
             .all()
         )
-    scene_closes: list[datetime] = []
-    for created_at, raw, content in rows:
-        haystack = f"{raw or ''}\n{content or ''}".lower()
-        if "[scene_close]" in haystack:
-            scene_closes.append(created_at)
+
+    scene_closes: list[datetime] = []  # 古い順
+    pc_spoke = False          # 前回数えた幕引き以降に PC が発話したか
+    open_key: tuple | None = None  # 直前に数えた幕引きレスポンスの (session_id, raw)
+    for created_at, session_id, speaker_type, raw, content in rows:
+        key = (session_id, raw) if raw else None
+        if key is not None and key == open_key:
+            # 同じ GM レスポンスの続きの行 → 幕引き時刻をこの行まで延ばすだけ
+            scene_closes[-1] = created_at
+            continue
+        open_key = None
+        if speaker_type == "pc":
+            pc_spoke = True
+            continue
+        if not (_has_scene_close(raw) or _has_scene_close(content)):
+            continue
+        if not pc_spoke:
+            # 抑止された早すぎる幕引き（シーンは続いている）
+            continue
+        scene_closes.append(created_at)
+        open_key = key
+        pc_spoke = False
     if not scene_closes:
         return None
     idx = min(n - 1, len(scene_closes) - 1)
-    return scene_closes[idx]
+    return scene_closes[-1 - idx]
 
 
 def _earliest_usual_turn_time(sqlite, character_id: str) -> datetime | None:
@@ -195,8 +229,7 @@ def resolve_since_dt(
 
 def _scene_close_in(raw: str, content: str) -> bool:
     """raw_response または content に [SCENE_CLOSE] を含むか（大小・空白ゆれ無視）。"""
-    haystack = f"{raw or ''}\n{content or ''}".lower()
-    return "[scene_close]" in haystack
+    return _has_scene_close(raw) or _has_scene_close(content)
 
 
 def _resolve_trpg_role_name(sqlite, session_id: str, character_id: str) -> str:

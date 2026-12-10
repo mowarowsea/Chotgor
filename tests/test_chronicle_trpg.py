@@ -264,6 +264,50 @@ class TestGetUnchronicledTrpgTurns:
 # ---------------------------------------------------------------------------
 
 
+def _deactivate_turns(sqlite_store, turn_ids: list[str]) -> None:
+    """指定ターンを「選ばれなかった枝」（is_active=0）にする。"""
+    from backend.repositories.sqlite.store import ScenarioTurn
+    with sqlite_store.get_session() as session:
+        session.query(ScenarioTurn).filter(ScenarioTurn.id.in_(turn_ids)).update(
+            {"is_active": 0}, synchronize_session=False,
+        )
+        session.commit()
+
+
+class TestTrpgInactiveBranchesExcluded:
+    """選ばれなかった枝（is_active=0）が TRPG の棚卸し経路に流れないこと（2026-12-10 棚卸し #3）。
+
+    背景:
+        シナリオのガチャ（再生成）で選ばれなかった枝は is_active=0 で DB に残る。
+        list_scenario_turns は除外していたが、Chronicle と 1on1 への外部シーン注入が使う
+        TRPG 経路（get_unchronicled_trpg_turns_for_character / get_trpg_turns_for_character_on_date）
+        は除外しておらず、本人が実際には言っていない PC 発話が記憶の材料に混ざっていた。
+        d3651ca でフィルタを足したのはうつつの未処理経路だけだった。
+    """
+
+    def test_unchronicled_excludes_inactive(self, sqlite_store):
+        """未処理経路: 非活性にした PC 発話は返らず、活性ターンだけが返る。"""
+        char_id, _, turn_ids, _, _ = _setup_trpg_session(sqlite_store, n_pc_turns=2)
+        _deactivate_turns(sqlite_store, [turn_ids[3]])
+
+        turns = sqlite_store.get_unchronicled_trpg_turns_for_character(char_id)
+
+        assert {t.id for t in turns} == set(turn_ids[:3])
+
+    def test_on_date_excludes_inactive(self, sqlite_store):
+        """日付指定経路（target_date の再蒸留）でも非活性の枝は返らない。"""
+        char_id, _, turn_ids, _, _ = _setup_trpg_session(sqlite_store, n_pc_turns=2)
+        _deactivate_turns(sqlite_store, [turn_ids[1]])
+        today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+
+        turns = sqlite_store.get_trpg_turns_for_character_on_date(
+            char_id, today, today + timedelta(days=1),
+        )
+
+        assert turn_ids[1] not in {t.id for t in turns}
+        assert len(turns) == 3
+
+
 class TestGetTrpgTurnsOnDate:
     """TRPG ターンの日付範囲抽出（get_trpg_turns_for_character_on_date）の検証。"""
 

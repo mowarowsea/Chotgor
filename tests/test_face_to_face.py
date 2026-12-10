@@ -479,8 +479,15 @@ class TestResolveSinceDtScenesPerDay:
         _make_usual_session(sqlite_store)
         times: list[datetime] = []
         for i in range(n):
+            # 主人公 PC が発話していない幕引きは「抑止された早すぎる幕引き」として
+            # 数えられないので、各シーンに PC の発話を1つ置く
             sqlite_store.create_scenario_turn(
-                turn_id=f"sc{i}", session_id="usess", turn_index=i,
+                turn_id=f"pc{i}", session_id="usess", turn_index=i * 2,
+                speaker_type="pc", speaker_id="char-haru", speaker_name="はる",
+                content=f"シーン{i} の発話",
+            )
+            sqlite_store.create_scenario_turn(
+                turn_id=f"sc{i}", session_id="usess", turn_index=i * 2 + 1,
                 speaker_type="narrator", speaker_id=None, speaker_name="Narrator",
                 content=f"シーン{i} 終了。[SCENE_CLOSE]",
                 raw_response=f"GM{i} [SCENE_CLOSE]",
@@ -528,6 +535,11 @@ class TestResolveSinceDtScenesPerDay:
         _make_usual_session(sqlite_store)
         # ① うつつシーン閉じ
         sqlite_store.create_scenario_turn(
+            turn_id="pc_s1", session_id="usess", turn_index=0,
+            speaker_type="pc", speaker_id="char-haru", speaker_name="はる",
+            content="はるの発話（s1）",
+        )
+        sqlite_store.create_scenario_turn(
             turn_id="s1", session_id="usess", turn_index=0,
             speaker_type="narrator", speaker_id=None, speaker_name="Narrator",
             content="① 終了。[SCENE_CLOSE]", raw_response="GM1 [SCENE_CLOSE]",
@@ -539,6 +551,11 @@ class TestResolveSinceDtScenesPerDay:
         _new_chat_message(sqlite_store, "s_1on1_a", "user", "②のメッセージ")
         time.sleep(0.03)
         # ③ うつつシーン閉じ
+        sqlite_store.create_scenario_turn(
+            turn_id="pc_s2", session_id="usess", turn_index=1,
+            speaker_type="pc", speaker_id="char-haru", speaker_name="はる",
+            content="はるの発話（s2）",
+        )
         sqlite_store.create_scenario_turn(
             turn_id="s2", session_id="usess", turn_index=1,
             speaker_type="narrator", speaker_id=None, speaker_name="Narrator",
@@ -979,6 +996,93 @@ class TestBuildUnifiedPcMessages:
         assert msgs == []
 
 
+class TestSceneCloseCountingUnit:
+    """幕引き（SCENE_CLOSE）を「行」でなく「閉じたシーン」単位で数えること（2026-12-10 棚卸し #1）。
+
+    背景:
+        GM の 1 レスポンスは話者ごとに複数行へ割れ、全行が同じ raw_response を持つ。
+        旧実装は行ごとに [SCENE_CLOSE] を数えていたため、閉じたシーン 1 つが行数ぶん
+        数えられ、「N 個前の幕引き」が最新シーンの中に落ちて履歴窓が縮んでいた
+        （はるの実データで確認済み）。
+    検証する性質:
+        - 同じ raw_response を持つ連続行は 1 回の幕引きとして数える
+        - 選ばれなかった枝（is_active=0）の幕引きは数えない
+        - 主人公 PC 未発話のまま出た幕引き（抑止されてシーンが続いたもの）は数えない
+        - 表記揺れ（[scene close] など）も幕引きとして数える
+    """
+
+    def _pc(self, store, tid, idx):
+        store.create_scenario_turn(
+            turn_id=tid, session_id="usess", turn_index=idx,
+            speaker_type="pc", speaker_id="char-haru", speaker_name="はる",
+            content="はるの発話",
+        )
+
+    def _gm_rows(self, store, prefix, start_idx, raw, contents):
+        """1 回の GM レスポンスを話者ごとの複数行として保存する（全行が同じ raw）。"""
+        for k, c in enumerate(contents):
+            store.create_scenario_turn(
+                turn_id=f"{prefix}_{k}", session_id="usess", turn_index=start_idx + k,
+                speaker_type="narrator" if k % 2 == 0 else "npc",
+                speaker_id=None, speaker_name="Narrator" if k % 2 == 0 else "同僚",
+                content=c, raw_response=raw,
+            )
+        return datetime.now()
+
+    def test_multi_row_response_counts_once(self, sqlite_store):
+        """3 行に割れた幕引きレスポンスが 2 シーンぶんあっても、N=2 の起点は古い方のシーン。"""
+        import time
+        _make_usual_session(sqlite_store)
+        self._pc(sqlite_store, "p1", 0)
+        t1 = self._gm_rows(sqlite_store, "a", 1, "A [SCENE_CLOSE]", ["a1", "a2", "a3"])
+        time.sleep(0.03)
+        self._pc(sqlite_store, "p2", 10)
+        self._gm_rows(sqlite_store, "b", 11, "B [SCENE_CLOSE]", ["b1", "b2", "b3"])
+        since = resolve_since_dt(sqlite_store, "char-haru", scenes_per_day=2)
+        # 旧実装では最新シーン（b）の 2 行目が起点になっていた
+        assert abs((since - t1).total_seconds()) < 0.02
+
+    def test_inactive_branch_close_is_ignored(self, sqlite_store):
+        """非活性の枝にある幕引きは数えず、活性側の幕引きだけが起点になる。"""
+        import time
+        _make_usual_session(sqlite_store)
+        self._pc(sqlite_store, "p1", 0)
+        t_active = self._gm_rows(sqlite_store, "a", 1, "A [SCENE_CLOSE]", ["a1"])
+        time.sleep(0.03)
+        self._pc(sqlite_store, "p2", 5)
+        self._gm_rows(sqlite_store, "x", 6, "X [SCENE_CLOSE]", ["x1"])
+        with sqlite_store.get_session() as session:
+            from backend.repositories.sqlite.store import ScenarioTurn
+            session.query(ScenarioTurn).filter(ScenarioTurn.id.in_(["x_0", "p2"])).update(
+                {"is_active": 0}, synchronize_session=False,
+            )
+            session.commit()
+        since = resolve_since_dt(sqlite_store, "char-haru", scenes_per_day=1)
+        assert abs((since - t_active).total_seconds()) < 0.02
+
+    def test_suppressed_early_close_is_not_counted(self, sqlite_store):
+        """PC 未発話のまま出た幕引きは抑止扱いで、シーンの区切りに数えない。"""
+        import time
+        _make_usual_session(sqlite_store)
+        self._pc(sqlite_store, "p1", 0)
+        t1 = self._gm_rows(sqlite_store, "a", 1, "A [SCENE_CLOSE]", ["a1"])
+        time.sleep(0.03)
+        # 次シーンの冒頭でいきなり幕引き（抑止された）→ PC 発話 → 本当の幕引き
+        self._gm_rows(sqlite_store, "early", 5, "E [SCENE_CLOSE]", ["e1"])
+        self._pc(sqlite_store, "p2", 6)
+        t2 = self._gm_rows(sqlite_store, "b", 7, "B [SCENE_CLOSE]", ["b1"])
+        assert abs((resolve_since_dt(sqlite_store, "char-haru", scenes_per_day=1) - t2).total_seconds()) < 0.02
+        assert abs((resolve_since_dt(sqlite_store, "char-haru", scenes_per_day=2) - t1).total_seconds()) < 0.02
+
+    def test_marker_spelling_variants_count(self, sqlite_store):
+        """大小・空白の表記揺れでも幕引きとして数える（検出は scene_close._has_scene_close と同じ）。"""
+        _make_usual_session(sqlite_store)
+        self._pc(sqlite_store, "p1", 0)
+        t1 = self._gm_rows(sqlite_store, "a", 1, "おわり [scene close]", ["a1"])
+        since = resolve_since_dt(sqlite_store, "char-haru", scenes_per_day=1)
+        assert abs((since - t1).total_seconds()) < 0.02
+
+
 class TestCollectAllScenes:
     """シーン順序が started_at 昇順になる。"""
 
@@ -1028,6 +1132,11 @@ class TestCollectAllScenes:
             content="昔の朝", raw_response="GM0_start",
         )
         sqlite_store.create_scenario_turn(
+            turn_id="pc_u0_close", session_id="usess", turn_index=1,
+            speaker_type="pc", speaker_id="char-haru", speaker_name="はる",
+            content="はるの発話（u0_close）",
+        )
+        sqlite_store.create_scenario_turn(
             turn_id="u0_close", session_id="usess", turn_index=1,
             speaker_type="narrator", speaker_id=None, speaker_name="Narrator",
             content="昔の夜。[SCENE_CLOSE]", raw_response="GM0_close [SCENE_CLOSE]",
@@ -1040,6 +1149,11 @@ class TestCollectAllScenes:
             content="一昨日の朝", raw_response="GM1_start",
         )
         sqlite_store.create_scenario_turn(
+            turn_id="pc_u1_close", session_id="usess", turn_index=3,
+            speaker_type="pc", speaker_id="char-haru", speaker_name="はる",
+            content="はるの発話（u1_close）",
+        )
+        sqlite_store.create_scenario_turn(
             turn_id="u1_close", session_id="usess", turn_index=3,
             speaker_type="narrator", speaker_id=None, speaker_name="Narrator",
             content="一昨日の夜。[SCENE_CLOSE]", raw_response="GM1_close [SCENE_CLOSE]",
@@ -1050,6 +1164,11 @@ class TestCollectAllScenes:
             turn_id="u2_start", session_id="usess", turn_index=4,
             speaker_type="narrator", speaker_id=None, speaker_name="Narrator",
             content="昨日の朝", raw_response="GM2_start",
+        )
+        sqlite_store.create_scenario_turn(
+            turn_id="pc_u2_close", session_id="usess", turn_index=5,
+            speaker_type="pc", speaker_id="char-haru", speaker_name="はる",
+            content="はるの発話（u2_close）",
         )
         sqlite_store.create_scenario_turn(
             turn_id="u2_close", session_id="usess", turn_index=5,

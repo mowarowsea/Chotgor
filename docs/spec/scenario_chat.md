@@ -330,11 +330,6 @@ SSE のイベント: `user_saved` / `turn_start` / `chunk` / `reasoning` / `turn
 
 詳細は `docs/history/spec_audit_2026-12-10.md` を参照。
 
-- **TRPG の棚卸し経路が選ばれなかった枝も読む** — `scenario_store.get_unchronicled_trpg_turns_for_character` /
-  `get_trpg_turns_for_character_on_date`（共通部 `_fetch_trpg_turns_with_title`）と、うつつの
-  `get_usual_turns_for_character_on_date` が `is_active` で絞らない。ガチャで選ばれなかった枝（PC キャラ本人の
-  発話を含む）が Chronicle と 1on1 の外部シーン注入（`external_scenes.py`）へ流れる。`external_scenes.py` の
-  SCENE_CLOSE 時刻探索も非活性行を読む（うつつのみ・影響小）
 - **既定値の設定キーが設定画面に無い** — `scenario_chat_default_history_max_turns` /
   `scenario_chat_default_history_max_chars` は `global_settings` から読むが、設定 UI に項目が無い。
   `context.py` のコメント「settings UI で上書き可能」と編集画面のヘルプ「空欄なら設定の既定値」は
@@ -353,3 +348,4 @@ SSE のイベント: `user_saved` / `turn_start` / `chunk` / `reasoning` / `turn
 - 2026-10-15 生ログ窓をレスポンス単位・GM プリセットのコンテキスト長から振り分け（`8fc424c`）
 - 2026-10-21 テンプレートの複製（`1ff4f07`）
 - 2026-12-10 基本仕様を本書として新規に書き起こした（それまで仕様書が無く、ARCHITECTURE.md の節とコードの docstring に散在していた）
+- 2026-12-11 TRPG・うつつの棚卸し経路（`_fetch_trpg_turns_with_title`・`get_usual_turns_for_character_on_date`）と、うつつ PC 履歴窓の起点探索で、選ばれなかった枝（`is_active=0`）を除くように

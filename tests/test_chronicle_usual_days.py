@@ -180,6 +180,27 @@ class TestGetUsualTurnsOnDate:
 
         assert turns == []
 
+    def test_excludes_inactive_branches(self, sqlite_store):
+        """選ばれなかった枝（is_active=0）は日付指定経路でも返らない（2026-12-10 棚卸し #3）。
+
+        未処理経路（unchronicled_usual_turn_filters）は d3651ca で除外済みだったが、
+        target_date の再蒸留経路だけ漏れていた。
+        """
+        from backend.repositories.sqlite.store import ScenarioTurn
+        char_id, _, turn_ids, _ = _setup_usual_world(sqlite_store, n_turns=3)
+        with sqlite_store.get_session() as session:
+            session.query(ScenarioTurn).filter(ScenarioTurn.id == turn_ids[1]).update(
+                {"is_active": 0}, synchronize_session=False,
+            )
+            session.commit()
+        today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+
+        turns = sqlite_store.get_usual_turns_for_character_on_date(
+            char_id, today, today + timedelta(days=1),
+        )
+
+        assert {t.id for t in turns} == {turn_ids[0], turn_ids[2]}
+
 
 # ---------------------------------------------------------------------------
 # ストア層: mark_scenario_turns_as_chronicled のテスト

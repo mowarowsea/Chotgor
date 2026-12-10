@@ -169,6 +169,9 @@ heat = importance × decay(elapsed_days, type) × relevance(query)
 - **ツール経路（tool-use 対応プロバイダー）**: `ask_character_with_tools` で候補を本人へ提示し、
   `carve_narrative` で inner_narrative へ昇華する機会を与える。ループが完走したら、**候補は全件
   soft-delete** される。この経路に「残す」選択肢は無く、`last_accessed_at` も更新しない。
+  例外として、ループ中の `inscribe_memory` が類似判定（§1.3）で候補の ID を上書きした記憶（抽出時から
+  `updated_at` か本文が変わったもの）は削除しない（`forget_job._was_rewritten`）。本人がいま刻み直した記憶を
+  全件削除に巻き込まないため。
 - **フォールバック経路（ツール非対応・ループ失敗）**: `[DELETE: ID, ...]` で明示された ID だけを削除し、
   それ以外の候補は `sqlite.recall_inscribed_memory` で `last_accessed_at` を現在へ進める（＝保持）。
 - どちらの経路も、終わったらタイムライン封筒 `night.forget` を残す。
@@ -335,9 +338,6 @@ WM の表示は長らく日付を持たず（`_thread_to_dict` は日時を返�
 - **類似記憶の上書きで減衰起点が新しくならない**: §1.3 の上書きは `created_at` / `last_accessed_at` を
   維持するため、Chronicle で昇格し直した直後の記憶でも、古い記憶の起点のまま Forget 候補に入りうる
   （`inscribed_memory_store.update_inscribed_memory_for_overwrite`）。
-- **Forget のツール経路で `inscribe_memory` が呼べる**: `ask_character_with_tools` は基本ツールを全部出すため、
-  候補と同カテゴリで類似（距離 < 0.15）の内容を刻むと候補の ID に上書きされ、直後の全件削除で消える恐れ
-  （推定）。`force_insert_memory` の受け渡しは d5a94ae で外れており、2026-06-02 の修正が後退している。
 
 ---
 
@@ -349,3 +349,4 @@ WM の表示は長らく日付を持たず（`_thread_to_dict` は日時を返�
 - 2026-08-26 WM 想起クエリを直近4件の文脈つきに、heat 候補数を `max(top_k × 10, 30)` に、heat 下限を 0.05 → 0.03 に
 - 2026-08-30 時制アンカリング（一覧・ポストの日付表示、曜日、Chronicle の対象日、retrace）
 - 2026-12-10 テンプレ整形・棚卸し反映（relevance のスケールを `(1 + cos) / 2` と明記、embedding モデル名の断定をやめる、Forget のツール経路は全件削除と明記、実測表を設計判断へ移動）
+- 2026-12-11 Forget のツール経路で、ループ中に上書きされた候補を削除しないように（以前は刻み直した記憶が直後の全件削除で消えていた）

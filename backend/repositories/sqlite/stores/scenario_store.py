@@ -863,6 +863,7 @@ class ScenarioChatStoreMixin:
 
         ``get_messages_for_character_on_date`` のうつつ版。``chronicled_at`` の有無に
         関わらず ``created_at`` が指定日の範囲内のターンを返す（再蒸留を許す）。
+        選ばれなかった枝（``is_active=0``）は含めない。
 
         Args:
             character_id: キャラクターの UUID（うつつシナリオの owner_character_id）。
@@ -883,6 +884,7 @@ class ScenarioChatStoreMixin:
                 .filter(
                     Scenario.owner_character_id == character_id,
                     ScenarioSession.engine_type == "usual_days",
+                    ScenarioTurn.is_active == 1,
                     ScenarioTurn.created_at >= date_start,
                     ScenarioTurn.created_at < date_end,
                 )
@@ -975,8 +977,8 @@ class ScenarioChatStoreMixin:
             extra_filters: ScenarioTurn 側に AND 結合する SQLAlchemy 式のリスト。
 
         Returns:
-            時系列昇順のターンリスト。各要素は ``scenario_title`` 動的属性付きで、
-            session から expunge 済み。
+            時系列昇順の活性ターン（``is_active=1``）のリスト。各要素は ``scenario_title``
+            動的属性付きで、session から expunge 済み。
         """
         from backend.repositories.sqlite.store import (
             Scenario, ScenarioSession, ScenarioTurn,
@@ -987,6 +989,9 @@ class ScenarioChatStoreMixin:
             .join(Scenario, ScenarioSession.scenario_id == Scenario.id)
             .filter(
                 ScenarioTurn.session_id.in_(session_ids),
+                # 選ばれなかった枝（ガチャの落選・巻き戻し）は本人の体験ではない。
+                # list_scenario_turns と同じく、棚卸し経路にも流さない。
+                ScenarioTurn.is_active == 1,
                 *extra_filters,
             )
             .order_by(ScenarioTurn.created_at.asc())

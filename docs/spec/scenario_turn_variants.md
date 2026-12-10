@@ -228,11 +228,6 @@ reqA ─┬─ [gen1] reqB, resB   ← 活性
 
 詳細は `docs/history/spec_audit_2026-12-10.md` を参照。
 
-- **TRPG／うつつの棚卸し経路が非活性の枝を読む** — `scenario_store.get_unchronicled_trpg_turns_for_character` /
-  `get_trpg_turns_for_character_on_date` / `get_usual_turns_for_character_on_date` が `is_active` で絞らず、
-  選ばれなかった枝（PC キャラ本人の発話を含む）が Chronicle と 1on1 の外部シーン注入へ流れる。
-  `d3651ca` で活性フィルタを足したのはうつつ未処理経路（`get_unchronicled_usual_turns_for_character`）だけ。
-  `external_scenes.py` の SCENE_CLOSE 時刻探索も非活性行を読む（うつつのみ・影響小）
 - **PC が末尾のレスポンスを引き直すと兄弟枝にならない** — 末尾レスポンスの直前がユーザ発話でない（TRPG の
   ユーザ → GM → PC の PC 応答など）と、PC 応答だけを巻き戻して空送信で再送する。分岐点が GM の位置になり元の枝と
   一致しないため枝ナビが出ず、元の PC 応答は孤児の非活性行になる（`handleScenarioRegenerate`）
@@ -245,3 +240,4 @@ reqA ─┬─ [gen1] reqB, resB   ← 活性
 - 2026-09-07 引き直しに失敗したときの復元（失敗分を物理削除して巻き戻した枝を本線へ戻す）
 - 2026-10-14 手動書き換えを「話者ブロック 1 つ」（`PATCH /turns/{turn_id}`・`TurnUpdate`・`update_scenario_turn_content`・`patchScenarioTurn`）から「1 レスポンス全体」（`PUT /responses/{turn_id}`・`ResponseRewrite`・`rewrite_scenario_response`・`rewriteScenarioResponse`）へ置換。初版で非末尾バブルにも出していた鉛筆を、レスポンス末尾のバブルだけに戻した（`c023b3a`）
 - 2026-12-10 テンプレ整形。初版設計の表（採用する設計・影響ファイル・移行）を現仕様へ書き直し、経緯は本節と設計判断へ畳んだ
+- 2026-12-11 TRPG・うつつの棚卸し経路（Chronicle・1on1 への外部シーン注入）と、うつつ PC 履歴窓の起点探索でも非活性の枝を除くように。以前は `d3651ca` でうつつの未処理経路だけが除いていた

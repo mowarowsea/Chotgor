@@ -26,6 +26,18 @@ from backend.services.character_query import ask_character, ask_character_with_t
 logger = logging.getLogger(__name__)
 
 
+def _was_rewritten(sqlite: SQLiteStore, candidate) -> bool:
+    """候補の抽出後に、本文・重要度の上書き（updated_at の更新）があったか。
+
+    上書きは inscribe の類似判定（manager.inscribe_memory）だけが起こすため、
+    昇華ループ中に本人が同じ内容を刻み直したことを意味する。
+    """
+    current = sqlite.get_inscribed_memory(candidate.id)
+    if current is None or current.deleted_at is not None:
+        return False
+    return current.updated_at != candidate.updated_at or current.content != candidate.content
+
+
 def build_distill_prompt(candidates: list) -> str:
     """昇華プロンプトを構築する（三段階パイプラインの第3段）。
 
@@ -118,11 +130,23 @@ async def run_forget_process(
     )
 
     if distilled:
-        # 昇華完了 → 候補記憶を全件手放す（削除）
+        # 昇華完了 → 候補記憶を手放す（削除）。
+        # ただしループ中に本人が inscribe_memory を呼び、類似判定で候補の ID が
+        # 上書きされた記憶は手放さない。上書き後の中身は本人がいま刻み直したもので、
+        # 全件削除に巻き込むと「刻んだ直後に消える」ことになる（2026-12-10 棚卸し #2）。
         deleted_count = 0
+        rewritten_ids: list[str] = []
         for m in candidates:
+            if _was_rewritten(sqlite, m):
+                rewritten_ids.append(m.id)
+                continue
             memory_manager.delete_inscribed_memory(m.id, character_id)
             deleted_count += 1
+        if rewritten_ids:
+            logger.info(
+                "forget(昇華) 刻み直された候補を残す char=%s ids=%s",
+                char_label, rewritten_ids,
+            )
         # タイムライン封筒（night.forget）: 忘却レビューが走ったことを正本に載せる。
         # バイナリ判定経路にも同じ追記があるが、あちらは tool-use 非対応プロバイダー
         # 専用の fallback なので、経路ごとに1回ずつ書く形を保つ。
@@ -137,13 +161,14 @@ async def run_forget_process(
             },
         )
         logger.info(
-            "forget(昇華) 完了 char=%s candidates=%d deleted=%d",
-            char_label, len(candidates), deleted_count,
+            "forget(昇華) 完了 char=%s candidates=%d deleted=%d rewritten=%d",
+            char_label, len(candidates), deleted_count, len(rewritten_ids),
         )
         return {
             "status": "success",
             "candidates_count": len(candidates),
             "deleted_count": deleted_count,
+            "rewritten_count": len(rewritten_ids),
         }
 
     # tool-use非対応プロバイダーは従来のバイナリ判定方式にフォールバック
