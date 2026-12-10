@@ -1073,8 +1073,6 @@ Ollama の思考を切る `ollama_no_think` はプリセットではなくグロ
 
 詳細は `docs/history/spec_audit_2026-12-10.md` を参照。
 
-- **1on1 の引き直し中のモデルエラー**: 意図は「エラーでも元の応答は残る」だが、ChatFlow が provider 例外を `provider_error` に変え、
-  1on1 では text 扱いのため正常応答とみなされて旧ターンが置き換わり、エラー文がキャラ発話として保存される（推定）。
 - **キャラ削除のカスケード範囲**: `chat_message_variants` と `data/uploads/` の添付実体が消えない。intents・timeline_events・
   schedule_entries・speech_reservations・scheduler_decisions・meter_snapshots・うつつシナリオを消すかは未定義。
 - **GM の履歴窓のレスポンス単位**: GM 履歴窓は `raw_response` が NULL の行（PC 発話・intro）を1行ずつ数えるが、フロントと
@@ -1119,3 +1117,4 @@ Ollama の思考を切る `ollama_no_think` はプリセットではなくグロ
 - 2026-12-09 プッシュ通知を LocalLauncher のハブ経由に（`2f67f0d`）
 - 2026-12-10 テンプレ整形・棚卸し反映（スケジューラ一覧・ツール出し分けの集約、global_settings キー一覧・仕様の空白の補完、表セル内の経緯を設計メモ・変更履歴へ移動）
 - 2026-12-11 棚卸しの不具合を修正: うつつ PC 履歴窓の幕引きをレスポンス単位で数える、TRPG／うつつの棚卸し経路から非活性の枝を除く、`wake_up` を claude_cli の許可リストへ（`tests/test_tool_permissions.py` で突き合わせを固定）
+- 2026-12-11 1on1 の引き直し中にプロバイダーがエラーを返したら、旧応答を残して失敗を返すように

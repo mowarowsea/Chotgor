@@ -697,6 +697,14 @@ async def stream_message(request: Request, session_id: str, body: MessageCreate)
                 if event[0] == "loop_complete":
                     continue
                 chunk_type, content = event
+                if chunk_type == "provider_error_notice":
+                    # 引き直し中にモデルがエラーを返したら、エラー文を新しい応答として
+                    # 保存せず、旧応答を本線に残したまま失敗として返す（フロントは旧応答を戻す）。
+                    # 通常送信では従来どおりエラー文をキャラ発話として保存する。
+                    if regen_user_msg is not None:
+                        yield ("error", {"message": f"引き直しに失敗しました（{content}）"})
+                        return
+                    continue
                 if chunk_type == "inscribed_memories":
                     display = format_memories_for_sse(content)
                     if display:

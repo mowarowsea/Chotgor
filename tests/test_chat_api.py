@@ -856,6 +856,44 @@ class TestStreamMessageRegenerate:
         sqlite.create_chat_message.assert_not_called()
         assert [m.id for m in saved] == ["u1", "c1"]
 
+    def test_keeps_old_response_when_provider_returns_error(self):
+        """プロバイダーがエラー文（provider_error）を返したときも、旧応答を残して失敗を返すこと。
+
+        2026-12-10 棚卸し #5: 1on1 では provider_error を text として保存する方針のため、
+        引き直し中のエラーも「新しい応答」とみなされ、旧応答がエラー文に置き換わっていた。
+        引き直しに限り、エラーを保存せず error イベントで返す（フロントは伏せた旧応答を戻す）。
+        """
+        sid = str(uuid.uuid4())
+        sqlite, _u1, _c1, saved, calls = self._make_sqlite(sid)
+
+        async def provider_error_stream(_request):
+            yield ("provider_error", "[Error: APIError: overloaded]")
+
+        res = self._post(
+            sid, sqlite, {"content": "こんにちは", "regenerate_from": "u1"}, provider_error_stream
+        )
+
+        events = self._events(res)
+        errors = [e for e in events if e["type"] == "error"]
+        assert errors and "overloaded" in errors[0]["message"]
+        assert "done" not in [e["type"] for e in events]
+        assert calls == []
+        sqlite.create_chat_message.assert_not_called()
+        assert [m.id for m in saved] == ["u1", "c1"]
+
+    def test_normal_send_still_saves_provider_error_as_text(self):
+        """通常送信（引き直しでない）では、従来どおりエラー文をキャラ発話として保存すること。"""
+        sid = str(uuid.uuid4())
+        sqlite, _u1, _c1, _saved, _calls = self._make_sqlite(sid)
+
+        async def provider_error_stream(_request):
+            yield ("provider_error", "[Error: APIError: overloaded]")
+
+        res = self._post(sid, sqlite, {"content": "もう一回"}, provider_error_stream)
+
+        done = next(e for e in self._events(res) if e["type"] == "done")
+        assert "overloaded" in done["character_message"]["content"]
+
     def test_falls_back_to_delete_when_not_latest_turn(self):
         """退避できない（最新ターンでない）引き直しは、従来どおり物理削除に切り替わること。
 

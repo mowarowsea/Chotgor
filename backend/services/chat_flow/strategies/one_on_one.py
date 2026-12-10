@@ -84,7 +84,11 @@ class OneOnOneExecutor:
             # プロバイダ由来エラーは 1on1 では従来どおりキャラ発話と同じ扱いで表示・保存する。
             # 履歴から消すと「無言の応答」になって追跡できなくなるため、ここで text へ倒す
             # （シナリオ/うつつの PC ターンは pc_runner 側で発言ナシとして扱う）。
+            # 直前に ``provider_error_notice`` を1つ流し、エラーだったことを呼び出し側が
+            # 知れるようにする（引き直しは保存せずに旧応答を残すため。api/chat.py）。
+            # 知る必要の無い呼び出し側（能動配達など）は未知のイベントとして読み捨てる。
             if isinstance(event, tuple) and len(event) == 2 and event[0] == "provider_error":
+                yield ("provider_error_notice", event[1])
                 event = ("text", event[1])
             yield event
             # 1on1 経路で「最終応答テキスト」とみなせるのは ``text`` チャンクの累計。
