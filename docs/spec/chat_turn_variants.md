@@ -1,23 +1,24 @@
-# 1on1 の引き直し結果を ◀ ▶ で選び直す（1on1 レスポンスガチャ）
+# 1on1 レスポンスガチャ（Chat turn variants）— 引き直した応答を ◀ ▶ で選び直す
 
-> ステータス: **実装完了（2026-09-28）**。
+> 状態: 稼働中
+> 最終更新: 2026-12-10（テンプレ整形・棚卸し反映）
+> 主なコード: `backend/repositories/sqlite/stores/chat_store.py`（`archive_chat_messages_as_variant` / `activate_chat_variant` / `get_chat_variant_info`）, `backend/api/chat.py`（`stream_message` の `_drop_replaced_turn`・`activate_variant`・`_attach_variant_info`）, `backend/repositories/sqlite/models.py`（`ChatMessageVariant`）, `frontend/src/components/MessageList.tsx`, `frontend/src/components/ChatBubbles/MessageActionBar.tsx`
+> 関連: [scenario_turn_variants.md](scenario_turn_variants.md)（シナリオ側の枝分かれ）, [attachments.md](attachments.md)（引き直し時の添付の再送）, [ARCHITECTURE.md](ARCHITECTURE.md)
 
-## 目的
+## 概要
 
-1on1 チャットで引き直し（再生成）した応答を捨てずに残し、シナリオと同じ
-`◀ 2/3 ▶` の枝ナビで選び直せるようにする。
+1on1 チャットで引き直し（再生成）した応答を捨てずに残し、シナリオと同じ `◀ 2/3 ▶` の枝ナビで
+選び直せるようにする機能。切り替えられるのは **最新ターンの応答だけ**。
 
-## 要件（絞り込み済み）
+選ばれなかった応答は別テーブル `chat_message_variants` へ退避するので、`chat_messages` は従来どおり
+「本線の一直線」のまま保たれ、`chat_messages` を読む既存の経路（クロニクル・うつつへの流し込み・
+gate など）には一切見えない。
 
-1. **切り替えられるのは最新ターンの応答だけ**。
-2. 選ばれなかった応答は**別テーブル `chat_message_variants` へ退避**する。
-   `chat_messages` は従来どおり「本線の一直線」のまま。
-
-## 採用した設計 — 別テーブル退避方式
+## 仕様
 
 ### テーブル `chat_message_variants`
 
-`chat_messages` と同じ列を持ち、次の3列を足す。
+`chat_messages` と同じ列を持ち、次の3列を足す（定義の正本は `models.py` の `ChatMessageVariant`）。
 
 | 列 | 意味 |
 |----|------|
@@ -25,70 +26,105 @@
 | `variant_group_id` | 1回の応答（＝起点ユーザ発話より後の行の束）をまとめるキー |
 | `archived_at` | 退避した時刻 |
 
-主キー `id` は元の `chat_messages.id` をそのまま使う。戻すときに同じ ID で
-`chat_messages` へ戻し、退避側の行は消すので衝突しない。
-
-列のコピーは `ChatMessage.__table__.columns` を回して行う（列追加に自動追従）。
-`ChatMessage` に列を足したら `ChatMessageVariant` にも同じ列を足すこと
-（足し忘れた列は退避時に落ちる）。
+- 主キー `id` は元の `chat_messages.id` をそのまま使う。戻すときは同じ ID で `chat_messages` へ戻し、
+  退避側の行は消すので衝突しない
+- 列のコピーは `_copy_chat_message_columns` が両テーブルに共通する列を名前で写す（列追加に自動追従）。
+  ただし **`ChatMessage` に列を足したら `ChatMessageVariant` にも同じ列を足すこと**（足し忘れた列は
+  退避時に落ちる。この同期を検査するテストは無い）
 
 ### 枝の並びと現在位置
 
-同じ `anchor_message_id` を持つ退避グループ＋本線にいる応答を、
-**各グループ先頭行の `created_at` 昇順**で並べる。戻しても `created_at` は
-元の値のままなので、往復しても番号は変わらない。
+同じ `anchor_message_id` を持つ退避グループと、本線にいる応答を、**各グループ先頭行の `created_at` 昇順**で
+並べる（`_variant_groups_in_session`）。戻しても `created_at` は元の値のままなので、往復しても番号は変わらない。
+グループが2つ以上あるときだけ枝ナビ情報を返す。
 
-### 退避・復元
+### 退避（引き直し確定時）
 
-- **退避（引き直し確定時）**: 旧応答を `chat_messages` から消し、同じ中身を
-  `chat_message_variants` へ移す。封筒は retract（削除時と同じ）、LanceDB
-  `chat_turns` からも消す（選ばれなかった応答が想起に出ないように）。
-- **復元（◀ ▶）**: 本線の応答を退避し、選んだグループを `chat_messages` へ戻す。
-  封筒は retract を取り消さず**新しい `chat.message` 封筒を append** する
-  （シナリオ枝の再活性化と同じ。めぐりの不可逆性を保つ）。LanceDB へ再登録する。
+- 引き直しは `POST .../messages/stream` に `regenerate_from`（起点ユーザ発話の ID）を付けて送る。
+  起点はユーザ発話でなければ 400
+- 旧応答は **新しい応答を保存する直前にだけ** 本線から外す（`_drop_replaced_turn`）。引き直しが失敗したら
+  旧応答はそのまま残る
+- 起点が本線の最新ユーザ発話なら、起点より後の行を1グループとして `chat_message_variants` へ移す
+  （`archive_chat_messages_as_variant`）。封筒は retract（削除時と同じ）、LanceDB `chat_turns` からも消す
+  （選ばれなかった応答が想起に出ないように）
+
+### 復元（◀ ▶）
+
+- `activate_chat_variant` が本線の応答を退避し、選んだグループを同じ ID のまま `chat_messages` へ戻す
+- 戻した行のうち **システムメッセージでなく `delivered_at` がある行**（＝届いた発話）にだけ、新しい
+  `chat.message` 封筒を append する。retract は取り消さない（「もう一度本線に戻った」という新しい事実として
+  扱う。シナリオ枝の再活性化と同じで、めぐりの不可逆性を保つ）
+- LanceDB は退避した分を外し、戻した分を登録し直す（バックグラウンド。`_variant_vector_lock` で直列化）
+- すでに本線にいる枝を指定したときは何もしない
 
 ### 退避しないケース
 
-- 引き直しの起点が最新のユーザ発話でない（置き換え対象にユーザ発話が含まれる）とき。
-  過去の応答からの引き直しは下流ごと巻き戻る操作なので、従来どおり物理削除する。
-- ユーザ発話の**編集**・**削除**（`delete_chat_messages_from`）。発話が変わる以上
-  それに対して引いた応答は無効なので、その発話を起点とする退避グループも消す。
-- セッション削除時は退避グループも消す。
+- **引き直しの起点が最新のユーザ発話でない**（置き換え対象にユーザ発話が含まれる）とき。過去の応答からの
+  引き直しは下流ごと巻き戻る操作なので、`delete_chat_messages_from` で物理削除する
+- ユーザ発話の **編集**・**削除**（`delete_chat_messages_from`）。発話が変わる／なくなる以上、それに対して
+  引いた応答は無効なので、消える発話を起点とする退避グループも消す
+- セッション削除時は退避グループも消す
 
 ### API
 
 | メソッド | パス | 内容 |
 |---------|------|------|
-| GET | `/api/chat/sessions/{sid}` | 最新ターンのキャラ応答に `variant_index` / `variant_count` を付ける |
+| GET | `/api/chat/sessions/{sid}` | 最新ターンのキャラ応答に `variant_index` / `variant_count` / `variant_anchor_id` を付ける |
 | POST | `/api/chat/sessions/{sid}/messages/stream` | `done` の `character_message` に同上 |
-| POST | `/api/chat/sessions/{sid}/variants/activate` | body `{anchor_message_id, index}`（1 始まり）。切替後の最新ターン応答群を返す |
+| POST | `/api/chat/sessions/{sid}/variants/activate` | body `{anchor_message_id, index}`（`index` は 1 始まり）。切替後の最新ターン応答群を返す（末尾に同上の3フィールド）。最新ターン以外・範囲外は 400 |
+
+`variant_anchor_id` は起点ユーザ発話の ID。フロントはこれを `activate` の `anchor_message_id` に使う。
 
 ### UI
 
-`MessageList` が末尾のキャラ応答にだけ `variantIndex` / `variantCount` を渡し、
-既存の `MessageActionBar` の `VariantNav` をそのまま使う。
+`MessageList` が末尾のキャラ応答にだけ `variantIndex` / `variantCount` を渡し、既存の `MessageActionBar` の
+`VariantNav` をそのまま使う。
 
-## 不採用にした案
+## 設計判断と棄却案
 
-### シナリオと同じ `is_active` フラグ方式
+### 採用: 別テーブル退避方式
 
-シナリオは履歴の読み取りが `list_scenario_turns` 1か所に集約されていたので、
-フィルタを1つ足すだけで済んだ。1on1 の `chat_messages` は `chat_store` /
-`instrument_store` / `timeline_store` / `chronicle_job` / `character_store` /
-`external_scenes`（うつつへの流し込み）/ gate まわりなど数十か所が直接問い合わせており、
-1か所漏らすだけで選ばれなかった応答がクロニクルやうつつへ混ざる。別テーブルにすれば
-既存の読み取り側は一切触らずに済むため、こちらを採った。
+選ばれなかった応答を行ごと別テーブルへ移す。既存の読み取り側を一切触らずに済むことを最優先した
+（下の「is_active フラグ方式」の棄却理由を参照）。
 
-### 過去ターンの応答も切り替えられるようにする
+### 棄却: シナリオと同じ `is_active` フラグ方式
+
+シナリオは履歴の読み取りが `list_scenario_turns` 1か所に集約されていたので、フィルタを1つ足すだけで
+済んだ。1on1 の `chat_messages` は `chat_store` / `instrument_store` / `timeline_store` / `chronicle_job` /
+`character_store` / `external_scenes`（うつつへの流し込み）/ gate まわりなど数十か所が直接問い合わせており、
+1か所漏らすだけで選ばれなかった応答がクロニクルやうつつへ混ざる。
+
+### 棄却: 過去ターンの応答も切り替えられるようにする
 
 下流の巻き戻しと復元（シナリオの案2.5相当）が要る。1on1 では需要が薄いので見送り。
 
-### 同じ行の `content` 等を入れ替える（ID を固定する）方式
+### 棄却: 同じ行の `content` 等を入れ替える（ID を固定する）方式
 
-ID が変わらないので LanceDB の upsert は楽だが、`log_message_id` や `reasoning` など
-入れ替える列を個別に列挙することになり、列追加への追従が弱い。行ごと移す方式にした。
+ID が変わらないので LanceDB の upsert は楽だが、`log_message_id` や `reasoning` など入れ替える列を個別に
+列挙することになり、列追加への追従が弱い。行ごと移す方式にした。
 
-## 対象外（既知の限界）
+### 旧応答を先に消さない
 
-- 選ばれなかった応答の中でキャラクターが行ったツール操作（`inscribe_memory` や
-  WM への投稿など）は残る。従来の引き直しでも同じで、今回は扱わない。
+引き直しの開始時に旧応答を消す実装だと、モデルがエラーを返した時点で元の応答が DB ごと失われ、封筒も
+無駄に retract される。新しい応答が確定した瞬間にだけ置き換える。
+
+## 制約・将来枠
+
+- 選ばれなかった応答の中でキャラクターが行ったツール操作（`inscribe_memory` や WM への投稿など）は残る。
+  従来の引き直しでも同じで、扱わない
+- 過去ターンの応答の切り替えは対象外（上の棄却案）
+
+### 既知の不整合（2026-12-10 棚卸し・未対応）
+
+詳細は `docs/history/spec_audit_2026-12-10.md` を参照。
+
+- **キャラクター削除で退避行が残る**: `character_store.delete_character_cascade` が `chat_message_variants` を
+  消さない（セッション削除は消す）。本機能の追加時に追従が漏れた
+- **過去ターンからの引き直しで古い候補が復活しうる**: 物理削除されるのは置換対象の行とそれらを起点とする
+  退避だけで、起点ユーザ発話にかつて退避された候補は残る。新しい応答が確定すると ◀ ▶ に再登場し、
+  直前まで本線だった応答は消えている（推定）
+
+## 変更履歴
+
+- 2026-09-28 実装（`93132bb`）
+- 2026-12-10 テンプレへ整形。レスポンスの `variant_anchor_id`、復元時の封筒が届いた発話の行だけであることを追記

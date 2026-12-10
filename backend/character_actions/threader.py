@@ -375,7 +375,7 @@ class Threader:
 
         システムプロンプトの一覧は Close 済みを直近ぶんに絞っているため、それ以前の
         スレッドをキャラクター本人が取りに行くための導線
-        （current-spec/memory_recall_algorithm.md §4.3）。
+        （docs/spec/memory_recall_algorithm.md §4.3）。
 
         Returns:
             1行1スレッドの見出しテキスト。該当なしならその旨のメッセージ。

@@ -36,7 +36,7 @@ logger = logging.getLogger(__name__)
 # 一覧注入（システムプロンプト）に載せる Close 済みスレッドの既定上限。
 # Close は決着済みだが件数が増え続けるためプロンプトを単調に圧迫する。直近ぶんだけを
 # 一覧へ残し、それ以前は read_working_memory_list ツールで本人が取りに行く形にする
-# （current-spec/memory_recall_algorithm.md §4.3）。
+# （docs/spec/memory_recall_algorithm.md §4.3）。
 DEFAULT_CLOSED_INDEX_LIMIT = 30
 
 # heat 想起で切り捨てる下限。関連の薄いスレッドまで前景へ上がるのを防ぐ。
@@ -44,7 +44,7 @@ DEFAULT_CLOSED_INDEX_LIMIT = 30
 # heat の relevance 項は cosine 類似度そのもので、値域が embedding モデルに強く依存する
 # （現行 bge-m3 は無関係で約0.41・関連しても0.55前後にしか伸びない）。旧 0.05 は実質
 # 「importance × decay >= 0.1」を要求する閾値として働き、topic は数日で前景へ上がらなく
-# なっていた。**モデルを変えたらこの値も見直すこと**（current-spec/memory_recall_algorithm.md §2.1）。
+# なっていた。**モデルを変えたらこの値も見直すこと**（docs/spec/memory_recall_algorithm.md §2.1）。
 DEFAULT_WM_RECALL_MIN_HEAT = 0.03
 
 # heat 想起でベクトル検索から取り寄せる候補数（リランク前）。

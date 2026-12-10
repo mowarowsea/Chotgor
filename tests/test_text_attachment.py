@@ -3,7 +3,7 @@
 テキスト添付は画像・音声と同じ添付の仕組みに乗るが、ブラウザの MIME が当てにならない
 （Windows で .md が空 MIME、.csv が application/vnd.ms-excel、.ts が video/mp2t）ため、
 アップロード時に拡張子から text/plain へ正規化して保存する。以後の種別判定は
-保存済み MIME だけで完結する。設計は docs/spec/text_attachment.md。
+保存済み MIME だけで完結する。設計は docs/spec/attachments.md。
 
 ここで検証するのは:
     - attachment_kind が text/* とテキスト系 application/* を "text" と判定すること

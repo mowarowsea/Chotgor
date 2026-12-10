@@ -1,8 +1,19 @@
-# 記憶想起アルゴリズムの解説 (Memory Recall Algorithm)
+# 記憶想起アルゴリズム（Memory Recall Algorithm）
 
-現在の Chotgor における記憶想起の仕組みは、**「セマンティック検索（意味的類似性）」**と**「時間減衰を伴う重要度（鮮度と価値）」**を組み合わせたハイブリッド・スコアリング方式を採用しています。
+> 最終更新: 2026-12-10（テンプレ整形・棚卸し反映）
+> 主なコード: `backend/services/memory/manager.py`（`InscribedMemoryManager`）, `backend/services/memory/decay.py`, `backend/services/memory/working_memory_manager.py`（`recall_threads`）, `backend/services/chat_flow/preparation.py`（`prepare_context`）, `backend/services/chat/request_builder.py`, `backend/batch/forget_job.py`
+> 関連: [character_resident_rules.md](character_resident_rules.md)（キャラクターから見た結果）, [wm_repeat_awareness.md](wm_repeat_awareness.md), [ARCHITECTURE.md](ARCHITECTURE.md)
 
-## 0. 想起クエリの作り方 (`chat_flow/preparation.py:prepare_context`)
+この文書は、記憶の**想起・減衰の計算式と、プロンプトへの注入量**の正本である
+（docs/README.md §3.1）。キャラクター本人から見た結果は
+[character_resident_rules.md](character_resident_rules.md) が要約する。
+
+Chotgor の記憶想起は、**セマンティック検索（意味的な近さ）**と**時間減衰を伴う重要度（鮮度と価値）**を
+組み合わせたハイブリッド・スコアリング方式である。
+
+---
+
+## 0. 想起クエリの作り方（`chat_flow/preparation.py: prepare_context`）
 
 想起クエリは **長期記憶（pre-recall）用** と **WM heat 想起用** の 2 本を作る。
 どちらも「XML タグを除去し、末尾 `RECALL_QUERY_MAX_CHARS`（= 2000）文字だけを残す」点は共通で、
@@ -16,93 +27,85 @@
 1on1・シナリオPC・うつつPC のすべてがこの合流点を通り、**文脈ごとの分岐は持たない**
 （分岐するのは上表の 2 本だけ）。
 
-**なぜ WM だけ会話文脈を足すか**:
-WM スレッドの index テキストは `summary + 最新ポスト`、すなわち **話題の単位**である。
-一方 user の最新発話は「あいさー。」のような相槌・接続詞だけのこともあり、
-それ単体では *いま何の話をしているか* を表さない。2026-08-26 の実測（はる・
-セッション 9d92bd5a）では、直前まで話していた「単価ズレ」スレッドの relevance が
-
-| クエリ | relevance | 近傍順位 |
-| :--- | ---: | ---: |
-| 最新 user 発話のみ（「あいさー。」） | 0.340 | 19 位 |
-| 直近 2 件 + 今回 | 0.466 | 9 位 |
-| **直近 4 件 + 今回** | **0.675** | **6 位以内** |
-| 直近 8 件 + 今回（末尾 2000 字） | 0.596 | 6 位以内 |
-
-と変化した。8 件まで伸ばすと話題が平均化されて 4 件より落ちるため、**上限いっぱいまで
-詰めるのではなく直近 4 件**を既定とする。
-
-**なぜ長期記憶（IM）は最新発話のままか**:
-IM は *具体的なエピソード単位* で保存されており、クエリを長くすると複数話題の平均ベクトルに
-なって「いま聞かれたこと」への追従が鈍る恐れがある。WM 側の変更だけで効果を観測してから
-判断する（2026-08-26 時点で未検証のため据え置き）。
-
-**なぜ末尾を残すか（先頭ではなく）**:
-会話でも統合履歴でも、**いま応答すべき最新の発話は必ず末尾**にある。embedding モデル
-（ruri-v3-310m 等）はモデル最大長を超えた入力を *先頭を残して* 切り捨てるため、長い
-クエリをそのまま渡すと「一番古い発話」でクエリしてしまう。
-
-**なぜ上限が必要か**:
-うつつPC は `external_scenes.build_unified_pc_messages` が1日ぶんの全シーンを**単一 user
-メッセージ**として渡す設計であり、クエリが数十万文字になる。infinity の入力上限
-（122,880 文字）を超えると HTTP 422 → `EmbeddingError` となり、保存記憶の想起と WM heat
-想起が**両方**落ちて `memory_degraded` 告知がキャラクターへ注入される。実際に 2026-07-21〜
-08-06 のうつつPCターン 56 件が全滅した（原因は 422 だが、上限未満でも先頭切り捨てにより
-実質無意味なクエリになっていた）。
-
-1on1 の通常メッセージは上限を下回るため、この規則の導入による挙動変化はない。
+- **WM だけ会話文脈を足す理由**: WM スレッドの index テキストは `summary + 最新ポスト`、すなわち
+  **話題の単位**である。user の最新発話は「あいさー。」のような相槌だけのこともあり、単体では
+  *いま何の話をしているか* を表さない（実測は「設計判断と棄却案」）。
+- **長期記憶（IM）は最新発話のまま**: IM は *具体的なエピソード単位* で保存されており、クエリを
+  長くすると複数話題の平均ベクトルになって「いま聞かれたこと」への追従が鈍る恐れがある。
+- **末尾を残す理由（先頭ではなく）**: いま応答すべき最新の発話は必ず末尾にある。embedding モデルは
+  モデル最大長を超えた入力を *先頭を残して* 切り捨てるため、長いクエリをそのまま渡すと
+  「一番古い発話」でクエリしてしまう。
+- **上限が要る理由**: うつつPC は `external_scenes.build_unified_pc_messages` が1日ぶんの全シーンを
+  **単一 user メッセージ**として渡すため、クエリが数十万文字になりうる。infinity の入力上限
+  （122,880 文字）を超えると HTTP 422 → `EmbeddingError` となる（2026-08-06 の事故。変更履歴）。
+  1on1 の通常メッセージは上限を下回るため、この規則による挙動変化はない。
 
 ---
 
-## 1. 全体フロー (`InscribedMemoryManager.recall_inscribed_memory`)
+## 1. 長期記憶の想起（`InscribedMemoryManager.recall_inscribed_memory`）
 
-記憶の想起は以下の4ステップで行われます。
+1. **候補抽出**: LanceDB（`metric("cosine")`）でクエリに意味的に近い記憶を `top_k * 2` 件取る。
+2. **時間減衰**: SQLite の各記憶の「4種類の重要度」と減衰起点から `decayed_score` を出す（§2）。
+3. **ハイブリッド・リランク**:
 
-1.  **候補抽出 (Semantic Search)**:
-    *   LanceDB を使用して、クエリに対して意味的に近い記憶を `top_k * 2` 件抽出します。
-    *   距離計算には `cosine` 類似度が使用されます。
-2.  **重要度の時間減衰計算 (Time Decay)**:
-    *   SQLite に保存されている各記憶の「4種類の重要度」と「最終アクセス時間」をもとに、現在のスコアを算出します。
-3.  **ハイブリッド・リランク (Hybrid Reranking)**:
-    *   `類似度スコア (50%)` + `時間減衰後の重要度スコア (50%)` の合算値で並び替えます。
-4.  **アクセス情報の更新**:
-    *   最終的に選ばれた `top_k` 件の記憶について、SQLite 上の `access_count` だけを加算します。
-    *   **`last_accessed_at` は更新しません。** 減衰の起点は `last_accessed_at or created_at`
-        なので、ここを更新すると自動想起に引っかかり続けるだけの記憶が永久に忘れられなくなる。
-        「残す」という能動的な判断（Forget で保持された等）でのみ更新される。
+   ```text
+   semantic_similarity = 1 - distance / 2      （decay.distance_to_similarity）
+   hybrid_score        = semantic_similarity * 0.5 + decayed_score * 0.5
+   ```
 
-### 1.1 自動想起は identity 枠と非 identity 枠の2本立て
+   LanceDB の cosine 距離は `distance = 1 - cos` なので、`semantic_similarity = (1 + cos) / 2`
+   （0〜1）になる。生のコサイン類似度そのものではない。
+4. **アクセス情報の更新**: 選ばれた `top_k` 件の `access_count` だけを加算する。
+   **`last_accessed_at` は更新しない。** 減衰の起点は `last_accessed_at or created_at` なので、
+   ここを更新すると自動想起に引っかかり続けるだけの記憶が永久に忘れられなくなる。
+   `last_accessed_at` が進むのは、Forget のフォールバック経路で削除されなかった候補だけである（§3）。
 
-チャットの pre-recall が実際に呼ぶのは `recall_with_identity` で、上記フローを
-**カテゴリで分けて2回**回す（`chat_flow/preparation.py` / `character_query.py`）。
+soft-delete 済みの記憶や、SQLite 側（正本）に存在しない記憶は結果から除外する。
+
+### 1.1 自動想起は identity 枠と非 identity 枠の2本立て（`recall_with_identity`）
+
+チャットの pre-recall は上記フローを **カテゴリで分けて2回**回す（`chat_flow/preparation.py` / `character_query.py`）。
 
 | 枠 | 件数 | 目的 |
 | :--- | ---: | :--- |
 | `identity` のみ | 5 | 自己認識が話題との類似度勝負で毎回押し出されるのを防ぐ |
 | `identity` 以外 | 5 | 通常の文脈想起 |
 
-soft-delete 済みの記憶や、SQLite 側（正本）に存在しない記憶は結果から除外されます。
+### 1.2 Power Recall との違い（`InscribedMemoryManager.power_recall`）
+
+本人が呼ぶ `power_recall` は時間減衰によるリランクを行わず、記憶と会話履歴（`chat_turns`）を
+意味的な近さだけで横断する。引用符で囲んだ語句の文字列一致検索（語句は `_LITERAL_MAX_PHRASES`（= 3）件まで）
+もここで並行する。本人から見た仕様は [character_resident_rules.md](character_resident_rules.md) §4.3。
+
+### 1.3 書き込み時の類似記憶上書き（`write_inscribed_memory`）
+
+同一キャラクター・同一カテゴリ内で、新しい本文との **cosine 距離**が閾値未満の既存記憶があれば、
+新規 ID を作らず in-place 上書きする（`LanceStore.find_similar_in_category`）。
+
+| カテゴリ | 距離の閾値 | コサイン類似度に直すと |
+| :--- | ---: | ---: |
+| `identity` | 0.05 | 0.95 超 |
+| その他 | 0.15 | 0.85 超 |
+
+上書きされるのは本文・カテゴリ・各 Importance・`updated_at`。記憶 ID・`created_at`・
+`last_accessed_at`・`access_count` は維持される（減衰起点が新しくならない点は「既知の不整合」）。
+`force_insert=True` は類似検索を飛ばして必ず新規 ID で入れる（現在は Forget からは使っていない）。
 
 ---
 
-## 2. 重要度と減衰のロジック (`InscribedMemoryManager.calculate_decayed_score` — `backend/services/memory/manager.py`)
+## 2. 重要度と減衰（`InscribedMemoryManager.calculate_decayed_score`）
 
-記憶の価値を以下の4つの観点で評価し、それぞれ異なる「半減期（半分に減衰する期間）」を設定しています。
+記憶の価値を4つの観点で評価し、それぞれ異なる半減期を持たせる。
 
 | 重要度タイプ | 重み | 半減期 | 特徴 |
 | :--- | ---: | ---: | :--- |
-| **contextual** | 1.0 | 4日 | 文脈的価値。短期的に重要だが、すぐに古くなる。 |
-| **user** | 0.8 | 10日 | ユーザーに関する情報。中期的に保持される。 |
-| **semantic** | 0.6 | 20日 | 知識や概念。長期的に保持される。 |
-| **identity** | 0.3 | 90日 | キャラクターのアイデンティティ。最も緩やかだが、**減衰はする**。 |
+| **contextual** | 1.0 | 4日 | 文脈的価値。短期的に重要だが、すぐに古くなる |
+| **user** | 0.8 | 10日 | ユーザーに関する情報。中期的に保持される |
+| **semantic** | 0.6 | 20日 | 知識や概念。長期的に保持される |
+| **identity** | 0.3 | 90日 | キャラクターのアイデンティティ。最も緩やかだが、**減衰はする** |
 
-現役カテゴリは `contextual` / `semantic` / `identity` / `user` の4つで、
-これ以外のカテゴリが混ざった場合は `contextual` と同じ速度で減衰させます。
-
-**計算式:**
-各重要度ごとに経過日数に応じた指数減衰 ($e^{-\lambda t}$、$\lambda = \ln 2 / 半減期$) を
-計算し、重み付け合計したものが `decayed_score` となります。減衰の共通数式は
-`services/memory/decay.py: exp_decay` に集約されています（WM スレッドの heat も同じ数式）。
+各重要度に指数減衰（$e^{-\lambda t}$、$\lambda = \ln 2 / 半減期$）を掛け、重み付き合計したものが
+`decayed_score`。減衰の共通数式は `services/memory/decay.py: exp_decay`（WM の heat も同じ）。
 
 ```text
 decayed_score =
@@ -112,9 +115,11 @@ decayed_score =
 + identity_importance   * exp(-ln(2) / 90 * days) * 0.3
 ```
 
-`days` は `last_accessed_at`（無ければ `created_at`）からの経過日数です。
+`days` は `last_accessed_at`（無ければ `created_at`）からの経過日数。
+カテゴリ値ではなく4つの Importance 列そのものを減衰させるので、記憶のカテゴリは
+「保存時の基本値の配分」（[character_resident_rules.md](character_resident_rules.md) §3.3）を通じてだけ効く。
 
-### 2.1 WM スレッドの heat 想起 (`WorkingMemoryManager.recall_threads`)
+### 2.1 WM スレッドの heat 想起（`WorkingMemoryManager.recall_threads`）
 
 Open な `task` / `topic` スレッドを前景へ上げるスコアが heat である
 （`emotion` / `body` / `relation` は固定注入なので対象外）。
@@ -123,51 +128,58 @@ Open な `task` / `topic` スレッドを前景へ上げるスコアが heat で
 heat = importance × decay(elapsed_days, type) × relevance(query)
   decay     : type 別半減期（task=14日 / topic=3日）の指数減衰（§2 と同じ exp_decay）
   elapsed   : last_touched_at（なければ created_at）からの経過日数
-  relevance : クエリとの cosine 類似度 = 1 - distance/2（`decay.distance_to_similarity`）
+  relevance : 1 - distance/2（decay.distance_to_similarity）= (1 + cos) / 2
 ```
 
 | パラメータ | 既定 | 定数 |
 | :--- | ---: | :--- |
 | 返す件数 | 3 | `recall_threads(top_k=3)` |
-| 候補取得数 | `max(top_k × 10, 30)` | `WM_RECALL_FETCH_MULTIPLIER` / `WM_RECALL_FETCH_MIN` |
-| heat 下限 | 0.03 | `DEFAULT_WM_RECALL_MIN_HEAT` |
+| 候補取得数 | `max(top_k × 10, 30)` | `WM_RECALL_FETCH_MULTIPLIER`（= 10） / `WM_RECALL_FETCH_MIN`（= 30） |
+| heat 下限 | 0.03 | `DEFAULT_WM_RECALL_MIN_HEAT`（= 0.03） |
 
-**なぜ候補を広く取るか（`top_k × 2` では足りない）**:
-ベクトル検索が返す順序は **relevance 順**であり、**heat 順ではない**。
-`importance × decay` が高い（＝いま生きている）スレッドでも、相槌ターンでは
-relevance が伸びず近傍上位に入らない。2026-08-26 の実測（はる・Open な task/topic 19 本）では、
-heat 上位 3 件が relevance 順で 12〜16 位に沈み、`fetch_k = 6` の現行では **候補として
-評価される前に脱落**していた（結果 0 件）。候補を広げるだけで同じクエリのまま 3 件が通る。
-WM の Open スレッドは数十本規模であり、全件を評価しても検索コストは無視できる。
+`last_touched_at` が進むのは、ポストの追加と summary / atmosphere_tag / importance の更新
+（本人のツール実行か Chronicle）のときだけである。
 
-**heat 下限 0.03 の根拠**:
-`relevance` は cosine 類似度そのものであり、embedding モデルによって値域が大きく違う。
-現行の `BAAI/bge-m3` は無関係で約 0.41、関連しても 0.55 前後にしか伸びず、
-0.4〜0.55 に張り付く。旧 0.05 は実質 `importance × decay ≥ 0.1` を要求する閾値として働き、
-topic（半減期 3 日）は 4 日ほど触れないだけで前景へ上がらなくなっていた。
-**閾値は embedding モデルの値域に依存する** ため、モデルを変えたらここも見直すこと。
+- **候補を広く取る理由**: ベクトル検索が返す順序は relevance 順であり heat 順ではない。
+  `importance × decay` が高い（＝いま生きている）スレッドでも、相槌ターンでは relevance が伸びず
+  近傍上位に入らない。WM の Open スレッドは数十本規模なので、全件近くを評価しても検索コストは無視できる。
+- **heat 下限 0.03 の根拠**: relevance の値域は embedding モデルに大きく依存する。導入時（2026-08-26）の
+  観測では、無関係で約 0.41、関連しても 0.55 前後に張り付いていた。旧 0.05 は実質
+  `importance × decay ≥ 0.1` を要求する閾値として働き、topic（半減期 3 日）は 4 日ほど触れないだけで
+  前景へ上がらなくなっていた。**閾値は embedding モデルの値域に依存する**ので、モデルを変えたら見直す。
+  - 注: この 0.41 / 0.55 が `(1 + cos) / 2` のスケールの値か、生のコサイン類似度の値かは記録が
+    残っておらず未確認（`(1 + cos) / 2` なら下限 0.5 を下回ることはない）。下限 0.03 自体は
+    「切りすぎない」側の値として運用中。
 
-**残っている構造的な弱点（未対処・2026-08-26 時点）**:
-`last_touched_at` は WM ポストが増えたときにしか進まない。ポストを書くのは Chronicle
-（夜間）とキャラクター本人のツール実行なので、**その日の会話で盛り上がっている話題ほど
-decay が進んだまま**という逆転が起きる。実測では当日に話していた「単価ズレ」が
-最終ポスト 8 日前のため decay 0.163 まで落ち、文脈化後も heat 0.038 だった。
-「会話に出た＝触った」と自動判定して `last_touched_at` を進める案は、
-*記憶に触れたかどうかをシステムが勝手に決める* ことになりキャラクター自律性の原則に反するため、
-安易に入れない（本人のツール実行か Chronicle を通す形を検討する）。
+### 2.2 embedding モデル
+
+ベクトルは infinity（`http://127.0.0.1:7997`）などの embedding プロバイダーで作る。実際に使われるモデルは
+`docker-compose.yml` の infinity 起動設定と Settings の embedding 設定で決まり、この文書では特定しない
+（`repositories/embeddings.py` のコード上の既定値と、compose で起動するモデルが一致するとは限らない）。
+モデルを変えたら、Settings UI の再インデックス（`LanceStore.reindex_all`）と、§2.1 の heat 下限・
+[wm_repeat_awareness.md](wm_repeat_awareness.md) の `min_relevance` の見直しが要る。
 
 ---
 
-## 3. その他の補助機能
+## 3. Forget（忘却候補の抽出と昇華）— `batch/forget_job.py`
 
-### Chronicle（旧デイリー・ダイジェスト） — `backend/batch/chronicle_job.py`
-*   一日の終わり（または必要に応じて）、その日のチャットをキャラクター本人（`ask_character`）が振り返り、ワーキングメモリスレッドの要約・更新や新規ポストとして統合します。
-*   処理済みメッセージは `chronicled_at` でマークされ、未処理分のみが対象になります（旧 digest 機能から移行済み）。
+- **候補抽出**: `InscribedMemoryManager.get_forgotten_candidates` が `decayed_score` が閾値未満の
+  アクティブ記憶をスコアの低い順に返す。メソッドの既定閾値は 0.3 だが、**夜間の Forget バッチは
+  0.2 を渡す**（`run_pending_forget`）。1回で扱うのは最大 50 件（`limit=50`）。
+- **ツール経路（tool-use 対応プロバイダー）**: `ask_character_with_tools` で候補を本人へ提示し、
+  `carve_narrative` で inner_narrative へ昇華する機会を与える。ループが完走したら、**候補は全件
+  soft-delete** される。この経路に「残す」選択肢は無く、`last_accessed_at` も更新しない。
+- **フォールバック経路（ツール非対応・ループ失敗）**: `[DELETE: ID, ...]` で明示された ID だけを削除し、
+  それ以外の候補は `sqlite.recall_inscribed_memory` で `last_accessed_at` を現在へ進める（＝保持）。
+- どちらの経路も、終わったらタイムライン封筒 `night.forget` を残す。
 
-### 忘却候補の抽出 — `InscribedMemoryManager.get_forgotten_candidates`
-*   `decayed_score` が閾値を下回った記憶を、スコアの低い順に忘却（削除）の候補としてリストアップします。
-*   メソッドの既定閾値は 0.3 ですが、**夜間の Forget バッチは 0.2 を渡します**（`batch/forget_job.py`）。
-    1回の Forget で扱うのは最大 50 件。
+本人から見た流れは [character_resident_rules.md](character_resident_rules.md) §5。
+
+### 3.1 Chronicle との関係 — `batch/chronicle_job.py`
+
+Chronicle（夜間の棚卸し）は WM の整理と長期記憶への昇格（inscribe）を担い、処理済みメッセージは
+`chronicled_at` でマークされる。Forget の候補抽出とは独立しており、Chronicle に渡す
+「印象深い長期記憶30件」は `get_top_memorable(limit=30)`（`decayed_score` 降順）で選ぶ。
 
 ---
 
@@ -176,28 +188,11 @@ decay が進んだまま**という逆転が起きる。実測では当日に話
 想起アルゴリズムが「何を選ぶか」を決めるのに対し、この節は **選んだものを
 どれだけの分量でプロンプトへ載せるか** を規定する。
 
-### 4.1 なぜ規定が要るか（2026-08-13 の実測）
+### 4.1 なぜ規定が要るか
 
-はる（運用中の主キャラ）のシステムプロンプトに載る記憶系ブロックを実測した:
-
-| ブロック | 文字数 | 内訳 |
-| :--- | ---: | :--- |
-| WM スレッド一覧（71本・Close 済 44本を含む） | 7,102 | 1行あたり約100字 |
-| WM 固定注入（emotion/body/relation 3本） | 762 | latest_post 200〜300字/本 |
-| WM heat 想起（task/topic 5本） | 約2,360 | 1本約470字 |
-| 想起記憶（identity 5 + other 5） | 2,100〜3,300 | 1件平均210字・最長409字 |
-| 合計 | 約12,400〜13,600 | 日本語概算で 8〜10k token |
-
-問題は2つある。
-
-1. **1件あたりが伸び続けている。** WM ポストの月平均は 145字(5月) → 188(6月) →
-   240(7月) → 237(8月)。長さの作法がどこにも書かれていなかったため、
-   キャラクターが「丁寧に書くほど良い」方向へ自然にドリフトした。
-2. **一覧ブロックが単調増加する。** Close 済みスレッドも全件が毎ターン載る構造で、
-   件数の上限がなかった（月10本ペースで増える）。
-
-肥大は文脈を圧迫し、アテンションを劣化させる。実際に「キャラクター自身の発言を
-ユーザの発言と取り違える」混線が観測された。
+記憶系ブロックの肥大は文脈を圧迫し、アテンションを劣化させる。2026-08-13 の実測では、1件あたりの長さが
+月ごとに伸び、Close 済みを含む一覧が単調増加していた（数値は「設計判断と棄却案」）。そこで書き手側（§4.2）と
+読み手側（§4.3）の両方で量を抑える。
 
 ### 4.2 書き手側の作法（キャラクターへの誘導）
 
@@ -211,6 +206,7 @@ Chotgor はキャラクターの記憶を直接編集しない。長さは **Chr
 | WM summary | 30字（Open/Close 共通） | 同上 |
 | WM atmosphere_tag | 20字 | 同上 |
 | inscribe content | 150字 | `inscriber.INSCRIBE_MEMORY_SCHEMA` / Chronicle |
+| inner_narrative | 2000字（超えると `carve_narrative` の結果に overwrite での圧縮を促す一文が付く） | `carver._RECOMMENDED_NARRATIVE_LEN`（= 2000） |
 
 **長期記憶（IM）と WM の役割分担**（長さより効く規定）:
 IM は *印象・雰囲気・長期に残すエッセンス* を置く場所であり、具体的な出来事・
@@ -222,9 +218,9 @@ IM は *印象・雰囲気・長期に残すエッセンス* を置く場所で�
 | 施策 | 実装 |
 | :--- | :--- |
 | Close 済みスレッドの行を短縮（`[id] (type) summary` のみ。atmosphere_tag・重要度を省く） | `request_builder._format_thread_index` |
-| 一覧に載せる Close 済みを直近 N 本（既定30）に制限し、省略本数を告知する | `WorkingMemoryManager.list_all_threads(closed_limit=...)` |
-| 省略分を本人が取りに行ける導線 | `read_working_memory_list` ツール |
-| heat 想起の件数を 5 → 3 件、かつ heat 下限（既定 0.03。旧 0.05 → §2.1）未満を切る | `WorkingMemoryManager.recall_threads` |
+| 一覧に載せる Close 済みを直近 N 本に制限し、省略本数を告知する | `WorkingMemoryManager.list_all_threads(closed_limit=...)`、`DEFAULT_CLOSED_INDEX_LIMIT`（= 30） |
+| 省略分を本人が取りに行ける導線 | `read_working_memory_list` ツール（1回 既定50本・上限200本） |
+| heat 想起は 3 件まで、かつ heat 下限未満を切る | `WorkingMemoryManager.recall_threads`（§2.1） |
 
 一覧から Close 済みを省くのは「キャラクターの視界を奪う」施策になりうるため、
 **省略本数の告知行**と**取得ツール**を必ずセットにする（存在は視界に入っている、
@@ -232,20 +228,8 @@ IM は *印象・雰囲気・長期に残すエッセンス* を置く場所で�
 
 ### 4.3.1 時制アンカリング（表示に絶対日付を出す）
 
-ワーキングメモリの表示は長らく日付を持っていなかった。`_thread_to_dict` は
-`created_at` / `updated_at` を返しているのに整形側が捨てており、本人の日常視界
-（`{block_wm_all}` / `{block_wm_fixed}`）には時間情報が一切無かった。
-その結果、次の2つの実害が観測された。
-
-1. 前日話した内容は覚えているのに「それが昨日のことだった」が抜け、
-   いつの話か本人にも辿れない。
-2. 期間限定の予定（8/10〜8/14 の一週間の休み）を「今週は休み」と日付なしで
-   書き留めたため、Open である限り現在形の事実として毎ターン注入され続け、
-   翌週・翌々週も休みだと認識した。
-
-2 は記憶の問題ではなく **deixis（直示）の固定漏れ** である。書いた瞬間の「今週」と
-読む瞬間の「今週」がズレる。したがって対策は「材料を見せる」と「書き方を決める」の
-二段構えになる。
+書いた瞬間の「今週」と読む瞬間の「今週」がズレる（deixis の固定漏れ）ことへの対策は、
+「材料を見せる」（下表）と「書き方を決める」（規範は [character_resident_rules.md](character_resident_rules.md) §3.5）の二段構え。
 
 | 施策 | 実装 |
 | :--- | :--- |
@@ -255,34 +239,113 @@ IM は *印象・雰囲気・長期に残すエッセンス* を置く場所で�
 | 日付整形の共通ヘルパー（当年は `MM-DD(曜)`、年またぎのみ `YYYY-MM-DD(曜)`） | `services/memory/format.short_date` |
 | 現在時刻へ曜日を添える | `lib/time_awareness.compute_time_awareness` |
 | 棚卸しプロンプトへ対象日を明示し、スレッド一覧へ開始日・ポスト日付を添える | `batch/chronicle_job`（`_target_date_label` / `_format_threads`） |
-| 相対表現を日付で書くルール | Chronicle プロンプト＋`POST_WORKING_MEMORY_THREAD_TOOL_DESCRIPTION`（規範は `character_resident_rules.md` §3.5） |
-| すでに書かれた相対表現を本人に直してもらう単発バッチ | `batch/retrace_job.run_retrace`（`POST /api/inscribed_memories/{id}/retrace`） |
+| 相対表現を日付で書くルール | Chronicle プロンプト＋`POST_WORKING_MEMORY_THREAD_TOOL_DESCRIPTION` |
+| すでに書かれた相対表現を本人に直してもらう単発バッチ | `batch/retrace_job.run_retrace`（`POST /api/inscribed_memories/{id}/retrace`。運用者が手動で起動） |
 
-**Close 済みの行には日付を足さない。** §4.3 の方針どおり一覧は件数が増え続けるため、
-決着済みの話に情報を足さない。現在形の事実として誤読される汚染は Open 側でしか
-起きないので、そちらだけで足りる。
+- **Close 済みの行には日付を足さない。** §4.3 の方針どおり一覧は件数が増え続けるため、
+  決着済みの話に情報を足さない。現在形の事実として誤読される汚染は Open 側でしか起きない。
+- 曜日を添えるのは、「今週」「先週」のような**週単位の言い回し**を本人が絶対日付へ
+  結び直すのに日付だけでは足りないため。
 
-曜日を添えるのは、「今週」「先週」のような**週単位の言い回し**を本人が絶対日付へ
-結び直すのに日付だけでは足りないため。
+---
 
-### 4.4 検討したが採らなかった案
+## 設計判断と棄却案
+
+### WM 想起クエリの文脈長（2026-08-26 の実測）
+
+はる・セッション 9d92bd5a で、直前まで話していた「単価ズレ」スレッドの relevance を比べた。
+
+| クエリ | relevance | 近傍順位 |
+| :--- | ---: | ---: |
+| 最新 user 発話のみ（「あいさー。」） | 0.340 | 19 位 |
+| 直近 2 件 + 今回 | 0.466 | 9 位 |
+| **直近 4 件 + 今回** | **0.675** | **6 位以内** |
+| 直近 8 件 + 今回（末尾 2000 字） | 0.596 | 6 位以内 |
+
+8 件まで伸ばすと話題が平均化されて 4 件より落ちるため、**上限いっぱいまで詰めるのではなく
+直近 4 件**を既定とした。長期記憶側のクエリを同様に文脈化するかは、WM 側の効果を観測してから
+判断する（未検証のため据え置き）。
+
+### heat 想起の候補数（2026-08-26 の実測）
+
+はるの Open な task/topic 19 本で、heat 上位 3 件が relevance 順で 12〜16 位に沈み、当時の
+`fetch_k = top_k × 2 = 6` では **候補として評価される前に脱落**していた（結果 0 件）。候補を広げる
+だけで同じクエリのまま 3 件が通ったため、`max(top_k × 10, 30)` にした。
+
+### 注入量の規定が要った理由（2026-08-13 の実測）
+
+はるのシステムプロンプトに載る記憶系ブロックは合計 約12,400〜13,600 字（日本語概算で 8〜10k token）
+だった。内訳は WM スレッド一覧 7,102 字（71本・Close 済 44本を含む）、WM 固定注入 762 字、
+当時の heat 想起 5 本で約 2,360 字、想起記憶（identity 5 + other 5）2,100〜3,300 字。
+
+1. **1件あたりが伸び続けていた。** WM ポストの月平均は 145字(5月) → 188(6月) → 240(7月) → 237(8月)。
+   長さの作法がどこにも書かれていなかったため、「丁寧に書くほど良い」方向へ自然にドリフトした。
+2. **一覧ブロックが単調増加していた。** Close 済みも全件が毎ターン載り、月10本ペースで増えていた。
+
+実際に「キャラクター自身の発言をユーザの発言と取り違える」混線が観測された。
+これを受けて §4.2 の目安、§4.3 の短縮・直近30本・heat 5→3 件を入れた。
+
+### 時制アンカリングを入れた理由
+
+WM の表示は長らく日付を持たず（`_thread_to_dict` は日時を返していたのに整形側が捨てていた）、
+次の2つの実害が観測された。
+
+1. 前日話した内容は覚えているのに「それが昨日のことだった」が抜け、いつの話か本人にも辿れない。
+2. 期間限定の予定（8/10〜8/14 の一週間の休み）を「今週は休み」と日付なしで書き留めたため、
+   Open である限り現在形の事実として毎ターン注入され続け、翌週・翌々週も休みだと認識した。
+
+### 検討したが採らなかった案
 
 - **WM ポストを「前回からの差分だけ」書かせる**: 経緯が読めないと何が新事実かを
   毎回判定させることになり、かえって A→B→A'→B' の重複記載を誘発する。
-  WM は短期記憶であり、ある程度の経緯・詳細を含むこと自体は正しい。
-  長さは 4.2 の目安だけで抑える。
+  WM は短期記憶であり、ある程度の経緯・詳細を含むこと自体は正しい。長さは §4.2 の目安だけで抑える。
 - **固定注入・heat 想起の latest_post を表示上でトリムする（例 300字＋"…"）**:
-  途中で切れた本文を見たキャラクターが `read_working_memory_thread` を
-  引きやすくなり、かえってトークンを消費する。
+  途中で切れた本文を見たキャラクターが `read_working_memory_thread` を引きやすくなり、かえってトークンを消費する。
 - **一覧から Close 済みを全部落とす**: 「過去に何を越えてきたか」の連続性が
   消える。短縮行＋直近30本＋告知の組み合わせで足りる。
-- **「前回そのスレッドに触れてからの相対時間」を出す（例「3日ぶり」）**: 一度検討したが
-  棄却。観測された実害はどちらも「固定時刻または現時点からの相対」がズレる問題であり、
-  最終接触からの相対時間は無関係。減衰（heat）の内部計算には使うが、表示には出さない。
+- **「前回そのスレッドに触れてからの相対時間」を出す（例「3日ぶり」）**: 観測された実害はどちらも
+  「固定時刻または現時点からの相対」がズレる問題であり、最終接触からの相対時間は無関係。
+  減衰（heat）の内部計算には使うが、表示には出さない。
 - **記憶の取捨選択を三人称で問う（self-distancing / 「『はる』にとって必要な記憶は？」）**:
-  判断の質を上げる方向としては筋が通るが、**この2症状には効かない**。
+  判断の質を上げる方向としては筋が通るが、**時制の2症状には効かない**。
   「はるは今週お盆休み」と書いても指示対象のズレは同じように起きる。
   人称の変更は「取捨選択の質」という別課題として切り離す。
 - **長期記憶（InscribedMemory）にも日付を持たせる**: 長期記憶はキャラクターの
   骨組みに近い層であり、時制を持たないことのほうが正しい（本人の判断）。
   日付が要るのは短期・中期の層＝ワーキングメモリと意図。
+- **会話に出た話題の `last_touched_at` を自動で進める**: 下記「制約」の弱点への対策案だが、
+  *記憶に触れたかどうかをシステムが勝手に決める* ことになりキャラクター自律性の原則に反するため、
+  安易に入れない（本人のツール実行か Chronicle を通す形を検討する）。
+
+---
+
+## 制約・将来枠
+
+- **当日盛り上がっている話題ほど heat の decay が進んだまま**（2026-08-26 に判明・2026-12-10 時点も未対処）:
+  `last_touched_at` はポスト追加・summary 等の更新でしか進まず、それを行うのは Chronicle（夜間）と
+  本人のツール実行だけである。実測では当日に話していた「単価ズレ」が最終ポスト 8 日前のため
+  decay 0.163 まで落ち、文脈化後も heat 0.038 だった。自動で進める案は上記のとおり保留。
+- 長期記憶の想起クエリは最新 user 発話のまま（WM 側のような文脈化は未検証）。
+- heat 下限・`min_relevance` は embedding モデルの値域に依存する。モデルを変えたら見直しが要る。
+
+### 既知の不整合（2026-12-10 棚卸し・未対応）
+
+詳細は `docs/history/spec_audit_2026-12-10.md` を参照。
+
+- **類似記憶の上書きで減衰起点が新しくならない**: §1.3 の上書きは `created_at` / `last_accessed_at` を
+  維持するため、Chronicle で昇格し直した直後の記憶でも、古い記憶の起点のまま Forget 候補に入りうる
+  （`inscribed_memory_store.update_inscribed_memory_for_overwrite`）。
+- **Forget のツール経路で `inscribe_memory` が呼べる**: `ask_character_with_tools` は基本ツールを全部出すため、
+  候補と同カテゴリで類似（距離 < 0.15）の内容を刻むと候補の ID に上書きされ、直後の全件削除で消える恐れ
+  （推定）。`force_insert_memory` の受け渡しは d5a94ae で外れており、2026-06-02 の修正が後退している。
+
+---
+
+## 変更履歴
+
+- 2026-06-02 Forget の蒸留結果が候補と一緒に消える事故を受け、`force_insert` を導入（その後 Forget は inscribe を行わない形になり、d5a94ae で Forget からの受け渡しは外れた）
+- 2026-08-06 うつつPCの想起クエリが infinity の入力上限を超えて 422 になり、2026-07-21〜08-06 のうつつPCターン 56 件で保存記憶・WM heat 想起が両方落ちていた。想起クエリを末尾 `RECALL_QUERY_MAX_CHARS`（= 2000）字に制限
+- 2026-08-13 注入量の規定（書き手側の目安・Close 済み一覧の短縮と直近30本・heat 想起 5→3 件）
+- 2026-08-26 WM 想起クエリを直近4件の文脈つきに、heat 候補数を `max(top_k × 10, 30)` に、heat 下限を 0.05 → 0.03 に
+- 2026-08-30 時制アンカリング（一覧・ポストの日付表示、曜日、Chronicle の対象日、retrace）
+- 2026-12-10 テンプレ整形・棚卸し反映（relevance のスケールを `(1 + cos) / 2` と明記、embedding モデル名の断定をやめる、Forget のツール経路は全件削除と明記、実測表を設計判断へ移動）

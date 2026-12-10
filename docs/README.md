@@ -169,8 +169,8 @@
 | プロンプトキャッシュ（システム／ターン注釈の二層分離）とキャッシュ率の見える化 | [prompt_cache.md](spec/prompt_cache.md) | 一部稼働 |
 | SSE 切断耐性 — 応答を接続の生死から切り離す | [sse_disconnect_resilience.md](spec/sse_disconnect_resilience.md) | 稼働中 |
 | 1on1 レスポンスガチャ（引き直し結果を ◀ ▶ で選び直す） | [chat_turn_variants.md](spec/chat_turn_variants.md) | 稼働中 |
-| 音声添付（曲を聴かせる）と添付の汎用化 | [audio_attachment.md](spec/audio_attachment.md) | 稼働中 |
-| テキスト添付（ファイルを読ませる） | [text_attachment.md](spec/text_attachment.md) | 稼働中 |
+| 添付（画像・音声・テキスト）— 最新ターンのみ送信・痕跡・プロバイダーの能力宣言 | [attachments.md](spec/attachments.md) | 稼働中 |
+| シナリオチャット — テンプレ・エンジン・NPC・PC 配役・ルーティング・あらすじ | [scenario_chat.md](spec/scenario_chat.md) | 稼働中 |
 | 履歴ウィンドウと無限スクロール（シナリオ・1on1） | [history_windowing.md](spec/history_windowing.md) | 稼働中 |
 | シナリオログの枝分かれ（レスポンスガチャ）と手動書き換え | [scenario_turn_variants.md](spec/scenario_turn_variants.md) | 稼働中 |
 | シナリオの GM へ渡す履歴窓・あらすじ上限 | [scenario_history_budget.md](spec/scenario_history_budget.md) | 稼働中 |
@@ -183,6 +183,7 @@
 
 | 文書 | 内容 |
 |---|---|
+| [spec_audit_2026-12-10.md](history/spec_audit_2026-12-10.md) | 仕様と実装の棚卸し（不具合の疑い・判断が要る項目・DEAR_GHOST の不整合） |
 | [switch_angle_removal.md](history/switch_angle_removal.md) | switch_angle 機能の撤去記録（2026-07-19） |
 | [block_naming_cleanup.md](history/block_naming_cleanup.md) | システムプロンプトのブロック命名整理（`provider_extra`→`session_frame`・Block N 廃止。2026-07-19） |
 | [backend_data_design.md](history/backend_data_design.md) | 旧データ設計まとめ（陳腐化。現行のテーブル定義は `models.py` / `migrations.py` が正） |

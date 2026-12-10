@@ -259,7 +259,7 @@ def _format_thread_index(t: dict) -> str:
     形式: ``[id先頭8桁] (type) summary ｜ atmosphere_tag ｜ 重要度0.70``
     Close 済みは見出しのみの短縮形 ``[id先頭8桁] (type) summary`` を返す。決着済みの
     話に温度感・重要度は要らず、一覧は件数が増え続けるため
-    （current-spec/memory_recall_algorithm.md §4.3）。
+    （docs/spec/memory_recall_algorithm.md §4.3）。
     ID はトークン節約のため短縮表記。ツール側（Threader）が前方一致で解決する。
     """
     line = f"[{_short_id(t['id'])}] ({t.get('type', '')}) {t.get('summary', '')}"

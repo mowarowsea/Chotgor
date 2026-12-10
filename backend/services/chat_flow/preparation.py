@@ -57,7 +57,7 @@ RECALL_QUERY_MAX_CHARS = 2000
 # 相槌ターンでは最新発話だけでは何の話をしているか表せない。実測（2026-08-26）では
 # 直前まで話していた話題の relevance が 0.340（19位）→ 4件で 0.675（6位以内）まで回復した。
 # 8件まで伸ばすと話題が平均化されて 4件より落ちるため、上限いっぱいには詰めない
-# （current-spec/memory_recall_algorithm.md §0）。
+# （docs/spec/memory_recall_algorithm.md §0）。
 WM_RECALL_CONTEXT_MESSAGES = 4
 
 

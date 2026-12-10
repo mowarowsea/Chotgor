@@ -1,7 +1,7 @@
 """WorkingMemoryManager の一覧取得・heat 想起に関するテスト。
 
 システムプロンプトへ載る WM ブロックの「分量」を決める2つの制御を検証する
-（current-spec/memory_recall_algorithm.md §4.3）:
+（docs/spec/memory_recall_algorithm.md §4.3）:
 
   - list_all_threads(closed_limit): Close 済みスレッドは決着済みだが件数が
     増え続けるため、一覧へ載せるのは直近ぶんだけに絞る。省いた本数は
@@ -167,7 +167,7 @@ class TestRecallThreadsCandidateWidth:
     「importance × decay が高いのに、そのターンの発話とはあまり似ていない」スレッドが
     heat を計算される前に脱落する。実運用では相槌ターン（「あいさー。」等）で
     heat 上位3件が relevance 順の 12〜16 位に沈み、想起が 0 件になった
-    （current-spec/memory_recall_algorithm.md §2.1）。
+    （docs/spec/memory_recall_algorithm.md §2.1）。
 
     そのため本クラスは「取りこぼしが起きない広さで検索が発行されること」を固定する。
     ベクトル検索モックは実物と同じく **top_k で切り詰める** 挙動にしてあり、

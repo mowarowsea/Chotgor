@@ -397,7 +397,7 @@ def test_append_annotation_last_not_user_appends_new_turn():
 
 # ────────────────────────────────────────────────────────────────────────
 # WM スレッド一覧ブロック — 行の短縮と省略の告知
-# （current-spec/memory_recall_algorithm.md §4.3）
+# （docs/spec/memory_recall_algorithm.md §4.3）
 # ────────────────────────────────────────────────────────────────────────
 
 _WM_OPEN_THREAD = {
