@@ -199,6 +199,33 @@ class TestAvailability:
         assert check_availability(char, after, sqlite=sqlite_store).state == "OnTime"
 
 
+    def test_natural_wake_clears_marker_so_next_bedtime_keeps_sanctuary(self, sqlite_store):
+        """朝が来て自然に目覚めたら眠りマーカーが消え、翌晩の就寝時刻が来ても眠りへ戻らないこと。
+
+        2026-12-10 棚卸し #8: 就寝中に対面を始め、wake_up を呼ばないまま朝を迎えると
+        マーカーが残り、対面が翌晩まで続くと再び眠り扱い（offline）に戻っていた。
+        対面中は予定に縛られない（起きたまま寝ない）ので、自然な目覚めでマーカーを消す。
+        """
+        from backend.services.gate.face_to_face_sleep import _ASLEEP_KEY
+
+        char_id = _make_character(sqlite_store)
+        sleep = _add_sleep(sqlite_store, char_id)
+        _toggle(sqlite_store, char_id, True)
+        char = sqlite_store.get_character(char_id)
+        morning = sleep.end_at + timedelta(minutes=1)
+        assert asleep_in_face_to_face(char, sqlite_store, morning) is None
+        assert sqlite_store.get_setting(_ASLEEP_KEY.format(char_id), "") == ""
+
+        next_night = sleep.start_at + timedelta(days=1)
+        _add_entry(
+            sqlite_store, char_id, "offline", "睡眠",
+            next_night, next_night + timedelta(hours=7),
+        )
+        at = next_night + timedelta(minutes=30)
+        assert asleep_in_face_to_face(char, sqlite_store, at) is None
+        assert check_availability(char, at, sqlite=sqlite_store).state == "OnTime"
+
+
 class TestWaker:
     """wake_up ツールの実行。"""
 

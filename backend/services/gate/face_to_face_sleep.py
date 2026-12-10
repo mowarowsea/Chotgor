@@ -50,6 +50,8 @@ def asleep_in_face_to_face(character, sqlite, now: datetime | None = None):
 
     条件: 生活カレンダー有効 ∧ 対面中 ∧ 眠りマーカーあり ∧ いまの予定が offline。
     就寝予定が明けた（朝が来た）ら最後の条件が外れ、自然に目覚めた扱いになる。
+    そのときは眠りマーカーも消す。残すと、対面が翌晩の就寝時刻まで続いたときに
+    再び眠り扱いへ戻ってしまう（対面中は予定に縛られない＝起きたまま寝ない）。
     """
     if character is None or sqlite is None:
         return None
@@ -59,7 +61,10 @@ def asleep_in_face_to_face(character, sqlite, now: datetime | None = None):
         return None
     if _read_marker(sqlite, _ASLEEP_KEY.format(character.id)) is None:
         return None
-    return current_sleep_entry(sqlite, character.id, now or datetime.now())
+    entry = current_sleep_entry(sqlite, character.id, now or datetime.now())
+    if entry is None:
+        sqlite.set_setting(_ASLEEP_KEY.format(character.id), "")
+    return entry
 
 
 def mark_asleep(sqlite, character_id: str, label: str, now: datetime | None = None) -> None:

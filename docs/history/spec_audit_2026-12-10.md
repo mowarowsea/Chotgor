@@ -40,7 +40,7 @@
 | 5 | **【2026-12-11 エラー時は旧応答を残して通知するよう修正。過去ターンからの引き直しで下流が消えるのは仕様】** **1on1 の引き直し中にモデルがエラーを返すと、旧応答がエラー文に置き換わる**。provider_error が text 扱いになり、正常応答とみなされる。最新ターンの旧応答は variants へ退避されるが、過去ターンからの引き直しでは物理削除される | `services/chat_flow/flow.py`、`strategies/one_on_one.py`、`api/chat.py` `_drop_replaced_turn` | 推定 |
 | 6 | **【2026-12-11 theta_base の説明を修正。「今日の会話」見出しは意図どおり】** **Chronicle プロンプトが本人に古い説明を出している**。「theta_base（既定 0.75）」は実際には本人の体調圧分布の p75。見出し「## 今日の会話」は、同じプロンプトの「『今日』と書くとズレる」と矛盾する | `batch/chronicle_job.py` | 確実 |
 | 7 | **【2026-12-11 意図どおりと判断】** 行動権の research（調べもの）でも、意図の対象がユーザなら `counterpart="user"` になる。社会圧が下がり、うつつ GM には「ユーザへ働きかけがあった」と伝わる。push では接触が二重に数えられる | `services/actions/runner.py` → `pressure/engine.py`、`timeline/projector.py` | 確実 |
-| 8 | 対面中に就寝予定が明けて自然に目覚めても眠りマーカーが消えない。長い対面が翌晩まで続くと、再び offline 扱いになる | `services/gate/face_to_face_sleep.py` | 推定 |
+| 8 | **【2026-12-11 自然な目覚めでマーカーを消すよう修正】** 対面中に就寝予定が明けて自然に目覚めても眠りマーカーが消えない。長い対面が翌晩まで続くと、再び offline 扱いになる | `services/gate/face_to_face_sleep.py` | 推定 |
 | 9 | **【2026-12-11 意図どおりと判断】** キャラ編集画面のチェックボックスから対面を ON にすると、起動ガードを通らない（busy や離席中でも始められる。就寝中でも眠りマーカーが立たない） | `api/ui/characters.py`、`character_edit.html` | 確実 |
 | 10 | 週の途中で週次スケジュールを手動再生成すると、すでに過ぎたうつつシーンや③突発が再発火しうる（当日エントリの ID が変わり、冪等キーが効かない） | `services/schedule/weekly_batch.py`、`main.py`、`schedule/events.py` | 推定 |
 | 11 | reach_out 後のポーズ待機（15分）中に、③突発や臨時うつつが起動しうる。起動すると、あらすじ蒸留・封筒・意図の拾い上げが飛ばされる | `schedule/events.py`、`actions/runner.py`（判定は `main.py` のうつつ経路だけ） | 推定 |
