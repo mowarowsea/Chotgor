@@ -1,6 +1,6 @@
 """1on1 レスポンスガチャ（chat_message_variants）のストアテスト。
 
-docs/planned/chat_turn_variants_plan.md。実 SQLite（conftest の一時 DB）で、
+docs/spec/chat_turn_variants.md。実 SQLite（conftest の一時 DB）で、
 退避・復元・枝番号・封筒・後始末を検証する。
 
 created_at の並びを確実にするため、メッセージ作成の間に短い sleep を挟む

@@ -6,7 +6,7 @@
     ワーキングメモリのポストはそもそも検索対象外だったため、見つけられなかった。
     そこで、クエリ中の引用符（「」『』【】""“”``）で囲んだ語句を、
     1on1 の会話・WM ポスト・保存記憶から文字列一致でも探すようにした
-    （docs/current-spec/character_resident_rules.md §4.3.1）。
+    （docs/spec/character_resident_rules.md §4.3.1）。
 
 このファイルで検証すること:
     - extract_quoted_phrases: 6種の引用符・2文字未満の除外・重複除去・最大3件

@@ -1,7 +1,7 @@
 """SSE の送出と生成処理を切り離す共通ランナー。
 
 1on1（`api/chat.py`）とシナリオ（`api/scenario_chat/stream.py`）が共有する。
-仕様・経緯は `docs/planned/sse_disconnect_resilience_plan.md` を参照。
+仕様・経緯は `docs/spec/sse_disconnect_resilience.md` を参照。
 
 設計の要点:
     - **生成本体は独立した asyncio.Task で走らせる**。HTTP 接続が切れても

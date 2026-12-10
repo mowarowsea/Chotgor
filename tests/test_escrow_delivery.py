@@ -225,7 +225,7 @@ class TestDeliveryGate:
         """自発リクエストの日次上限は配達を止めず、カウンタも消費しないこと。
 
         配達はユーザ発話への返信＝ユーザ起点なので、cap（Spontaneous Initiative）の
-        対象外（aliveness_plan.md §5.1・2026-07-21 裁定）。cap=0（自発接触オフ）でも
+        対象外（aliveness.md §5.1・2026-07-21 裁定）。cap=0（自発接触オフ）でも
         ユーザが送ったメッセージには返事が届く。
         """
         monkeypatch.setattr(

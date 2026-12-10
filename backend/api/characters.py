@@ -170,7 +170,7 @@ async def update_face_to_face_mode(request: Request, character_id: str, body: Fa
     1on1チャット画面のトグルから叩く。Settings UI のフル更新（PATCH）を毎クリック
     走らせないため独立させている。enabled=true で 1、false で 0 を書き込む。
 
-    生活カレンダー有効キャラの**起動ガード**（schedule_plan.md §7 (b)）: 超繁忙中（busy）・
+    生活カレンダー有効キャラの**起動ガード**（schedule.md §7 (b)）: 超繁忙中（busy）・
     本人の離席中には対面を始められない。理由（「いま仕事中」等）を返して DB は変更しない。
     就寝中（予定が offline）は対面を始められ、眠ったままの対面になる（§7.7。`asleep: true` を返す）。
     無効キャラは従来どおり無条件で切り替わる（従来挙動を変えない）。解除（enabled=false）は

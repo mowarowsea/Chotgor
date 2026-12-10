@@ -1,6 +1,6 @@
 """予報パネルの集約層 — 無人機構の「確定予定・無風外挿・診断・実績」を一括計算する。
 
-docs/planned/forecast_panel_plan.md の中核。すべて既存の決定論純関数
+docs/spec/forecast_panel.md の中核。すべて既存の決定論純関数
 （compute_pressures / intent_pressure / jittered_slot_time / select_daily_scenes /
 resolve_delivery_due / check_availability）の合成であり、LLM を一切呼ばない。
 

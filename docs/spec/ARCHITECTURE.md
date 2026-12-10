@@ -111,7 +111,7 @@
 | `services/instruments/` | 計器（監査層）。Tier 1 巡回インバリアント・Tier 2 スメル検知器（正規表現）・Tier 3 判定巡回（LLM サンプリング）。アラームは `lib/instrument_recorder.py` 経由でどこからでも発火できる |
 | `services/pressure/` | 圧力（社会圧・退屈圧・体調圧）。封筒の導関数として毎回計算する純関数（保存しない）＋体質インタビュー（`pressure_profile` 初期化） |
 | `services/intents/` | 意図（「〜したい」の経済層）。意図圧の読み取り時計算（**起点からの経過日数のみ・源圧は掛けない**。起点＝created_at と最終 `intent.settled` の遅いほう）・終端遷移の候補挙げ（settled 起点で14日超 active）・拾い上げ（Chronicle 同乗＋うつつ完走後）・計器メーター（在庫/settled発生数/最大意図圧） |
-| `services/gate/` | 応答可能性ゲート。`check_availability` 純関数（従来経路: away > 対面 > うつつ進行中 > 生活時間割 ／ 生活カレンダー経路: away > 対面 > schedule_entries 占有圧最大 > OnTime。本人の離席 away は対面中でも効く。就寝中に始めた対面は本人が `wake_up` するまで offline＝眠ったまま — `face_to_face_sleep.py`・schedule_plan.md §7.7）・メッセージ預かり（escrow）・能動配達（従来: 復帰＋ジッター ／ 生活カレンダー: チェック間隔格子＋決定論 reply_rate 判定 `resolve_delivery_due`）・発話予約の発火（`speech_reservation.py` — speak_later の毎分走査・24h expire・`spontaneous_initiative_daily_cap` を reach_out と共有・`_deliver_session` 共用）・疲労離席の発火式 |
+| `services/gate/` | 応答可能性ゲート。`check_availability` 純関数（従来経路: away > 対面 > うつつ進行中 > 生活時間割 ／ 生活カレンダー経路: away > 対面 > schedule_entries 占有圧最大 > OnTime。本人の離席 away は対面中でも効く。就寝中に始めた対面は本人が `wake_up` するまで offline＝眠ったまま — `face_to_face_sleep.py`・schedule.md §7.7）・メッセージ預かり（escrow）・能動配達（従来: 復帰＋ジッター ／ 生活カレンダー: チェック間隔格子＋決定論 reply_rate 判定 `resolve_delivery_due`）・発話予約の発火（`speech_reservation.py` — speak_later の毎分走査・24h expire・`spontaneous_initiative_daily_cap` を reach_out と共有・`_deliver_session` 共用）・疲労離席の発火式 |
 | `services/schedule/` | **生活カレンダー（Living Schedule）**。`plan_parser.py`（[PLAN]/[EVENT] 行パーサ・24時超え表記・テンプレ裸変換・配達値個別上書き）・`weekly_batch.py`（週次バッチ①GM生成→②本人問い合わせ→schedule_entries template 層入れ替え＋③伏せ枠配置。層フォールバック=前週→テンプレ裸。冪等キー=キャラ別対象 ISO 週）・`scene_selection.py`（②導出のうつつシーン選出＝占有圧上位50%＋ランダムの決定論純関数）・`events.py`（③世界突発の確率配置＝pending 伏せ枠・発火時 GM 具体化→轢き判定（占有圧最大が勝つ）→insert→シーン）・`dilemma.py`（玉突き裁定＝③に轢かれた予定を本人が cancel/reschedule/不満化） |
 | `services/actions/` | 会話外行動権（`runner.py`）。閾値評価（無料。意図圧降順の上位4件・直近3日に実行した意図はクールダウンで除外）→本人問い合わせ→実行（push / 調べもの / 臨時うつつ）→帰還（満ちた/一区切り/まだ）のループ。push 実体 `execute_push` は `reach_out` とも共有 |
 
@@ -130,8 +130,8 @@
 | `guide_reader.py` | `read_dear_ghost` — キャラ向けガイド `docs/explain/DEAR_GHOST.md` を章・節単位で読む（読み取り専用。section 省略で目次） |
 | `messenger.py` | `reach_out`（うつつ専用・現実へのプッシュ送信＋visit=対面ON＋うつつポーズ要求）／ `visit_user`（1on1専用・対面モードON）。push 実体は `services/actions/runner.execute_push` を共有。日次予算は `spontaneous_initiative_daily_cap`（キャラ自発のリクエストのみ消費。預かり配達はユーザ起点なので消費しない）を発話予約と共有 |
 | `rescheduler.py` | `override_schedule`（1on1専用・当日予定の一時上書き）。state=OnTime/haru/adhoc/occupancy0.85 のエントリを insert するだけ（占有圧最大が勝つ読み取り解決）。`parse_until_time` は 24時超え表記対応・常に24h以内 |
-| `schedule_peeker.py` | `peek_at_schedule`（1on1専用・対面中も出る予定の pull 窓・読み取りのみ）。`at` の時刻の予定＋前後2件、省略時は外の時刻。外の時刻より未来は template／本人上書きのみ（伏せ枠・突発は出さない）。対面中の二つの時計は schedule_plan.md §7.6 |
-| `waker.py` | `wake_up`（1on1・対面中に眠っている間だけ露出）。眠りマーカーを外して起床マーカーを立て、寝起きの手助け文を返す。眠り判定・マーカー・ターン注釈 `{block_sleep}` の素材は `services/gate/face_to_face_sleep.py`（schedule_plan.md §7.7） |
+| `schedule_peeker.py` | `peek_at_schedule`（1on1専用・対面中も出る予定の pull 窓・読み取りのみ）。`at` の時刻の予定＋前後2件、省略時は外の時刻。外の時刻より未来は template／本人上書きのみ（伏せ枠・突発は出さない）。対面中の二つの時計は schedule.md §7.6 |
+| `waker.py` | `wake_up`（1on1・対面中に眠っている間だけ露出）。眠りマーカーを外して起床マーカーを立て、寝起きの手助け文を返す。眠り判定・マーカー・ターン注釈 `{block_sleep}` の素材は `services/gate/face_to_face_sleep.py`（schedule.md §7.7） |
 | `later_speaker.py` | `speak_later`（1on1専用・キャラ発の時限発話の仕掛け）。時刻＋用件メモを speech_reservations へ pending insert（本文は発火時に本人が生成）。未来 availability は無風仮定で仕掛け時にエラー判定・72h horizon・同一セッションの pending は superseded に倒して置き直し。発火は `services/gate/speech_reservation.py` |
 | `context_tools.py` | **コンテキスト別ツール出し分けの単一判定点**。reach_out=うつつのみ（cap到達日は非露出）／visit_user=1on1かつ対面OFF／override_schedule=1on1かつ生活カレンダー有効／speak_later=1on1かつ発話予約有効（speak_later_enabled=1）／wake_up=1on1かつ対面中に眠っている間。消費者は3系統: ①flow.py→provider.extra_tools（in-process tool-use）②mcp_server.py→GET /api/mcp/tools?character_id&origin&session_id（claude_cli）③flow.py→build_system_prompt(context_tool_hints) |
 | `intent_settler.py` | `[INTENT_SETTLED:]` / `[INTENT_FULFILLED:]` タグ抽出・ID解決（短縮8桁の前方一致）・適用。1on1 会話の最中に意図の決着を本人が宣言する受け口で、**anticipator と同じ全プロバイダー一律テキストタグ**（ツール化しない）。settled は終端せず意図圧の起点だけを今へ移す |
@@ -222,7 +222,7 @@ frontend useChat
   送信 API の 400 の三段で「渡らないのに渡ったように見える」状態を作らせない。
   テキストは全プロバイダーが受け取れる（1 MB 超はアップロード時に 400）。入力欄への
   クリップボード貼り付け（画像等）も同じ添付経路に乗る（`MessageInput.tsx`）。
-  設計と不採用案は `docs/planned/audio_attachment_plan.md`・`docs/planned/text_attachment_plan.md`。
+  設計と不採用案は `docs/spec/audio_attachment.md`・`docs/spec/text_attachment.md`。
 - **履歴の転送・描画はシナリオと同じ直近ウィンドウ方式**（2026-11-03 横展開）。SPA は
   `GET /sessions/{id}?limit=60` で末尾 60 件と `has_older_messages` を受け取り、上端に近づくと
   `GET /sessions/{id}/messages?before=<message_id>&limit=60` で 1 ページずつ遡る（無限スクロール）。
@@ -234,7 +234,7 @@ frontend useChat
   `get_last_chat_message(role="user")` で引く。
   スクロール機構（`useInfiniteScrollTop`）はシナリオと共有、取得層（`useMessageWindow`）は個別。
   `limit` 省略時は従来どおり全件（LLM へ渡す履歴・エクスポートは全件経路）。
-  詳細・裁定は `docs/planned/scenario_history_perf_plan.md`「1on1 への横展開」。
+  詳細・裁定は `docs/spec/history_windowing.md`「1on1 への横展開」。
 - **SSE 送出と生成は分離されている（`lib/sse_runner.py`。1on1／シナリオ共用）**。
   生成本体（LLM 呼び出し〜DB 保存）は `asyncio.Task` で走り、送出側は Queue を読むだけ。
   **クライアントが切断してもタスクは cancel せず完走させる** — 保存が `yield` より後ろに
@@ -242,7 +242,7 @@ frontend useChat
   `scenario_turns` / `chat_messages` に何も残らない事故が実際に起きた）。あわせて無通信時は
   heartbeat（`: ping` コメント行）を流し、切断そのものを減らす。切断は
   `log_warning("sse_disconnect", ...)` で MAIN 行に記録される。経緯・不採用案は
-  `docs/planned/sse_disconnect_resilience_plan.md`。
+  `docs/spec/sse_disconnect_resilience.md`。
 - **引き直し（再生成）は「新しい応答が確定するまで旧応答を消さない」**。
   フロントは削除 API を呼ばず、`regenerate_from`（起点となる直前のユーザ発話ID）を付けて
   同じ stream API を叩く。サーバはその発話を作り直さずに使い回し（履歴からは置き換え対象の
@@ -256,7 +256,7 @@ frontend useChat
   退避は別テーブルなので `chat_messages` を読む既存経路からは見えない。退避時は
   封筒 retract と LanceDB `chat_turns` からの削除、復元時は封筒 append と再登録を行う。
   過去ターンからの引き直しは従来どおり物理削除。経緯・不採用案は
-  `docs/planned/chat_turn_variants_plan.md`。
+  `docs/spec/chat_turn_variants.md`。
   発話そのものを書き換える**編集**は従来どおり「以降を削除して再送」（発話が変わる以上、
   それに対して引いた応答は無効なので残さない）。
 - tool-use 対応プロバイダーはネイティブ function calling、非対応（Claude CLI / Ollama 等）は
@@ -465,13 +465,13 @@ intro だけは `turns.seed_intro_turns` でセッション開始時に 1 度展
 `list_scenario_turns`（活性のみ返す）に集約されているため、prompt_builder /
 synopsis / chronicle から枝は見えない。`turn_index` は非活性行を含む max+1 で
 採番するので枝の増減で番号は飛ぶが、親が必ず子より先に採番されるため
-活性行の昇順が会話順になる。詳細は `docs/planned/scenario_turn_variants_plan.md`。
+活性行の昇順が会話順になる。詳細は `docs/spec/scenario_turn_variants.md`。
 
 **履歴の転送・描画** — 長寿命セッション（数百ターン）向けに、UI は履歴を
 **直近ウィンドウ**（`GET /turns?limit=&before_index=`）で読み、先頭のボタンで過去へ
 遡り読み込みする。API レスポンスは `raw_response` 本文を載せず、同一性判定用の指紋
 `response_key` だけを返す（レスポンスグループの畳み込みと再生成対象の探索にしか
-使われないため）。詳細は `docs/planned/scenario_history_perf_plan.md`。
+使われないため）。詳細は `docs/spec/history_windowing.md`。
 
 **GM へ渡す履歴窓とあらすじ** — GM には直近の生ログ（`context.slice_history`）と
 あらすじ（`synopsis_auto`）を渡す。生ログ窓は「レスポンス数上限」と「文字数上限」の AND。
@@ -481,7 +481,7 @@ synopsis / chronicle から枝は見えない。`turn_index` は非活性行を�
 もとに振り分ける: 履歴総量 ＝ コンテキスト長の 1/2（1 トークン ≒ 1 文字と見なす）を
 生ログ 6：あらすじ 4 に割る（プリセット未設定なら生ログは設定既定 → 80000）。
 あらすじ上限は「生ログ上限 × 4/6」と「既存あらすじの長さ」の大きい方（モデルを小さい窓へ切り替えても、あらすじを不可逆に縮めないラチェット）。
-詳細・棄却案は `docs/planned/scenario_history_budget_plan.md`。
+詳細・棄却案は `docs/spec/scenario_history_budget.md`。
 
 ### うつつ（Usual Days — キャラの無人生活モード）
 
@@ -588,7 +588,7 @@ character_id を渡さない＝**ツールは提供されない**。ツールを
 
 ### めぐり（巡り / Aliveness — タイムラインと動機経済）
 
-詳細仕様は `docs/planned/aliveness_plan.md`（Phase 0〜7 実装済み・2026-07-07）。骨子:
+詳細仕様は `docs/spec/aliveness.md`（Phase 0〜7 実装済み・2026-07-07）。骨子:
 
 ```
 正本: timeline_events（封筒 = 存在・順序・相手・時刻。中身は source_table/source_id で JOIN）
@@ -611,7 +611,7 @@ character_id を渡さない＝**ツールは提供されない**。ツールを
   「いま送ったら」配達シミュレータ）・週間カレンダー（伏せ枠全開示・②導出シーン起動時刻・
   行動権スロット予報）・圧力予報72h・揺れ監査（発火散布・リズム波形）。
   チャート系列色は `--ch-viz-1〜4`（chotgor.css・両テーマ検証済み）、描画は
-  static/forecast.js（vanilla SVG）。仕様: docs/planned/forecast_panel_plan.md
+  static/forecast.js（vanilla SVG）。仕様: docs/spec/forecast_panel.md
 圧力: services/pressure — 封筒の導関数（純関数・保存しない）。pressure_profile は体質インタビューで初期化
   - 動機ブロック（圧力の淡白な一行＋**意図圧上位5件**の active intents（短縮ID付き）＋話題権）を
     1on1 プロンプトへ注入（flow.py）。全件載せると在庫がユーザ発話を物量で埋め、発話者の
@@ -744,54 +744,5 @@ character_id を渡さない＝**ツールは提供されない**。ツールを
 
 ## 5. 関連ドキュメント
 
-索引は `docs/README.md`。ここは「この地図のどの節を深掘りするならどれを読むか」の対応表。
-
-### 規範・入門
-
-| ドキュメント | 内容 |
-|---|---|
-| `CLAUDE.md` | 開発規範（哲学・命名規則・LanceDB運用・CSS規約・提案スタンス） |
-| `docs/explain/DEAR_GHOST.md` | キャラクター向けシステムガイド（世界の歩き方）。キャラ本人が `read_dear_ghost` で読む前提なので、本人が読めない文書（`character_resident_rules.md` 等）への参照は書かない。数値・条件の正は `character_resident_rules.md` |
-| `docs/explain/README.md` | ユーザー向け紹介（※歴史的紹介文。現仕様は本 ARCHITECTURE.md が正） |
-| `docs/fable_view.md` | エンジン当事者視点の観測記録（設計判断の根拠・弱点の列挙） |
-
-### 記憶
-
-| ドキュメント | 対応する節 |
-|---|---|
-| `docs/current-spec/memory_recall_algorithm.md` | §3 1on1フロー 1./1b. — 想起クエリ・ハイブリッドスコア・注入量の規定 |
-| `docs/current-spec/character_resident_rules.md` | §3 夜間バッチ — キャラクター本人から見た記憶・Chronicle・Forget |
-| `docs/current-spec/memory_recall_algorithm.md` §4.3.1 | WM・意図の時制アンカリング（表示の絶対日付・相対表現の絶対化・retrace） |
-| `docs/planned/wm_repeat_awareness_plan.md` | §3 夜間バッチ — Chronicle の Open×Close 類似検出と内省誘導 |
-
-### めぐり（巡り / Aliveness）とその周辺
-
-| ドキュメント | 対応する節 |
-|---|---|
-| `docs/planned/aliveness_plan.md` | §3 めぐり — 封筒dual-write・投影・計器・圧力・意図・ゲート・行動権・ダイヤル |
-| `docs/planned/schedule_plan.md` | §3 めぐり「生活カレンダー」— 週次バッチ①②③・占有圧・配達値・玉突き裁定 |
-| `docs/planned/forecast_panel_plan.md` | §3 めぐり「予報」— 決定ログ・heartbeat・無風外挿・配達シミュレータ |
-| `docs/planned/speak_later_plan.md` | §3 めぐり「発話予約」— speak_later の仕掛けと発火 |
-| `docs/planned/ambience_plan.md` | §2 `ambience_judge.py` / `ambience_flow.py` — なりゆき判定と派生処理 |
-
-### シナリオ・うつつ
-
-| ドキュメント | 対応する節 |
-|---|---|
-| `docs/planned/usual_days_plan.md` | §3 うつつ — 無人生活モードの設計・実装計画 |
-| `docs/planned/scenario_turn_variants_plan.md` | §3 シナリオ「ログの枝分かれ」— generation / branch_point_index |
-| `docs/planned/scenario_history_perf_plan.md` | §3 シナリオ「履歴の転送・描画」／1on1「履歴の転送・描画」— ウィンドウ＋`response_key`・1on1 への横展開 |
-| `docs/planned/scenario_history_budget_plan.md` | §3 シナリオ「GM へ渡す履歴窓とあらすじ」— レスポンス単位の窓・コンテキスト長からの振り分け |
-
-### 基盤・リファクタ記録
-
-| ドキュメント | 対応する節 |
-|---|---|
-| `docs/planned/prompt_cache_plan.md` | §3 1on1フロー 3. — 二層組み立て（安定ブロック／ターン注釈）の根拠と実測 |
-| `docs/planned/block_naming_cleanup_plan.md` | §2 `request_builder.py` — ブロック命名（`session_frame`・Block N 廃止） |
-| `docs/planned/sse_disconnect_resilience_plan.md` | §3 1on1フロー — SSE送出と生成の分離 |
-| `docs/planned/chat_turn_variants_plan.md` | §3 1on1フロー「引き直し」— `chat_message_variants` への退避と枝ナビ |
-| `docs/planned/audio_attachment_plan.md` | §3 1on1フロー「添付」— 音声・画像の受け渡しと寿命 |
-| `docs/planned/text_attachment_plan.md` | §3 1on1フロー「添付」— テキストファイルの受け渡し |
-| `docs/planned/switch_angle_removal_plan.md` | 撤去記録（現行コードに機能は無い） |
-| `docs/old/backend_data_design.md` | アーカイブ。現行のテーブル定義は `repositories/sqlite/models.py` が正 |
+文書の索引と、置き場・書き方のルールは [docs/README.md](../README.md) にだけ置く（索引の二重管理をしない）。
+機能ごとの詳細は、本文の各節からその機能の仕様書（`docs/spec/<機能>.md`）へリンクしている。

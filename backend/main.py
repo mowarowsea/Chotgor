@@ -808,7 +808,7 @@ async def _escrow_delivery_tick(app: FastAPI) -> None:
 
 
 async def _weekly_schedule_tick(app: FastAPI) -> None:
-    """生活カレンダーの週次バッチ①②（schedule_plan.md §3 / Phase 3）。
+    """生活カレンダーの週次バッチ①②（schedule.md §3 / Phase 3）。
 
     生活カレンダー有効キャラを走査し、未生成の週があればバッチを実行する。
     日曜夜（weekly_schedule_time・既定 20:00）に翌週分、コールドスタート
@@ -819,13 +819,13 @@ async def _weekly_schedule_tick(app: FastAPI) -> None:
     from backend.services.schedule import run_pending_weekly_batches
 
     # 祝日CSV（内閣府）を週次バッチより先に新しくしておく。無い／30日より古いときだけ取りに行き、
-    # 失敗しても手元のファイルで続行する（schedule_plan.md §2「祝日の自動反映」）。
+    # 失敗しても手元のファイルで続行する（schedule.md §2「祝日の自動反映」）。
     await refresh_if_stale()
     await run_pending_weekly_batches(app.state)
 
 
 async def _speech_reservation_tick(app: FastAPI) -> None:
-    """発話予約（speak_later）の発火走査（docs/planned/speak_later_plan.md §②）。
+    """発話予約（speak_later）の発火走査（docs/spec/speak_later.md §②）。
 
     キャラ本人が仕掛けた時限発話（speech_reservations の pending）を走査し、
     時刻到来かつ availability・日次 cap を通過したものを 1on1 等価のヘッドレス
@@ -837,7 +837,7 @@ async def _speech_reservation_tick(app: FastAPI) -> None:
 
 
 async def _sudden_event_tick(app: FastAPI) -> None:
-    """生活カレンダーの③世界突発イベントの発火（schedule_plan.md §5 / Phase 5）。
+    """生活カレンダーの③世界突発イベントの発火（schedule.md §5 / Phase 5）。
 
     生活カレンダー有効キャラの未発火伏せ枠（週次バッチで確率配置済み）を走査し、
     発火時刻が到来したものを GM 具体化 → 轢き判定 → insert → シーン → 玉突き裁定の順で

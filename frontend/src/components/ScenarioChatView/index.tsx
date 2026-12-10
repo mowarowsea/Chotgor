@@ -540,7 +540,7 @@ function ScenarioChatViewInner({
             const variantIndex = t.variant_index ?? 1;
             const siblings = t.variant_siblings ?? [];
             // 枝ナビは「本線の末尾レスポンス以外」だと下流の巻き戻しを伴うため確認を挟む。
-            // 巻き戻した続きは復元しない（docs/planned/scenario_turn_variants_plan.md）。
+            // 巻き戻した続きは復元しない（docs/spec/scenario_turn_variants.md）。
             // 切替の Promise はそのまま返す — 解決するまで枝ナビ側が矢印を無効化する。
             const switchTo = (offset: number) => {
               const target = siblings[variantIndex - 1 + offset];

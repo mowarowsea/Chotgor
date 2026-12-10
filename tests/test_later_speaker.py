@@ -1,6 +1,6 @@
 """speak_later ツール（LaterSpeaker・仕掛け側）のテスト。
 
-検証対象（docs/planned/speak_later_plan.md §①）:
+検証対象（docs/spec/speak_later.md §①）:
     1. parse_speak_at 純関数:
        - "HH:MM" は次にその時刻が来る時点（今日 or 明日）に解決される
        - 24時超え表記（"25:30" = 翌1:30）を override_schedule と同じ流儀で受ける

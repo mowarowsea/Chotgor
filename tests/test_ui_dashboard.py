@@ -28,7 +28,7 @@ def dashboard_client(sqlite_store, monkeypatch):
 
 
 class TestCacheHitRatio:
-    """cache_hit_ratio（キャッシュ読出 ÷ 入力全長）のテスト。prompt_cache_plan.md C案。"""
+    """cache_hit_ratio（キャッシュ読出 ÷ 入力全長）のテスト。prompt_cache.md C案。"""
 
     def test_ratio_is_cache_over_total_input(self):
         """cache / (input + cache) を返すこと。"""

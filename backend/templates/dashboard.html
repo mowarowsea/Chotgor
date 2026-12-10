@@ -19,7 +19,7 @@
 
 {#-
   fmt_ratio — キャッシュ率（0.0〜1.0 / None）を整数パーセントで短く出すマクロ。
-  None（入力の記録なし）は「–」。prompt_cache_plan.md C案の「ヒット率の見える化」。
+  None（入力の記録なし）は「–」。prompt_cache.md C案の「ヒット率の見える化」。
 -#}
 {% macro fmt_ratio(r) -%}
 {%- if r is none -%}–{%- else -%}{{ (r * 100) | round | int }}%{%- endif -%}

@@ -1,6 +1,6 @@
 """スケジューラ決定ログの永続化 — SQLiteStore Mixin。
 
-予報パネル（docs/planned/forecast_panel_plan.md）のデータ口。
+予報パネル（docs/spec/forecast_panel.md）のデータ口。
 無人機構（行動権・うつつ・突発・escrow配達・週次バッチ）の「評価1回ごとの
 結果と理由」を追記型で記録し、『正常な沈黙』と『壊れた沈黙』を区別可能にする。
 記録の呼び出しは main.py の各スケジューラと services 側にあり、ここは読み書きだけを担う。

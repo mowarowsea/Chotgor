@@ -1,7 +1,7 @@
 """生活カレンダー（Living Schedule）実現層 CRUD — SQLiteStore Mixin。
 
 schedule_entries テーブル（実現層・1回性の予定インスタンス）への追加・読み出し・
-ステータス更新・削除を担う層（docs/planned/schedule_plan.md §2）。
+ステータス更新・削除を担う層（docs/spec/schedule.md §2）。
 
 設計上の要点:
     - エントリは重なりを許容し、物理分割・削除はしない。③④は insert するだけで、

@@ -1,6 +1,6 @@
 """シナリオログの枝分かれ（レスポンスガチャ）と手動書き換えのテスト。
 
-設計は docs/planned/scenario_turn_variants_plan.md を参照。
+設計は docs/spec/scenario_turn_variants.md を参照。
 
 検証する観点:
     - 非活性化した枝が履歴（本線）から消え、DB には残ること
@@ -492,7 +492,7 @@ def _blocks(*pairs):
 class TestResponseRewrite:
     """1 レスポンス全体の手動書き換え（store 層）を検証する。
 
-    設計は scenario_turn_variants_plan.md「レスポンス単位の書き換え」。
+    設計は scenario_turn_variants.md「レスポンス単位の書き換え」。
     観点:
         - 起点がどのバブルでも、同一 raw_response の連続区間（1 レスポンス）が対象になること
         - 同数ブロックは id・turn_index を再利用して本文と話者だけ差し替えること
@@ -702,7 +702,7 @@ class TestTurnWindowWithVariants:
     - `before_index` は活性行の turn_index を境界に使い、枝を飛ばして遡れること
     - 枝の増減で turn_index が飛んでも、ウィンドウ内の並びが会話順であること
 
-    設計は docs/planned/scenario_history_perf_plan.md を参照。
+    設計は docs/spec/history_windowing.md を参照。
     """
 
     def test_tail_window_counts_active_turns_only(

@@ -1,6 +1,6 @@
 """発話予約（speak_later）CRUD — SQLiteStore Mixin。
 
-speech_reservations テーブル（docs/planned/speak_later_plan.md）への
+speech_reservations テーブル（docs/spec/speak_later.md）への
 追加・読み出し・ステータス遷移を担う層。
 
 設計上の要点:

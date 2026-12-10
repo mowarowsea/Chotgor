@@ -1415,7 +1415,7 @@ class TestUsualScheduler:
 
 
 class TestScheduleSceneDescriptorPinning:
-    """②導出の選出を当日固定する機構（schedule_plan §8）を検証する。
+    """②導出の選出を当日固定する機構（schedule.md §8）を検証する。
 
     背景 — `select_daily_scenes` は「同じ入力集合に対して」決定論であり、③突発の
     insert や玉突きの cancel で集合が動くと選び直しが起きる。その結果、それまで
@@ -1523,7 +1523,7 @@ class TestScheduleSceneDescriptorPinning:
 
 
 class TestUsualSceneExclusion:
-    """うつつシーン起動の排他（usual_days_plan §10）を検証する。
+    """うつつシーン起動の排他（usual_days.md §10）を検証する。
 
     背景 — `run_usual_days_scene` の呼び出し元は 4 系統あり、うち 3 つは独立した毎分
     `asyncio.create_task`（`_usual_days_tick` / `_sudden_event_tick` / `_action_tick`）

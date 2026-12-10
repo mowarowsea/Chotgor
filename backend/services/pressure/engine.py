@@ -2,7 +2,7 @@
 
 すべてタイムライン封筒（timeline_events）と体質プロファイル
 （characters.pressure_profile）からの導出で、状態を保存しない
-（docs/planned/aliveness_plan.md §4.1）。LLM 不使用。
+（docs/spec/aliveness.md §4.1）。LLM 不使用。
 
 設計原則:
     - 乱数は世界に置き意志に置かない（リズム成分は character_id シードの決定論導出）
@@ -75,7 +75,7 @@ _BOREDOM_W_SPAN = 0.4
 # 関係の重みが引けない相手の既定値（コールドスタート）
 _DEFAULT_RELATION_WEIGHT = 0.35
 
-# --- 発話閾値の分位点化（docs/planned/aliveness_plan.md §4.1「表現」）---
+# --- 発話閾値の分位点化（docs/spec/aliveness.md §4.1「表現」）---
 # 絶対値の閾値は「その定式化のときたまたま噛み合っていた数字」でしかなく、物理量の
 # 定式化を触るたびに言いすぎ／言わなすぎへ倒れる。閾値はキャラ自身の分布から取る。
 _SPEECH_WINDOW_DAYS = 60          # 分位点を引くメーター履歴の窓
@@ -740,7 +740,7 @@ def record_pressure_meters(sqlite) -> int:
     """全キャラクターの圧力3変数を計器メーターとして日次スナップショットする。
 
     圧力は保存しない（純関数）が、傾向観測のためのメーター記録だけは残す
-    （docs/planned/aliveness_plan.md §4.1「日次スナップショットは計器メーターとして残す」）。
+    （docs/spec/aliveness.md §4.1「日次スナップショットは計器メーターとして残す」）。
     計器スケジューラ（05:00）から呼ばれる。
 
     Args:

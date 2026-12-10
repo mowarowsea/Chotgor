@@ -4,7 +4,7 @@
     生成の永続化が SSE 接続の生存に依存していたため、クライアントが切断すると
     「LLM は完走して課金もされたのに応答が DB に一行も残らない」事故が起きていた
     （debug_log_entries.request_id=c799f37d ほか）。経緯と設計判断は
-    docs/planned/sse_disconnect_resilience_plan.md を参照。
+    docs/spec/sse_disconnect_resilience.md を参照。
 
 検証対象:
     - イベントタプル → SSE 行への変換（正常系・done まで）

@@ -92,7 +92,7 @@ class ChatMessage(Base):
 
 
 class ChatMessageVariant(Base):
-    """1on1 の引き直しで選ばれなかった応答の退避先 — docs/planned/chat_turn_variants_plan.md。
+    """1on1 の引き直しで選ばれなかった応答の退避先 — docs/spec/chat_turn_variants.md。
 
     `chat_messages` と同じ列を持つ（退避・復元は列を名前で丸ごとコピーする）。
     ChatMessage に列を足したらここにも同じ列を足すこと。足し忘れた列は退避時に落ちる。
@@ -227,12 +227,12 @@ class Character(Base):
     # ユーザは管理UIから編集できる（守護者の介入枠）。
     pressure_profile = Column(JSON, nullable=True)
     # 生活カレンダー（Living Schedule）のキャラ単位有効化トグル
-    # （docs/planned/schedule_plan.md §14）。0=無効（従来挙動＝二値 availability＋手動 slots）、
+    # （docs/spec/schedule.md §14）。0=無効（従来挙動＝二値 availability＋手動 slots）、
     # 1=有効（schedule_entries を実現層とする占有圧・配達値ベースの生活カレンダー）。
     # 無効キャラは従来どおり動き続ける（オプトイン移行）。
     living_schedule_enabled = Column(Integer, nullable=False, default=0)
     # 発話予約（speak_later）のキャラ単位有効化トグル
-    # （docs/planned/speak_later_plan.md）。0=無効（既定 — ユーザが意図しない
+    # （docs/spec/speak_later.md）。0=無効（既定 — ユーザが意図しない
     # リクエスト＝課金を発生させる機能のためオプトイン）、1=有効
     # （1on1 で speak_later ツールが露出し、発火スケジューラの対象になる）。
     speak_later_enabled = Column(Integer, nullable=False, default=0)
@@ -641,7 +641,7 @@ class MeterSnapshot(Base):
 class SchedulerDecision(Base):
     """スケジューラ決定ログ — 無人機構の「評価1回ごとの結果と理由」の追記型記録。
 
-    予報パネル（docs/planned/forecast_panel_plan.md）の材料。alarms（異常）・
+    予報パネル（docs/spec/forecast_panel.md）の材料。alarms（異常）・
     meter_snapshots（傾向）とは意味論が異なる**正常運転の記録**であり、
     「発火しなかった沈黙」が『正常な閾値未達』なのか『機構の死』なのかを
     事後に区別できるようにする。
@@ -667,7 +667,7 @@ class SchedulerDecision(Base):
 class TimelineEvent(Base):
     """タイムライン封筒 — キャラクターの身に起きた出来事の「存在・順序・相手・時刻」の正本。
 
-    めぐり（巡り / Aliveness）の中核テーブル（docs/planned/aliveness_plan.md §2）。
+    めぐり（巡り / Aliveness）の中核テーブル（docs/spec/aliveness.md §2）。
     中身（発言本文・記憶本文など）は既存テーブルに残し、source_table / source_id で
     JOIN する（封筒 dual-write 方式。中身の複製はしない）。
     payload 完結型イベント（night.* / scene.closed / memory.carved 等）は
@@ -703,7 +703,7 @@ class TimelineEvent(Base):
 class ScheduleEntry(Base):
     """生活カレンダー（Living Schedule）の実現層 — 1回性の予定インスタンス。
 
-    生活カレンダー設計（docs/planned/schedule_plan.md §2）の中核テーブル。
+    生活カレンダー設計（docs/spec/schedule.md §2）の中核テーブル。
     4系統（世界固定 / はる固定 / 世界突発 / はるイベント）すべてを、発生源を問わず
     同一の「予定エントリ」としてこの1枚のカレンダーに載せる。「固定 vs 突発」は生成
     タイミング（origin）の違い、「世界 vs はる」は author（source）の違いにすぎず、
@@ -751,7 +751,7 @@ class ScheduleEntry(Base):
 
 
 class SpeechReservation(Base):
-    """発話予約（speak_later）— キャラ発の時限発話の1件（docs/planned/speak_later_plan.md）。
+    """発話予約（speak_later）— キャラ発の時限発話の1件（docs/spec/speak_later.md）。
 
     キャラクター本人が 1on1 の会話中に speak_later ツールで仕掛ける
     「この時刻に、自分からこの会話に声をかける」の器。発話本文は保存しない —
@@ -802,7 +802,7 @@ class ScenarioTurn(Base):
     # うつつ（usual_days）のやり取りを Chronicle 対象に合流させるための列
     # （ChatMessage.chronicled_at と同じ役割）。通常シナリオのターンでは使われない。
     chronicled_at = Column(DateTime, nullable=True)
-    # ─── 枝分かれ（レスポンスガチャ）── docs/planned/scenario_turn_variants_plan.md ───
+    # ─── 枝分かれ（レスポンスガチャ）── docs/spec/scenario_turn_variants.md ───
     # この行が現在の本線に含まれるか。0 の行は「生成したが選ばれなかった枝」として残る。
     # 履歴を読む全経路（prompt_builder / synopsis / chronicle / usual_days 等）は
     # list_scenario_turns 経由なので、そこの活性フィルタ 1 つで本線だけが見える。

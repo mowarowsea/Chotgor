@@ -1,7 +1,7 @@
 # システムプロンプトブロック 命名リファクタリング 計画
 
 > ステータス: **実装完了（2026-07-19, `19ff6ec`）**。策定 2026-07-18。
-> **前提**: `switch_angle_removal_plan.md` が実施済みであること（2026-07-19 実施済）。
+> **前提**: `switch_angle_removal.md` が実施済みであること（2026-07-19 実施済）。
 
 ## 目的
 
@@ -83,7 +83,7 @@ docstring として残っていれば十分。歴史（`switch_angle` があっ�
   - `build_system_prompt(...)` 呼び出しのキーワード引数を追従
 - **`backend/services/chat/request_factory.py`**
   - `build_character_request` の `ChatRequest(...)` 引数を追従
-    （`switch_angle_removal_plan` 実施後は空文字リテラルが入っているだけの状態）
+    （`switch_angle_removal.md` 実施後は空文字リテラルが入っているだけの状態）
 - **`backend/adapters/openai/router.py`**
   - 同上
 - **`backend/services/scenario_chat/pc_runner.py`**
@@ -147,13 +147,13 @@ docstring として残っていれば十分。歴史（`switch_angle` があっ�
 - **`backend/services/chat_flow/flow.py:106`**
   - 「Block 5」→「セッション枠組みブロック（`{block_session_frame}`）」
     ※ ただし該当行は `_build_switched_request` 内で、
-    `switch_angle_removal_plan` で削除済みのはず。念のため grep で残っていないか確認
+    `switch_angle_removal.md` で削除済みのはず。念のため grep で残っていないか確認
 - **`backend/templates/character_edit.html:99`**
   - 「Block 1 — このキャラクターは何者か」→
     「このキャラクターは何者か（キャラクター設定の中核）」
-- **`docs/current-spec/ARCHITECTURE.md:151-153`**
+- **`docs/spec/ARCHITECTURE.md:151-153`**
   - 各行の「Block 2 / 4 / 6-7 / 8」を名前ベースに書き換え
-- **`docs/fable_view.md:126`**
+- **`docs/explain/fable_view.md:126`**
   - 「WMブロック（Block 6-8）」→「WMブロック（全スレッド一覧・固定注入・
     heat 想起）」
 - **テスト**
@@ -184,7 +184,7 @@ docstring として残っていれば十分。歴史（`switch_angle` があっ�
 
 - `pytest` 全緑
 - `grep -rE "Block \d|ブロック \d" backend/ docs/ tests/` の結果が
-  ゼロ件になること（許容例外: `docs/old/` は放置）
+  ゼロ件になること（許容例外: `docs/history/` は放置）
 - `grep -r "provider_additional_instructions\|provider_extra\|_build_provider_extra_block" backend/ tests/`
   の結果がゼロ件になること
 - 手動で 1on1 チャット・シナリオ PC ターン・うつつ PC ターンをそれぞれ

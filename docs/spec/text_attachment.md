@@ -13,7 +13,7 @@
 加える。画像・音声と同じ添付の仕組み（`chat_attachments`・最新ターンのみ・痕跡テキスト）に
 そのまま乗せ、種別 `text` として扱う。
 
-前提となる添付の汎用化（画像専用 → 種別付き）は `docs/planned/audio_attachment_plan.md` で
+前提となる添付の汎用化（画像専用 → 種別付き）は `docs/spec/audio_attachment.md` で
 済んでいるため、ここでは差分だけを書く。
 
 ## 要件（2026-10-06 合意）

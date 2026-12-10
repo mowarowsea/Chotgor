@@ -1004,7 +1004,7 @@ class SQLiteMigrationsMixin:
     def _migrate_backfill_timeline_events(self) -> None:
         """タイムライン封筒（timeline_events）へ過去データをバックフィルする。
 
-        めぐり（巡り / Aliveness）導入時の一回きりの移行（docs/planned/aliveness_plan.md §2.1）。
+        めぐり（巡り / Aliveness）導入時の一回きりの移行（docs/spec/aliveness.md §2.1）。
         テーブル自体は ``Base.metadata.create_all`` が作成済みの前提で、
         既存テーブルの過去行から封筒を焼き直す:
 
@@ -1481,7 +1481,7 @@ class SQLiteMigrationsMixin:
 
         `escrow_delivery_daily_cap` → `spontaneous_initiative_daily_cap`。
         escrow の能動配達（ユーザ発話への返信）が cap の対象から外れ、キャラ自発の
-        リクエストだけを数える予算になったため（aliveness_plan.md §5.1・2026-07-21 裁定）。
+        リクエストだけを数える予算になったため（aliveness.md §5.1・2026-07-21 裁定）。
 
         日次カウンタ（`escrow_delivery_count_{date}`）は翌日には無関係になるので移行せず、
         cap 到達マーカー（`escrow_cap_decision_*`）と併せて掃除する。

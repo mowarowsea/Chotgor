@@ -56,7 +56,7 @@ WM_RECALL_FETCH_MULTIPLIER = 10
 WM_RECALL_FETCH_MIN = 30
 
 # Open × Close の重複疑い検出（find_similar_closed_threads）で使う relevance 下限。
-# はるの実データ実測（docs/planned/wm_repeat_awareness_plan.md）では
+# はるの実データ実測（docs/spec/wm_repeat_awareness.md）では
 # 無関係ペア 0.776 / 明確な重複 0.834〜0.845 / 同一トピック内 0.874 だった。
 # その間に置いた初期値であり、1キャラ・9ペアの実測にすぎない。誤検出が頻発するなら
 # 上げ、拾ってほしいものを見逃すなら下げる前提の運用値。
@@ -568,7 +568,7 @@ class WorkingMemoryManager:
             top_k: 返す最大件数。
             min_relevance: この relevance 未満は「重複の疑いなし」として除外する
                 （distance_to_similarity 後のスケール。既定値の根拠は
-                docs/planned/wm_repeat_awareness_plan.md 参照）。
+                docs/spec/wm_repeat_awareness.md 参照）。
 
         Returns:
             relevance 降順のスレッド dict リスト（``relevance`` キー付き）。

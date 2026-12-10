@@ -9,7 +9,7 @@ judge LLM は judge_preset_id のプリセットを中立な分析者として�
 チャット履歴は実名（キャラクター名／ユーザ呼称）の対話ログとして渡す。
 両者とも対等な人物として提示することで中立性を保つ（旧 UserA/UserB 匿名化は、
 文体で AI ターンを見抜ける現代の LLM には防御効果が薄いため廃止。
-ambience_plan.md の検討記録参照）。
+ambience.md の検討記録参照）。
 
 この judge は「なりゆき（ambience）」機能群のうち、LLM による判定だけを担う。
 判定結果の消費（退席処理・疲労離席・封筒添付など）は
@@ -243,7 +243,7 @@ def _parse_judge_response(response_text: str) -> dict | None:
 
 # ─── Jev judge ────────────────────────────────────────────────────────────────
 # judge_preset_id にこの予約値が入っていたら LLM プリセットではなく Jev で判定する。
-# プリセット表には登録しない（ambience_plan.md「judge エンジンとしての Jev」参照）。
+# プリセット表には登録しない（ambience.md「judge エンジンとしての Jev」参照）。
 JEV_JUDGE_PRESET_ID = "__jev__"
 
 _EMOTION_LABELS = {

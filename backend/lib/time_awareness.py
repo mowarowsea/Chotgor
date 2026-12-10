@@ -123,7 +123,7 @@ def compute_time_awareness(
 
     # 曜日を添える: 「今週」「先週」のような週単位の言い回しを本人が絶対日付へ
     # 結び直せるようにするため（日付なしの相対表現が記憶へ残る事故への対策）。
-    # 祝日なら名前も添える（世界の事実なので生活時間割の設定に関係なく出す・schedule_plan.md §2）。
+    # 祝日なら名前も添える（世界の事実なので生活時間割の設定に関係なく出す・schedule.md §2）。
     current_time_str = now.strftime("%Y-%m-%d") + f"({weekday_with_holiday(now)}) " + now.strftime("%H:%M:%S")
     time_since_last = ""
 

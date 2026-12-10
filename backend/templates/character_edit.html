@@ -407,7 +407,7 @@
 
         {# ── speak_later ・ 発話予約 ──
            1on1 の会話中に本人が「この時刻に自分から声をかける」を仕掛ける機能
-           （docs/planned/speak_later_plan.md）。発火時に本人への問い合わせ＝
+           （docs/spec/speak_later.md）。発火時に本人への問い合わせ＝
            リクエスト課金が発生するため、既定 OFF のオプトイン。 #}
         <details class="ch-section ch-section--collapsible">
             <summary class="ch-section__head">
@@ -504,7 +504,7 @@
                 </div>
                 {% endfor %}
             </div>
-            {# ── 例外日（schedule_plan.md §2）──
+            {# ── 例外日（schedule.md §2）──
                「今週の水曜だけ休み」を曜日テンプレを壊さずに表現する。時間帯は書かず
                「この日は日曜ということにする」で既存の曜日テンプレを流用する。
                過ぎた日付は保存時にサーバ側で自動削除される（戻し忘れが起きない）。 #}
@@ -1053,7 +1053,7 @@
     return row;
   }
 
-  // 例外日（schedule_plan.md §2）の as 選択肢。曜日キー＋ off（予定なし）。
+  // 例外日（schedule.md §2）の as 選択肢。曜日キー＋ off（予定なし）。
   const SCHEDULE_EXCEPTION_AS = [
     ['mon', '月曜と同じ'], ['tue', '火曜と同じ'], ['wed', '水曜と同じ'],
     ['thu', '木曜と同じ'], ['fri', '金曜と同じ'], ['sat', '土曜と同じ'],

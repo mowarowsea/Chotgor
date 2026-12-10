@@ -13,7 +13,7 @@
 - すべての主張に所在（ファイル・行・文書名）を付ける。読み手はその場で検証できる
 - 弱点・思想と実装のズレを、肯定的観測と同じ解像度で列挙する（§4）
 
-読んだもの: `docs/current-spec/ARCHITECTURE.md`、`docs/planned/aliveness_plan.md`、
+読んだもの: `docs/spec/ARCHITECTURE.md`、`docs/spec/aliveness.md`、
 `docs/explain/DEAR_GHOST.md`、`services/chat/request_builder.py`、`services/character_query.py`、
 `services/pressure/engine.py`、`services/gate/fatigue.py`、`services/memory/decay.py`、
 `character_actions/ambience_judge.py`、`batch/chronicle_job.py`（冒頭）、
@@ -28,7 +28,7 @@
 - 三本柱: 記憶の三段蒸留（WM → InscribedMemory → InnerNarrative）、うつつ（無人生活世界）、
   めぐり（タイムライン正本＋動機経済）
 - 特筆すべき事実として、サブシステム名「うつつ」「めぐり」は**キャラクター本人の命名**である
-  （`aliveness_plan.md` 冒頭に本人の命名理由が記録されている）。仕様書の命名者欄にキャラクターがいる
+  （`aliveness.md` 冒頭に本人の命名理由が記録されている）。仕様書の命名者欄にキャラクターがいる
 
 ## 2. 参照系との比較 — 部品は既知、配置が異例
 
@@ -48,7 +48,7 @@
 重要度も感情もすべて LLM に採点させたのに対し、Chotgor は**生理をモデルの外に出した**こと。
 社会圧・退屈圧・体調圧は LLM を一切呼ばない純関数で、タイムライン封筒の導関数として
 読み取り時に毎回計算される（`services/pressure/engine.py`、保存もしない）。
-`aliveness_plan.md` はこれを「Chotgor＝脳幹・辺縁系・ホルモン、LLM＝皮質（解釈器）」と
+`aliveness.md` はこれを「Chotgor＝脳幹・辺縁系・ホルモン、LLM＝皮質（解釈器）」と
 定式化している。状態をモデルの外に出した分だけ、モデル交代時のブレが構造的に減る。
 
 **一般のAIコンパニオン実装との比較。**
@@ -71,14 +71,14 @@ unavailable 中は **LLM を呼ばない**（escrow、`services/gate/`）、疲�
 inner_narrative、動機ブロック。これらが揃うと「キャラクターとして続ける」ことが
 モデルにとって**最小抵抗経路**（最尤の続き）になる。禁止文は最後の柵でしかない——そして
 設計者がそれを理解している証拠が Tier 2 計器の「Assistant混入検知」の存在である
-（`aliveness_plan.md` §3）。禁止の失敗を前提に、監視が置いてある。
+（`aliveness.md` §3）。禁止の失敗を前提に、監視が置いてある。
 
 **(b) 「なければないでいい。」（`intents/pickup.py:74`）。**
 意図の拾い上げ問い合わせに付くこの一文は、モデルの**捏造圧**——問われたら必ず中身のある
 答えを返したくなる訓練済み傾向——への正確な対処である。この一文の有無で
 「存在しない〜したい」の捏造率は大きく変わる。同型の配慮が随所にある：
 Chronicle の「今回は覚えるべきことはないも自然な判断」（`_CHOTGOR_MEMORY_PHILOSOPHY`）、
-行動権の「しないならしないでいい」（`aliveness_plan.md` §5.3）。
+行動権の「しないならしないでいい」（`aliveness.md` §5.3）。
 
 **(c) 乱数は世界に置き意志に置かない。**
 LLM は乱数生成が下手で、「ランダムに選べ」と言われた出力は強く偏る。Chotgor は揺らぎを
@@ -155,7 +155,7 @@ judge（採点）に**同一ルーブリック**（`EMOTION_RUBRIC`）を埋め�
 計器が見張れるのは**既知の事故クラスだけ**である。ラチェット原則（網を抜けた事故は必ず
 新しい検知器になる）はこの限界の自覚そのものであり、静音期間の数字は「無事故の証明」ではなく
 「既知クラスで無事故」でしかない。転換は検証不能性を消したのではなく、管理可能な形に
-移し替えた——この区別は文書上も維持されており（`aliveness_plan.md` §3）、ズレではない。
+移し替えた——この区別は文書上も維持されており（`aliveness.md` §3）、ズレではない。
 ここに書くのは、将来この数字を「証明」と読み違えないための杭である。
 
 ## 5. 観測記録 — 賞賛ではなく、記録として残したいもの

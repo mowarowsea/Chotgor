@@ -4,11 +4,11 @@
 > 残: 第2段計測（はる実運用の `llm_usage_events` を /ui/ のキャッシュ率で観測し、長セッションでの損益を判断する）、
 > その結果次第で B案（--resume 常駐化）。どちらも実運用データが要るため、コード側の未着手項目は無い。
 > 経緯: Fable 5 との検討スレで立案。本書だけ読めば着手できるよう自己完結で書く。
-> 関連: `CLAUDE.md`（キャラクター問い合わせ原則）、`docs/current-spec/ARCHITECTURE.md`
+> 関連: `CLAUDE.md`（キャラクター問い合わせ原則）、`docs/spec/ARCHITECTURE.md`
 > （1on1 フロー §3 の二層組み立て）
 >
 > **本文中の「Block N」表記は歴史的なもの**。2026-07-19 の命名整理
-> （`block_naming_cleanup_plan.md`）でブロックの番号呼称は廃止され、現在は
+> （`block_naming_cleanup.md`）でブロックの番号呼称は廃止され、現在は
 > `{block_prelude}` `{block_wm_all}` などの名前で参照する。本書は当時の調査記録
 > として原文のまま残す（対応表は `services/chat/request_builder.py` の docstring）。
 

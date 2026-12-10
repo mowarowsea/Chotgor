@@ -2,13 +2,13 @@
 
 2系統の判定経路を持つ（生活カレンダーのキャラ単位トグルで切り替わる）:
 
-**従来経路**（living_schedule_enabled = 0）— aliveness_plan.md §5.1 の二値ゲート:
+**従来経路**（living_schedule_enabled = 0）— aliveness.md §5.1 の二値ゲート:
     1. away 状態（動的）       : 疲労離席・take_leave が設定した不在期限
     2. 対面モード（既存）      : 対面中は available（目の前にいる）
     3. うつつシーン進行中      : 無人シーンの最中は席にいない
     4. 生活時間割（週間スケジュール）: キャラクター設計者（ユーザ）が管理UIで設定
 
-**生活カレンダー経路**（living_schedule_enabled = 1）— schedule_plan.md §2/§5/§7.5:
+**生活カレンダー経路**（living_schedule_enabled = 1）— schedule.md §2/§5/§7.5:
     availability を二値から **(state, 占有圧, 返信率, チェック間隔)** の連続量へ一般化する。
     now を含む planned な schedule_entries のうち占有圧（occupancy）最大が勝つ。
     エントリ皆無の時間帯は OnTime（完全リアルタイム）。
@@ -17,7 +17,7 @@
 
 両経路とも away が対面より上にあるのは、take_leave（本人の宣言）と疲労離席（体の物理）を
 対面中でも効かせるため。対面の「聖域」が防ぐのは世界からの割り込みで、本人の離席ではない
-（schedule_plan.md §7.5「2026-10-07 改定」）。
+（schedule.md §7.5「2026-10-07 改定」）。
     ※ この経路では「うつつシーン進行中 = unavailable」は削除された（§7.5）— シーンは
       ②④エントリの内側で走り、そのエントリの state が配達値を直接決めるため不要。
 
@@ -40,7 +40,7 @@ _WEEKDAY_KEYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 # 掃除されなかったマーカーが永久に unavailable を返さないための保険。
 _USUAL_RUNNING_TTL_MINUTES = 30
 
-# 配達値の状態プリセット（schedule_plan.md §5）。エントリ個別の
+# 配達値の状態プリセット（schedule.md §5）。エントリ個別の
 # reply_rate / check_interval が None のとき、この既定が使われる。
 # check_interval の None は「∞（次の非 offline チェック点まで預かり）」を表す。
 _STATE_PRESETS: dict[str, dict] = {
@@ -57,7 +57,7 @@ _DEFAULT_STATE = "active"
 class Availability:
     """availability 判定の結果。
 
-    従来の二値（available / reason）に加え、生活カレンダー（schedule_plan.md §5）の
+    従来の二値（available / reason）に加え、生活カレンダー（schedule.md §5）の
     連続量 (state, occupancy, reply_rate, check_interval) を保持する。従来経路では
     state は available から導出され（True→OnTime / False→offline）、配達値は
     プリセット既定が入るため、二値しか見ない既存呼び出しはそのまま動く。
@@ -108,7 +108,7 @@ def _resolve_override_key(schedule: dict, target_date) -> str | None:
 
 
 def resolve_day_blocks(schedule: dict | None, target_date) -> list:
-    """その日付に適用する時間帯ブロック列を返す（例外日 > 曜日テンプレ・schedule_plan.md §2）。
+    """その日付に適用する時間帯ブロック列を返す（例外日 > 曜日テンプレ・schedule.md §2）。
 
     曜日の繰り返しだけでは「今週の水曜だけ休み」を表現できないため、同じ JSON 内の
     ``exceptions`` に日付キーの上書きを置ける。`as` はその日に適用する**曜日キー**
@@ -262,7 +262,7 @@ def check_availability(
 def _away_availability(character, now: datetime) -> Availability | None:
     """away_until（疲労離席・take_leave 由来）が未来なら offline 相当を返す。なければ None。
 
-    両経路の最優先判定。配達値とは別系統の動的オーバーライドで（schedule_plan.md §7.5）、
+    両経路の最優先判定。配達値とは別系統の動的オーバーライドで（schedule.md §7.5）、
     対面中でも効く — 本人の宣言・体の物理による離席を対面が握りつぶさないため。
     """
     away_until = getattr(character, "away_until", None)
@@ -303,7 +303,7 @@ def _check_availability_legacy(
 
 
 def _check_availability_scheduled(character, now: datetime, sqlite) -> Availability:
-    """生活カレンダー経路（living_schedule_enabled=1）— schedule_plan.md §2/§7.5。
+    """生活カレンダー経路（living_schedule_enabled=1）— schedule.md §2/§7.5。
 
     優先順位: away_until(offline相当) > 対面(OnTime強制。対面中に眠っている間は offline・§7.7) >
               schedule_entries(占有圧最大) > エントリなし(OnTime)。

@@ -1,6 +1,6 @@
 """発話予約（speak_later）の発火ランナー — 毎分走査・発火判定・生成呼び出し。
 
-docs/planned/speak_later_plan.md §②:
+docs/spec/speak_later.md §②:
     キャラクター本人が speak_later ツールで仕掛けた「この時刻に、自分からこの会話に
     声をかける」（speech_reservations の pending 行）を毎分走査し、時刻が来たものを
     能動配達（delivery._deliver_session）と同じ 1on1 SSE 等価経路のヘッドレス生成で

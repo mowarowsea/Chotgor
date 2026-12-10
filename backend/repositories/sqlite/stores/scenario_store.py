@@ -1320,7 +1320,7 @@ class ScenarioChatStoreMixin:
     ) -> dict | None:
         """`turn_id` が属する 1 レスポンス全体をユーザの手で書き換える（枝は生やさない）。
 
-        設計: docs/planned/scenario_turn_variants_plan.md「レスポンス単位の書き換え」。
+        設計: docs/spec/scenario_turn_variants.md「レスポンス単位の書き換え」。
         既存行へ先頭から割り当て、余りは物理削除、不足分は新規行を末尾行の直後へ足す。
         増えた分だけ後続の `turn_index` / `branch_point_index` / 蒸留境界を繰り下げる
         （`turn_index` は非活性枝も含む連番なので、隙間に差し込めないため）。

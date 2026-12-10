@@ -10,7 +10,7 @@
     スレッドまで前景へ上がる。下限を設けて 0 件のターンを許容する。
 
 加えて、Chronicle 棚卸しの「気づき誘導」で使う逆向きの検索も検証する
-（docs/planned/wm_repeat_awareness_plan.md）:
+（docs/spec/wm_repeat_awareness.md）:
 
   - find_similar_closed_threads(min_relevance): Open スレッド → 意味的に近い
     Close 済みスレッド。「もう決着済みの話題を Open のまま抱えていないか」の

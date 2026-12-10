@@ -2,7 +2,7 @@
 
 > Status: **implemented** (移行手順1〜5 全実装 2026-07-19)
 > 前身: farewell(別れ検出)
-> 関連: [aliveness_plan.md](aliveness_plan.md)
+> 関連: [aliveness.md](aliveness.md)
 
 ## 概要
 
@@ -252,4 +252,4 @@ judge の判定は**キャラ発話後のバックグラウンド**で走るた�
 - 対面モード実装: `backend/repositories/sqlite/models.py` (`face_to_face_mode`, `face_to_face_bg_image`)
 - フロント背景表示: `frontend/src/components/ChatView.tsx`
 - ユーザ呼称: `characters.user_label` (fallback: `Settings.user_name`)
-- めぐり Phase 5(疲労離席・封筒サンプリング接続): [aliveness_plan.md](aliveness_plan.md)
+- めぐり Phase 5(疲労離席・封筒サンプリング接続): [aliveness.md](aliveness.md)

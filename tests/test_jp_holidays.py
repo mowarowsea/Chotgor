@@ -1,4 +1,4 @@
-"""祝日の自動反映（schedule_plan.md §2「祝日の自動反映」）のテスト。"""
+"""祝日の自動反映（schedule.md §2「祝日の自動反映」）のテスト。"""
 
 from datetime import date, datetime
 

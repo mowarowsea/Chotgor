@@ -318,7 +318,7 @@ async def prepare_context(
     except Exception:
         _log.exception("予定コンテキスト構築に失敗 char=%s", request.character_id)
 
-    # --- 対面中の時計: 実時刻の代わりに対面開始時刻を渡す（schedule_plan.md §7.6）---
+    # --- 対面中の時計: 実時刻の代わりに対面開始時刻を渡す（schedule.md §7.6）---
     face_to_face_since: str | None = None
     if request.face_to_face:
         try:
@@ -332,7 +332,7 @@ async def prepare_context(
         except Exception:
             _log.exception("対面開始時刻の算出に失敗 char=%s", request.character_id)
 
-    # --- 対面中の眠り: 眠っている間／起こされた直後の最初のターン（schedule_plan.md §7.7）---
+    # --- 対面中の眠り: 眠っている間／起こされた直後の最初のターン（schedule.md §7.7）---
     sleep_context: dict | None = None
     if request.face_to_face:
         try:

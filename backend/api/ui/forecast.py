@@ -1,7 +1,7 @@
 """設定 UI — 予報パネル（forecast）ページ。
 
 無人機構（うつつ・行動権・突発・配達）の「確定予定・無風外挿・診断・実績」を
-一枚で見せる読み取り専用パネル（docs/planned/forecast_panel_plan.md）。
+一枚で見せる読み取り専用パネル（docs/spec/forecast_panel.md）。
 計算はすべて services/timeline/forecast.build_forecast（決定論純関数・LLM 不使用）。
 
 計器（instruments）が「事故が起きていないか」の監査なのに対し、こちらは

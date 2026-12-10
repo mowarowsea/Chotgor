@@ -1,6 +1,6 @@
 """生活カレンダー（Living Schedule）サービス層 — 週次バッチと [PLAN] パーサ。
 
-docs/planned/schedule_plan.md の Phase 3 以降の実装置き場。availability の純関数と
+docs/spec/schedule.md の Phase 3 以降の実装置き場。availability の純関数と
 配達（escrow）は services/gate/ 側にある（Phase 1–2）。
 """
 

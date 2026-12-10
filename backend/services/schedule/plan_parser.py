@@ -1,6 +1,6 @@
 """[PLAN] 行パーサとテンプレ層変換 — 生活カレンダー週次バッチの純関数群。
 
-docs/planned/schedule_plan.md §3「生成プロトコル」の実装。①GM・②はるの出力本文から
+docs/spec/schedule.md §3「生成プロトコル」の実装。①GM・②はるの出力本文から
 行単位タグ（既存 [ACTION:] / [SCENE_CLOSE] と同じ流儀）で予定行を抽出し、
 実現層エントリの素材（PlanEntry）へ変換する。LLM は使わない。
 
@@ -24,7 +24,7 @@ from datetime import date, datetime, timedelta
 from backend.lib.jp_holidays import holiday_name
 from backend.services.gate.availability import resolve_day_blocks
 
-# 占有圧の4段ラベル → 内部値（schedule_plan.md §4。初期値・計器で調整）
+# 占有圧の4段ラベル → 内部値（schedule.md §4。初期値・計器で調整）
 PRESSURE_VALUES: dict[str, float] = {"弱": 0.25, "中": 0.5, "強": 0.75, "激強": 1.0}
 
 # 状態の正規化テーブル（小文字キー → 正準表記）

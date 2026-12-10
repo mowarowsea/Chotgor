@@ -6,7 +6,7 @@
     - peek_at_schedule  : 1on1 専用かつ生活カレンダー有効のみ。対面中も露出する（予定の pull 窓）。
     - override_schedule : 1on1 専用かつ生活カレンダー有効のみ。対面中は露出しない。
     - speak_later       : 1on1 専用かつ発話予約有効（speak_later_enabled=1）のみ。対面中は露出しない。
-      （対面中の出し分けは schedule_plan.md §7.6「二つの時計」）
+      （対面中の出し分けは schedule.md §7.6「二つの時計」）
     - バッチ（origin="real"・session なし）・シナリオ幕間（interlude）では追加ツールなし。
     - ヒント（resolve_context_tool_hints）はツール露出と同じ判定で並ぶ。
     - sqlite=None / キャラ不在では安全側（空リスト）に倒れる。

@@ -14,9 +14,9 @@
                           時限発話の仕掛け（cap は発火側で見るため露出は絞らない）。
                           対面中は出さない（同じ空間にいれば「あとで」にする理由がない）。
     - wake_up           : 1on1 専用かつ対面中に眠っている間のみ（就寝中に対面が始まったとき）。
-                          目を覚ます（docs/planned/schedule_plan.md §7.7）。
+                          目を覚ます（docs/spec/schedule.md §7.7）。
 
-    対面中の出し分けは docs/planned/schedule_plan.md §7.6（二つの時計）。
+    対面中の出し分けは docs/spec/schedule.md §7.6（二つの時計）。
 
 出し分けの消費者は3系統あり、すべてこのモジュールを参照する（判定の重複を作らない）:
     1. in-process tool-use プロバイダー（anthropic/openai/google）
@@ -86,7 +86,7 @@ def resolve_context_tool_names(
         # 1on1 専用: 時限発話の仕掛け（発話予約有効キャラのみ。既定 OFF のオプトイン・対面中は除く）
         if int(getattr(char, "speak_later_enabled", 0) or 0) and not face_to_face:
             names.append("speak_later")
-        # 1on1 専用: 対面中に眠っている間だけ、目を覚ますツール（schedule_plan.md §7.7）
+        # 1on1 専用: 対面中に眠っている間だけ、目を覚ますツール（schedule.md §7.7）
         if face_to_face and living_schedule:
             from backend.services.gate.face_to_face_sleep import asleep_in_face_to_face
             if asleep_in_face_to_face(char, sqlite, now) is not None:

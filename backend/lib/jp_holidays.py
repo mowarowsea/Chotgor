@@ -1,4 +1,4 @@
-"""日本の祝日判定 — 内閣府 syukujitsu.csv の自動取得とキャッシュ（schedule_plan.md §2）。
+"""日本の祝日判定 — 内閣府 syukujitsu.csv の自動取得とキャッシュ（schedule.md §2）。
 
 - 正は内閣府の CSV（Shift_JIS・ヘッダ1行＋ ``1955/1/1,元日`` 形式）。
 - ``data/syukujitsu.csv`` に保存し、判定（``holiday_name``）は同期・ファイルのみで完結する

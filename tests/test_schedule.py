@@ -1,6 +1,6 @@
 """生活カレンダー（Living Schedule）Phase 0〜3 のテスト。
 
-検証対象（docs/planned/schedule_plan.md §2〜§5/§7.5/§14）:
+検証対象（docs/spec/schedule.md §2〜§5/§7.5/§14）:
     1. ScheduleStoreMixin: 実現層エントリの CRUD（作成・期間フィルタ読み出し・
        now を含む planned の抽出・status 更新・削除の絞り込み）。
     2. 配達値プリセットと個別上書きの解決（_resolve_delivery_values）。
@@ -381,7 +381,7 @@ _WEEK = date(2026, 7, 6)
 
 
 class TestPlanParser:
-    """[PLAN] 行パーサ（Phase 3・schedule_plan.md §3 生成プロトコル）を検証する。
+    """[PLAN] 行パーサ（Phase 3・schedule.md §3 生成プロトコル）を検証する。
 
     行単位タグ方式（自由文と共存）・24時超え表記・from>to 日跨ぎ・表記ゆらぎの
     正規化・不正行スキップ（部分成功の安全側縮退）を網羅する。

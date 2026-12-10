@@ -244,10 +244,10 @@ Claude 系モデルがほぼ NG なしで実用充分になり、想定した使
 
 ### J. 設計書
 
-- **`docs/current-spec/ARCHITECTURE.md`**
+- **`docs/spec/ARCHITECTURE.md`**
   - `line 93` の `services/chat_flow/` 説明から `switch_angle /` 削除
   - `line 115` の `switcher.py` 行削除
-- **`docs/current-spec/character_resident_rules.md`**
+- **`docs/spec/character_resident_rules.md`**
   - `line 68-70` 切り替え候補記述削除
   - `line 382-` `### 7.4 switch_angle` セクション削除（節番号の詰め直しを行う）
 - **`docs/explain/README.md`**
@@ -255,7 +255,7 @@ Claude 系モデルがほぼ NG なしで実用充分になり、想定した使
   - `line 160-162` Enabled Providers 説明の `switch_angle で切り替え可能` 表現削除
 - **`docs/explain/DEAR_GHOST.md`**
   - `line 107-` `### 2.5 switch_angle` セクション削除（節番号詰め直し）
-- **`docs/old/backend_data_design.md`**
+- **`docs/history/backend_data_design.md`**
   - `line 54-56` の `enabled_providers` JSON 例から
     `additional_instructions` / `when_to_switch` キー削除
   - `line 61-62` `switch_angle_enabled` 記述削除（old ディレクトリのため任意だが揃える）

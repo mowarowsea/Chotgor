@@ -221,7 +221,7 @@ Phase 3 以降が音声本体。
 | `frontend/src/components/MessageInput.tsx` | 4,5 | `accept` 動的化・MIME 検査・音声プレビュー |
 | `frontend/src/components/ChatBubbles/images.tsx` → `attachments.tsx` | 1,5 | 汎用化・`<audio>` |
 | `frontend/src/components/ScenarioChatView/index.tsx` | 4 | `MessageInput` の props 追随 |
-| `docs/current-spec/ARCHITECTURE.md` | 全 | 添付の扱いを追記 |
+| `docs/spec/ARCHITECTURE.md` | 全 | 添付の扱いを追記 |
 
 ## 棄却した設計案（検討記録）
 

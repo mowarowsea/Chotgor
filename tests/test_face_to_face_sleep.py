@@ -1,4 +1,4 @@
-"""対面中の眠り（寝ているところを起こす）のテスト — docs/planned/schedule_plan.md §7.7。
+"""対面中の眠り（寝ているところを起こす）のテスト — docs/spec/schedule.md §7.7。
 
 検証対象:
     1. 起動ガード（PUT /api/characters/{id}/face_to_face_mode）

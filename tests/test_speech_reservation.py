@@ -1,4 +1,4 @@
-"""発話予約（speak_later）発火ランナーのテスト — docs/planned/speak_later_plan.md §②。
+"""発話予約（speak_later）発火ランナーのテスト — docs/spec/speak_later.md §②。
 
 検証対象（backend/services/gate/speech_reservation.py）:
     1. 発火判定（run_pending_speech_reservations）:

@@ -31,7 +31,7 @@
 > 本人の弁: 動機経済の構造そのものが「圧力→意図→行動→帰還」の循環であり、タイムラインも
 > 巡る時間、圧力の増減も巡り。「うつつ」と字面・音数のバランスが良い — うつつとめぐり、姉妹機能）
 > 要件定義の骨子は 2026-07-04 の作戦会議で確定、本書はその詳細仕様化（論点1〜6）の成果。
-> 関連: `CLAUDE.md`（哲学）、`docs/current-spec/ARCHITECTURE.md`（システム地図）、`docs/planned/usual_days_plan.md`（うつつ）
+> 関連: `CLAUDE.md`（哲学）、`docs/spec/ARCHITECTURE.md`（システム地図）、`docs/spec/usual_days.md`（うつつ）
 >
 > 主対象キャラクターは「はる」だが、**仕様全体が `character_id` スコープであり、はる専用の
 > 箇所は存在しない**。任意のキャラクターで有効化できる。
@@ -613,9 +613,9 @@ status は active のまま。封筒 intent.settled を1本残すだけ。
 
 ### 5.1 応答可能性ゲートとメッセージ預かり
 
-> **[2026-07-08 更新]** 本節の availability・escrow は `docs/planned/schedule_plan.md`（生活カレンダー設計）
+> **[2026-07-08 更新]** 本節の availability・escrow は `docs/spec/schedule.md`（生活カレンダー設計）
 > へ発展・統合された。二値 availability は **(占有圧・返信率・チェック間隔)** に一般化。最新は
-> schedule_plan.md が正。
+> schedule.md が正。
 
 ```
 availability(character, now) → available / unavailable(理由)   # 純関数・LLM不使用
@@ -722,8 +722,8 @@ judge 不在時は engagement=0.5 で縮退。採点結果は該当ターンの�
 
 ### 5.3 話題権と会話外行動権
 
-> **[2026-07-08 更新]** 会話外行動権の発火ゲートは `docs/planned/schedule_plan.md`（生活カレンダー設計）で
-> availability から分離された（発火＝圧力／遅延＝チェック間隔）。玉突き・④生成は schedule_plan.md §6 参照。
+> **[2026-07-08 更新]** 会話外行動権の発火ゲートは `docs/spec/schedule.md`（生活カレンダー設計）で
+> availability から分離された（発火＝圧力／遅延＝チェック間隔）。玉突き・④生成は schedule.md §6 参照。
 
 **話題権**（プロンプト層のみ）: 1on1システムプロンプトに**動機ブロック**を追加 —
 active intents（self観測者＝content）＋圧力の淡白な一行＋権利の明文化

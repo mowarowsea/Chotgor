@@ -256,7 +256,7 @@ def _build_action_menu(form) -> dict | None:
 # 生活時間割の曜日キー（Python weekday() 順に対応。availability ゲートと同じ並び）。
 _SCHEDULE_WEEKDAY_KEYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
-# 時間帯ブロックに付与できる state（生活カレンダー Phase 0・schedule_plan.md §2）。
+# 時間帯ブロックに付与できる state（生活カレンダー Phase 0・schedule.md §2）。
 # テンプレ層シードとして週次バッチ（Phase 3）が参照する。既定は active。
 _SCHEDULE_STATES = ("OnTime", "active", "busy", "offline")
 
@@ -271,7 +271,7 @@ def _valid_hhmm(value: str) -> bool:
 
 
 def _parse_schedule_exceptions(parsed: dict, today: date) -> dict:
-    """例外日（schedule_plan.md §2）を検証・正規化する。過ぎた日付は捨てる。
+    """例外日（schedule.md §2）を検証・正規化する。過ぎた日付は捨てる。
 
     「テンプレを書き換えて翌週に戻す」運用をやめるための機構なので、**戻し忘れが
     起きないよう過去日をここで落とす**（保存のたびに掃除される）。

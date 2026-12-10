@@ -1,8 +1,8 @@
 # speak_later 仕様書 — キャラ発の時限発話（発話予約）
 
 > Status: **implemented**（2026-07-20 要件合意 → 同日実装完了。実装時の補足判断は「実装メモ」参照）
-> 関連: [aliveness_plan.md](aliveness_plan.md)（能動配達・行動権 push）、
-> [schedule_plan.md](schedule_plan.md)（availability・生活カレンダー）
+> 関連: [aliveness.md](aliveness.md)（能動配達・行動権 push）、
+> [schedule.md](schedule.md)（availability・生活カレンダー）
 
 ## 概要
 
@@ -184,7 +184,7 @@ scheduler_decisions に残るため、**専用の封筒 event_type は v1 では
 | 変更 | SQLiteStore / migrations.py | テーブル＋CRUD＋characters 列 |
 | 変更 | `templates/character_edit.html` ＋ characters API | トグル UI・保存 |
 | 変更 | WorkDir `.claude/settings.json` | permissions.allow へ `mcp__chotgor__speak_later` |
-| 変更 | `docs/current-spec/ARCHITECTURE.md` | 機構の追記 |
+| 変更 | `docs/spec/ARCHITECTURE.md` | 機構の追記 |
 
 ## 実装メモ（2026-07-20 実装時の補足判断）
 

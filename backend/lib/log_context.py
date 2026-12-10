@@ -53,7 +53,7 @@ current_log_user_message: ContextVar[str | None] = ContextVar("current_log_user_
 current_log_db_entry_id: ContextVar[int | None] = ContextVar("current_log_db_entry_id", default=None)
 
 # --- シナリオ枝分かれ（レスポンスガチャ）用コンテキスト変数 ---
-# docs/planned/scenario_turn_variants_plan.md 参照。
+# docs/spec/scenario_turn_variants.md 参照。
 # _save_turn の呼び出し元（service / loop_strategies / pc_runner / usual_days）が多く、
 # 引数リレーだと改修点が広がるため ContextVar で引き回す。
 # scenario stream のエントリポイントで設定し、_save_turn が読んで行へ焼き付ける。

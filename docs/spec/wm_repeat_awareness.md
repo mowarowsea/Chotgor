@@ -2,7 +2,7 @@
 
 > Status: **implemented**（2026-08-21 調査・設計合意 → 同日 施策A・B とも実装完了。
 > 実装時の差分は §実装メモ を参照）
-> 関連: [memory_recall_algorithm.md](../current-spec/memory_recall_algorithm.md)（heat 想起・時間減衰の共通数式）、
+> 関連: [memory_recall_algorithm.md](memory_recall_algorithm.md)（heat 想起・時間減衰の共通数式）、
 > `backend/batch/chronicle_job.py`（Chronicle 棚卸し本体）
 
 ## 背景（発端の事象）
@@ -107,7 +107,7 @@ def find_similar_closed_threads(
         top_k: 返す最大件数。
         min_relevance: この relevance 未満は「重複の疑いなし」として除外する
             （distance_to_similarity 後のスケール。実測データに基づく既定値は
-            設計書 docs/planned/wm_repeat_awareness_plan.md 参照）。
+            設計書 docs/spec/wm_repeat_awareness.md 参照）。
 
     Returns:
         relevance 降順のスレッド dict リスト（``relevance`` キー付き）。
@@ -199,7 +199,7 @@ similarity_hints_text = _format_similarity_hints(similarity_hints)
 生成する実装であり、Open スレッド自身の既存ベクトルを使い回すインターフェースは無い）。
 Chronicle は1日1回の夜間バッチなのでレイテンシ面は許容範囲と見るが、キャラクター数 ×
 Open スレッド数の総量が infinity への負荷として積み上がる点は留意する
-（`docs/current-spec/ARCHITECTURE.md` 記載の「infinity が落ちると記憶系が縮退する」経路と
+（`docs/spec/ARCHITECTURE.md` 記載の「infinity が落ちると記憶系が縮退する」経路と
 同じ依存）。
 
 ## 施策 B: プロンプト内省誘導（メタ認識のリンク不足対策）
@@ -235,7 +235,7 @@ Open なスレッドの中に、実はもう Close 済みスレッドで結論�
 - `backend/batch/chronicle_job.py`: `_PROMPT_TEMPLATE` に「類似の疑いがある組み合わせ」
   セクション追加（施策A）＋冒頭の心構え文言追加（施策B）。`run_chronicle` に検索呼び出しと
   `_format_similarity_hints` ヘルパーを追加。
-- `docs/current-spec/ARCHITECTURE.md`: 「夜間バッチ」節の Chronicle 説明に一言追記
+- `docs/spec/ARCHITECTURE.md`: 「夜間バッチ」節の Chronicle 説明に一言追記
   （「WM スレッドの棚卸し・蒸留」に「Open×Close の類似検出による気づき誘導」を追加）。
   実装完了時に反映すること（CLAUDE.md の「構造を変える変更を入れたら地図も更新」規約）。
 - `tests/test_working_memory_manager.py`: `TestFindSimilarClosedThreads` 追加。

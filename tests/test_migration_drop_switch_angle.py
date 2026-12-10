@@ -1,6 +1,6 @@
 """`_migrate_drop_switch_angle_enabled` のテスト。
 
-switch_angle 機能撤去（docs/planned/switch_angle_removal_plan.md）の残置物だった
+switch_angle 機能撤去（docs/history/switch_angle_removal.md）の残置物だった
 `characters.switch_angle_enabled` 列を落とすマイグレーションを検証する。
 
 手順: 新スキーマの DB に SQL 直叩きで旧列を追加し直して「撤去前の旧DB」を再現し、

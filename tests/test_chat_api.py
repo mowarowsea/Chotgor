@@ -969,7 +969,7 @@ class TestStreamMessageRegenerate:
 class TestActivateVariant:
     """最新ターンの応答を ◀ ▶ で切り替える API のテスト。
 
-    docs/planned/chat_turn_variants_plan.md。切替の実体（退避・復元・封筒）はストアの
+    docs/spec/chat_turn_variants.md。切替の実体（退避・復元・封筒）はストアの
     責務なのでここではモックし、API 層の責務である
     (1) 最新ターン以外・範囲外は 400 で弾く
     (2) 戻した応答を枝ナビ情報付きで返す

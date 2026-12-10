@@ -284,7 +284,7 @@ def _attach_variant_info(state, session_id: str, anchor_message_id: str, msg_dic
 async def activate_variant(request: Request, session_id: str, body: VariantActivate):
     """最新ターンの応答を指定の枝へ切り替え、切替後の応答群を返す。
 
-    docs/planned/chat_turn_variants_plan.md。切り替えられるのは最新ターンだけ。
+    docs/spec/chat_turn_variants.md。切り替えられるのは最新ターンだけ。
     """
     state = request.app.state
     session = state.sqlite.get_chat_session(session_id)

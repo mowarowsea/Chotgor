@@ -1,10 +1,10 @@
 """応答可能性ゲート（gate）のテスト — めぐり（巡り / Aliveness）Phase 5。
 
-検証対象（docs/planned/aliveness_plan.md §5.1〜5.2）:
+検証対象（docs/spec/aliveness.md §5.1〜5.2）:
     1. check_availability: 純関数の判定優先順位
        （away > 対面 > うつつシーン進行中 > 生活時間割）と日跨ぎ時間帯。
        away が対面より上なのは、本人の離席（take_leave・疲労離席）を対面中でも
-       効かせるため（schedule_plan.md §7.5「2026-10-07 改定」）
+       効かせるため（schedule.md §7.5「2026-10-07 改定」）
     2. メッセージ預かり（escrow）: delivered=False 保存では封筒が作られず、
        配達（mark_messages_delivered）で初めて chat.message 封筒ができること。
        時間差注釈の整形
@@ -204,7 +204,7 @@ class TestEscrow:
         assert len(rows) == 1
         session, count, oldest_at = rows[0]
         assert session.id == sid and count == 2
-        # 最古到着時刻はチェック間隔格子の起点（schedule_plan.md §5）
+        # 最古到着時刻はチェック間隔格子の起点（schedule.md §5）
         msgs = sqlite_store.list_undelivered_messages(sid)
         assert oldest_at == min(m.created_at for m in msgs)
 
@@ -520,7 +520,7 @@ class TestParseAvailabilitySchedule:
 
 
 class TestResolveDayBlocks:
-    """例外日の解決 resolve_day_blocks（schedule_plan.md §2）を検証するテストクラス。
+    """例外日の解決 resolve_day_blocks（schedule.md §2）を検証するテストクラス。
 
     曜日の繰り返しだけでは「今週の水曜だけ休み」を表現できないため、同じ JSON 内の
     exceptions に日付キーの上書きを置ける。ここで検証するのは以下:

@@ -309,7 +309,7 @@ class TestDeleteChatMessagesFrom:
 class TestListChatMessagesWindow:
     """list_chat_messages の `limit` / `before_id`（1on1 履歴ウィンドウ）を検証する。
 
-    scenario_history_perf_plan.md「1on1 への横展開」。`chat_messages` には turn_index が
+    history_windowing.md「1on1 への横展開」。`chat_messages` には turn_index が
     無いので、カーソルは `(created_at, rowid)` の複合キーで切る。
     """
 

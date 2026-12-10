@@ -470,7 +470,7 @@ class ChatStoreMixin:
 
         Returns:
             (ChatSession, 預かり件数, 最古の未配達 created_at) のタプルのリスト。
-            最古時刻は生活カレンダー経路のチェック間隔格子（schedule_plan.md §5）が
+            最古時刻は生活カレンダー経路のチェック間隔格子（schedule.md §5）が
             「メッセージ到着後の最初のチェック点」を求めるのに使う。
         """
         with self.get_session() as session:
@@ -524,7 +524,7 @@ class ChatStoreMixin:
             return True
 
     # --- Chat Message Variants（1on1 レスポンスガチャ）---
-    # docs/planned/chat_turn_variants_plan.md。選ばれなかった応答は chat_messages から
+    # docs/spec/chat_turn_variants.md。選ばれなかった応答は chat_messages から
     # 別テーブルへ行ごと移すので、chat_messages を読む既存経路からは一切見えない。
 
     def _append_chat_message_envelope(self, session, msg, occurred_at=None) -> None:

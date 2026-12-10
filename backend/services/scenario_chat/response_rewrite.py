@@ -1,6 +1,6 @@
 """1 レスポンス全体の手動書き換え（`@話者: 本文` テキスト → 話者ブロック列）。
 
-設計: docs/planned/scenario_turn_variants_plan.md「レスポンス単位の書き換え」。
+設計: docs/spec/scenario_turn_variants.md「レスポンス単位の書き換え」。
 パースは intro と同じ `parse_intro_to_turns` を流用し、ここでは話者解決の上書きと
 拒否判定だけを担う。保存（行の割当・番号の繰り下げ・封筒）は store 側。
 """

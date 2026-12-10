@@ -1,4 +1,4 @@
-"""予報パネル（forecast）のテスト — docs/planned/forecast_panel_plan.md。
+"""予報パネル（forecast）のテスト — docs/spec/forecast_panel.md。
 
 検証対象:
     1. DecisionStoreMixin: scheduler_decisions への追記・フィルタ付き読み出し・

@@ -224,7 +224,7 @@ class Messenger:
         # 会いに行く（対面ON）。availability は対面中 OnTime になる。
         if visit:
             self.sqlite_store.update_character(self.character_id, face_to_face_mode=1)
-            # 本人が会いに行く＝起きている。古い眠りマーカーを残さない（schedule_plan.md §7.7）。
+            # 本人が会いに行く＝起きている。古い眠りマーカーを残さない（schedule.md §7.7）。
             # gate パッケージは executor 経由で本モジュールを読むため遅延 import（循環回避）
             from backend.services.gate.face_to_face_sleep import clear_sleep_markers
             clear_sleep_markers(self.sqlite_store, self.character_id)

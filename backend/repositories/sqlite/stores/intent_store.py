@@ -1,14 +1,14 @@
 """意図（intents）CRUD — SQLiteStore Mixin。
 
 めぐり（巡り / Aliveness）の動機経済・意図レコードの永続化層
-（docs/planned/aliveness_plan.md §4.3）。
+（docs/spec/aliveness.md §4.3）。
 
 タイムライン封筒との関係:
     - 作成時に intent.created、遷移時に intent.fulfilled / expired / soured の
       封筒を **同一トランザクション** で直書きする（遷移だけがイベント。
       意図圧の増減は連続量なので封筒に載せない）。
     - 一区切り（intent.settled）も封筒だけで表す。status は active のまま変わらず、
-      意図圧の**起点**がこの封筒の時刻へ移る（docs/planned/aliveness_plan.md §4.3
+      意図圧の**起点**がこの封筒の時刻へ移る（docs/spec/aliveness.md §4.3
       「意図圧の減衰源」）。満足度カラムを持たないのは「圧力は保存しない」を守るため。
     - 封筒の intent_id 列がこのテーブルへの FK になる。
 """
