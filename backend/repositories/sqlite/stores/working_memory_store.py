@@ -210,6 +210,30 @@ class WorkingMemoryStoreMixin:
                 .all()
             )
 
+    def search_working_memory_posts_by_phrase(
+        self, character_id: str, phrase: str, limit: int
+    ) -> tuple[list[tuple], int]:
+        """power_recall の言葉どおり検索: 本人の WM ポストから phrase を含むものを古い順に返す。
+
+        Open / Close を問わない。LIKE のワイルドカードは autoescape でリテラル扱い。
+
+        Returns:
+            ([(post, thread), ...] 古い順の先頭 limit 件, 総ヒット件数)。
+        """
+        with self.get_session() as session:
+            from backend.repositories.sqlite.store import WorkingMemoryPost, WorkingMemoryThread
+            q = (
+                session.query(WorkingMemoryPost, WorkingMemoryThread)
+                .join(WorkingMemoryThread, WorkingMemoryPost.thread_id == WorkingMemoryThread.id)
+                .filter(
+                    WorkingMemoryThread.character_id == character_id,
+                    WorkingMemoryPost.content.contains(phrase, autoescape=True),
+                )
+            )
+            total = q.count()
+            rows = q.order_by(WorkingMemoryPost.created_at.asc()).limit(limit).all()
+            return [(post, thread) for post, thread in rows], total
+
     def get_latest_working_memory_post(self, thread_id: str):
         """スレッド内の最新ポストを返す（なければ None）。"""
         with self.get_session() as session:

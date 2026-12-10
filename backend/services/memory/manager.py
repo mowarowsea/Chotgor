@@ -6,9 +6,10 @@ source of truth、LanceStore はベクトル + 検索インデックス。
 """
 
 import logging
+import re
 import uuid
 from datetime import datetime
-from backend.repositories.lance.store import LanceStore
+from backend.repositories.lance.store import EmbeddingError, LanceStore
 from backend.repositories.sqlite.store import SQLiteStore
 from backend.services.memory.decay import (
     distance_to_similarity,
@@ -17,6 +18,46 @@ from backend.services.memory.decay import (
 )
 
 logger = logging.getLogger(__name__)
+
+# power_recall の言葉どおり検索で拾う引用符の組。
+# ベクトル検索は長い発言に埋もれた短い台詞が苦手なので、本人が引用符で囲んだ語句は
+# 文字列一致でも探す（character_resident_rules.md §4.3.1）。
+_QUOTED_PHRASE_RE = re.compile(
+    r"「([^」]+)」|『([^』]+)』|【([^】]+)】|\"([^\"]+)\"|“([^”]+)”|`([^`]+)`"
+)
+# 1文字の語句は一致しすぎてノイズになる
+_LITERAL_MIN_LEN = 2
+# クエリに引用符が大量に並んだときの暴走ガード
+_LITERAL_MAX_PHRASES = 3
+# 会話ヒットの切り出し幅（ヒット箇所の前後それぞれ）
+_LITERAL_SNIPPET_RADIUS = 150
+
+
+def extract_quoted_phrases(query: str) -> list[str]:
+    """クエリから引用符で囲まれた語句を出現順・重複なしで取り出す（2文字以上、最大3件）。"""
+    phrases: list[str] = []
+    for m in _QUOTED_PHRASE_RE.finditer(query or ""):
+        phrase = next(g for g in m.groups() if g is not None).strip()
+        if len(phrase) >= _LITERAL_MIN_LEN and phrase not in phrases:
+            phrases.append(phrase)
+        if len(phrases) >= _LITERAL_MAX_PHRASES:
+            break
+    return phrases
+
+
+def _snippet_around(text: str, phrase: str, radius: int = _LITERAL_SNIPPET_RADIUS) -> str:
+    """text 中の phrase の前後 radius 字を切り出し、改行を詰めて返す。"""
+    text = text or ""
+    idx = text.find(phrase)
+    if idx < 0:
+        # SQLite の LIKE は ASCII の大文字小文字を区別しないので、find で外れることがある
+        idx = text.lower().find(phrase.lower())
+    if idx < 0:
+        idx = 0
+    start = max(0, idx - radius)
+    end = min(len(text), idx + len(phrase) + radius)
+    body = " ".join(text[start:end].split())
+    return ("…" if start > 0 else "") + body + ("…" if end < len(text) else "")
 
 
 class InscribedMemoryManager:
@@ -367,16 +408,97 @@ class InscribedMemoryManager:
           - 時間減衰スコアによるリランクを行わない（意味的類似度のみで返す）
           - 論理削除レコードも除外しない（ベクトルストア側の管理のみ）
           - 記憶テーブルとチャット履歴テーブルを両方検索する
-
-        Args:
-            character_id: キャラクター ID。
-            query: 検索クエリテキスト。
-            top_k: 各コレクションから取得する最大件数。
+          - クエリ中の引用符で囲んだ語句は、文字列一致でも探す（literal_recall）
 
         Returns:
-            ``{"inscribed_memories": [...], "chat_turns": [...]}`` の辞書。
-            各リストは id / content / distance / metadata を持つ dict。
+            ``{"inscribed_memories": [...], "chat_turns": [...], "literal": [...]}`` の辞書。
+            前2つは id / content / distance / metadata を持つ dict のリスト、literal は
+            literal_recall の戻り値。embedding 障害でも literal に結果があれば例外にせず、
+            ``vector_error`` を添えて literal だけを返す（literal も空なら EmbeddingError を送出）。
         """
+        # 言葉どおり検索は embedding を使わないので、ベクトル検索より先に済ませておく。
+        # embedding 障害時もこちらの結果だけは本人へ返せる。
+        literal = self.literal_recall(character_id, query, top_k)
+        try:
+            vector = self._vector_power_recall(character_id, query, top_k)
+        except EmbeddingError as e:
+            if not literal:
+                raise
+            logger.warning("ベクトル検索失敗・言葉どおり検索のみ返す char=%s error=%s", character_id, e)
+            return {
+                "inscribed_memories": [], "chat_turns": [],
+                "literal": literal, "vector_error": str(e),
+            }
+
+        # 言葉どおり検索で出た会話はベクトル側から外す（同じ発言が二度並ばないように）
+        literal_ids = {
+            hit["message_id"]
+            for group in literal for hit in group["hits"] if hit["kind"] == "chat"
+        }
+        if literal_ids:
+            vector["chat_turns"] = [
+                t for t in vector["chat_turns"] if t.get("id") not in literal_ids
+            ]
+        vector["literal"] = literal
+        return vector
+
+    def literal_recall(self, character_id: str, query: str, top_k: int) -> list[dict]:
+        """クエリ中の引用符で囲まれた語句を、会話・WMポスト・保存記憶から文字列一致で探す。
+
+        Returns:
+            語句ごとの ``{"phrase", "total", "hits"}`` のリスト（引用符が無ければ空）。
+            hits は古い順に top_k 件までで、各要素は kind（chat / wm / memory）と
+            created_at・snippet ほか表示用の属性を持つ dict。
+        """
+        phrases = extract_quoted_phrases(query)
+        if not phrases:
+            return []
+        character = self.sqlite.get_character(character_id)
+        character_name = getattr(character, "name", None)
+
+        groups = []
+        for phrase in phrases:
+            hits: list[dict] = []
+            total = 0
+            if character_name:
+                msgs, n = self.sqlite.search_chat_messages_by_phrase(character_name, phrase, top_k)
+                total += n
+                for m in msgs:
+                    speaker = getattr(m, "character_name", None) or (
+                        "ユーザ" if m.role == "user" else "キャラクター"
+                    )
+                    hits.append({
+                        "kind": "chat", "message_id": m.id, "created_at": m.created_at,
+                        "speaker_name": speaker, "snippet": _snippet_around(m.content, phrase),
+                    })
+            posts, n = self.sqlite.search_working_memory_posts_by_phrase(character_id, phrase, top_k)
+            total += n
+            for post, thread in posts:
+                hits.append({
+                    "kind": "wm", "created_at": post.created_at,
+                    "thread_id": thread.id, "thread_summary": thread.summary or "",
+                    "thread_open": bool(thread.is_open), "snippet": post.content,
+                })
+            mems, n = self.sqlite.search_inscribed_memories_by_phrase(character_id, phrase, top_k)
+            total += n
+            for mem in mems:
+                hits.append({
+                    "kind": "memory", "created_at": mem.created_at,
+                    "category": mem.memory_category, "origin": getattr(mem, "origin", "real") or "real",
+                    "snippet": mem.content,
+                })
+            # 各ソースは古い順に top_k 件ずつ取ってあるので、併合後の先頭 top_k 件が全体の古い順になる
+            hits.sort(key=lambda h: h["created_at"] or datetime.min)
+            groups.append({"phrase": phrase, "total": total, "hits": hits[:top_k]})
+
+        logger.info(
+            "言葉どおり検索 char=%s phrases=%s totals=%s",
+            character_id, phrases, [g["total"] for g in groups],
+        )
+        return groups
+
+    def _vector_power_recall(self, character_id: str, query: str, top_k: int) -> dict:
+        """power_recall のベクトル検索部（記憶・会話履歴）。"""
         memories = self.vector_store.recall_inscribed_memory(query, character_id, top_k=top_k)
         # vector_store 直叩き経路では metadata.origin が乗らない。recall_inscribed_memory
         # (manager) と表示挙動を揃えるため、SQLite ORM から origin を引いて埋め込む

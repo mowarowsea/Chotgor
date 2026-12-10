@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 
 from backend.lib.tool_event_recorder import record_tool_event, result_looks_like_error
 from backend.repositories.lance.store import EmbeddingError
-from backend.services.memory.format import origin_label_prefix
+from backend.services.memory.format import format_literal_hits, origin_label_prefix
 from backend.character_actions.tool_specs import BASE_TOOL_SPECS
 from backend.character_actions.carver import Carver, extract_carve_narrative_tags
 from backend.character_actions.inscriber import Inscriber, extract_inscribe_memory_tags
@@ -588,19 +588,39 @@ class ToolExecutor:
 
         memories = results.get("inscribed_memories", [])
         chat_turns = results.get("chat_turns", [])
+        literal = results.get("literal", [])
+        literal_found = any(group["hits"] for group in literal)
 
         self.logger.info(
-            "完了 char=%s query=%.50s memories=%d chat_turns=%d",
+            "完了 char=%s query=%.50s memories=%d chat_turns=%d literal=%s",
             self.character_id, query, len(memories), len(chat_turns),
+            [group["total"] for group in literal],
         )
 
         lines: list[str] = []
 
-        if not memories and not chat_turns:
+        if results.get("vector_error"):
+            # 言葉どおり検索の結果だけは返せたケース。縮退の監査記録は例外時と同じく残す。
+            from backend.lib.instrument_recorder import fire_alarm
+            fire_alarm("embedding_degraded", details={
+                "where": "power_recall",
+                "character_id": self.character_id,
+                "error": results["vector_error"],
+            })
+            lines.append(
+                "（記憶システムが一時的に不調で、意味の近さでの検索はできなかった。"
+                "記憶が消えたわけではない。言葉どおりの検索の結果だけ返す）"
+            )
+
+        if not memories and not chat_turns and not literal_found:
             lines.append(f"「{query}」に関する記憶・会話は見つからなかった。")
             return "\n".join(lines)
 
         lines.append(f"【PowerRecall 検索結果】 クエリ: 「{query}」\n")
+
+        if literal:
+            lines.extend(format_literal_hits(literal, indent="  "))
+            lines.append("")
 
         if memories:
             lines.append(f"▼ 記憶 ({len(memories)}件)")

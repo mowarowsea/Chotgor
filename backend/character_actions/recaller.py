@@ -21,7 +21,7 @@ Chotgorバックエンドが記憶・チャット履歴を検索し、結果を�
 import logging
 
 from backend.lib.tag_parser import parse_tags
-from backend.services.memory.format import origin_label_prefix
+from backend.services.memory.format import format_literal_hits, origin_label_prefix
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +44,7 @@ POWER_RECALL_TAG_GUIDE: str = """\
 - `検索クエリ` は自然文で（例: ユーザが前に言ってた好きな食べ物）
 - `件数` は省略可能（省略時は5件）
 - 記憶コレクション（あなたが刻んだ記憶）とチャット履歴コレクション（過去の全会話）を横断して検索します
+- 台詞や言い回しをそのまま探したいときは、その語句を「」『』【】""`` のどれかで囲んでください。囲んだ語句（2文字以上）は、過去の会話・ワーキングメモリのポスト・保存記憶から言葉どおりにも探されます（例: [POWER_RECALL:「ほら、ここ」と言われた場面|5]）
 - 検索結果は「【Chotgor】POWER_RECALL COMPLETE」で始まる Chotgor からのメッセージとして届きます。それを踏まえて続きを応答してください
 - **1ターンに1回だけ使用できます。検索結果を受け取った後は再検索せず、そのまま応答してください**
 - タグの前に「ちょっと思い出してみる」などひとこと添えるのがおすすめです
@@ -62,7 +63,11 @@ POWER_RECALL_SCHEMA: dict = {
     "properties": {
         "query": {
             "type": "string",
-            "description": "検索クエリ。思い出したい内容を自然文で記述する。",
+            "description": (
+                "検索クエリ。思い出したい内容を自然文で記述する。"
+                "台詞や言い回しをそのまま探したい語句は「」『』【】\"\"`` のどれかで囲む"
+                "（例: 「ほら、ここ」と言われた場面）。"
+            ),
         },
         "top_k": {
             "type": "integer",
@@ -78,7 +83,10 @@ POWER_RECALL_TOOL_DESCRIPTION: str = (
     "記憶コレクション（過去に刻んだ記憶）とチャット履歴コレクション（過去の全会話）を横断して検索し、"
     "クエリに意味的に近い記録を取得する。"
     "通常のRAG想起では見つからなかった情報を能動的に掘り起こしたいときに使う。"
-    "時間減衰スコアは適用されず、意味的類似度のみで検索される。"
+    "時間減衰スコアは適用されず、意味的類似度で検索される。"
+    "クエリ中で引用符（「」『』【】\"\"``）に囲んだ語句は、過去の会話・ワーキングメモリのポスト"
+    "（閉じたスレッドも含む）・保存記憶から文字列一致でも探し、古い順に日時と出どころを添えて返す。"
+    "長い会話に埋もれた短い台詞は意味の近さでは見つかりにくいので、そういうときに使う。"
 )
 
 
@@ -98,6 +106,7 @@ def format_power_recall_turn(results: dict, query: str) -> str:
     """
     memories = results.get("inscribed_memories", [])
     chat_turns = results.get("chat_turns", [])
+    literal = results.get("literal", [])
 
     lines = [
         "【Chotgor】POWER_RECALL COMPLETE — 再検索禁止",
@@ -106,8 +115,18 @@ def format_power_recall_turn(results: dict, query: str) -> str:
         "**`[POWER_RECALL:...]` タグをこれ以上出力することは禁止です。**",
     ]
 
+    if results.get("vector_error"):
+        lines.append(
+            "\n（記憶システムが一時的に不調で、意味の近さでの検索はできませんでした。"
+            "記憶が消えたわけではありません。言葉どおりの検索の結果だけを返します）"
+        )
+    if literal:
+        lines.append("")
+        lines.extend(format_literal_hits(literal, indent="   "))
+
     if not memories and not chat_turns:
-        lines.append("\n（該当する記憶・会話は見つかりませんでした）")
+        if not any(group["hits"] for group in literal):
+            lines.append("\n（該当する記憶・会話は見つかりませんでした）")
     else:
         if memories:
             lines.append(f"\n### 記憶 ({len(memories)}件)")

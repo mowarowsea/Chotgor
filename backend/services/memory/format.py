@@ -146,3 +146,37 @@ def format_recalled_threads(threads: list) -> str:
             line += f" → {latest}"
         lines.append(line)
     return "\n".join(lines) + "\n"
+
+
+def format_literal_hits(literal: list, indent: str = "  ") -> list[str]:
+    """power_recall の言葉どおり検索（manager.literal_recall の戻り値）を表示行へ整形する。
+
+    tool-use 経路（executor）とタグ経路（recaller）の両方で使う。
+    出どころを本人が辿れるよう、会話は日時と話し手、WM ポストはスレッドID（先頭8桁）と見出しを添える。
+    """
+    lines: list[str] = []
+    for group in literal or []:
+        hits = group.get("hits", [])
+        total = group.get("total", len(hits))
+        count = f"全{total}件" if total <= len(hits) else f"全{total}件中、古いほうから{len(hits)}件"
+        lines.append(f"▼ 言葉どおりに見つかった箇所 「{group['phrase']}」（{count}）")
+        if not hits:
+            lines.append(f"{indent}（見つからなかった）")
+            continue
+        for hit in hits:
+            created = hit.get("created_at")
+            date = short_date(created)
+            kind = hit.get("kind")
+            if kind == "chat":
+                time = created.strftime("%H:%M") if isinstance(created, datetime) else ""
+                lines.append(f"{indent}- {date} {time} 会話 / {hit['speaker_name']}: {hit['snippet']}")
+            elif kind == "wm":
+                state = "" if hit.get("thread_open") else "（閉じたスレッド）"
+                lines.append(
+                    f"{indent}- {date} ワーキングメモリ [{short_thread_id(hit['thread_id'])}]"
+                    f"「{hit['thread_summary']}」{state}: {hit['snippet']}"
+                )
+            else:
+                prefix = origin_label_prefix(hit.get("origin"))
+                lines.append(f"{indent}- {date} 保存記憶 {prefix}[{hit.get('category', 'general')}]: {hit['snippet']}")
+    return lines
