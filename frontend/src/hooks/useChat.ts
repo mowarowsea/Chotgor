@@ -240,13 +240,16 @@ export function useChat(deps: UseChatDeps): UseChatResult {
       // セッション（タイトル・current_bg_label 等）とキャラクター（対面モード等）を
       // まとめて取り直す。キャラ側は本人のツール実行で変わりうるが SSE では流れてこない。
       // 失敗しても会話表示は成立するため、キャラ側は best-effort（握って続行）。
-      const [updated] = await Promise.all([
+      // await しない: 待つと sending の解除（＝応答完了時のスクロール・入力欄の解放）が
+      // 再取得の往復ぶん遅れる。
+      void Promise.all([
         fetchSessions(),
         fetchCharacters()
           .then(setCharacters)
           .catch(() => undefined),
-      ]);
-      setSessions(updated);
+      ])
+        .then(([updated]) => setSessions(updated))
+        .catch((e) => setError(String(e)));
     }
     return !failed;
   }, [
