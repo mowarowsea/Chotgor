@@ -318,6 +318,39 @@ class ChatStoreMixin:
                 .all()
             )
 
+    def search_chat_messages_by_phrase(
+        self, character_name: str, phrase: str, limit: int
+    ) -> tuple[list, int]:
+        """power_recall の言葉どおり検索: 本人の 1on1 で phrase を含むメッセージを古い順に返す。
+
+        LIKE のワイルドカード（% _）は autoescape でリテラル扱いにする。
+
+        Returns:
+            (古い順の先頭 limit 件, 総ヒット件数)。is_system_message=1 は除外。
+        """
+        with self.get_session() as session:
+            from backend.repositories.sqlite.store import ChatMessage, ChatSession
+            q = (
+                session.query(ChatMessage)
+                .join(ChatSession, ChatMessage.session_id == ChatSession.id)
+                .filter(
+                    ChatSession.model_id.like(f"{character_name}@%"),
+                    ChatMessage.content.contains(phrase, autoescape=True),
+                    (ChatMessage.is_system_message == None) | (ChatMessage.is_system_message == 0),  # noqa: E711
+                )
+            )
+            total = q.count()
+            # JOIN 時は素の rowid が解決できないため、テーブル名で修飾した rowid を第2キーにする
+            rows = (
+                q.order_by(
+                    ChatMessage.created_at.asc(),
+                    literal_column("chat_messages.rowid", Integer).asc(),
+                )
+                .limit(limit)
+                .all()
+            )
+            return rows, total
+
     @staticmethod
     def unchronicled_message_filters(character_names: list[str] | None = None) -> list:
         """「未蒸留の 1on1 メッセージ」を選ぶ WHERE 条件を返す — 唯一の定義。
