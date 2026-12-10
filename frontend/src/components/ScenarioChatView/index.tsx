@@ -39,7 +39,7 @@ import {
   UserBubble,
 } from "../ChatBubbles";
 import type { ActionHandler } from "../ChatBubbles";
-import { pinAnchorToTop, scrollAnchorToTop } from "../../lib/scrollAnchor";
+import { useAnchorScroll } from "../../hooks/useAnchorScroll";
 import MessageInput from "../MessageInput";
 import { findLatestSendStart, trimEnd } from "./helpers";
 import { NpcDetailDialog } from "./npc";
@@ -182,93 +182,43 @@ function ScenarioChatViewInner({
   const editingLocked = useEditingLocked();
 
   /**
-   * 自動スクロール: 末尾ターンが変わったとき / ストリーミング中に最下端へ追従。
+   * 自動スクロール（共通フック）。生成中は最下端へ即追従し、応答が出揃ったら／開いた直後は
+   * 送信の起点ターンを上端へ寄せる。
    *
-   * 依存を「末尾ターンの id」にしているのは、遡り読み込み（先頭への追加）で
-   * 最下端へ飛ばされないようにするため。前方に足しても末尾は変わらない。
+   * 空の pending は null に寄せて依存の同一性を保つ。送信後処理は空配列を毎回作り直して
+   * 渡してくるため、そのままだと「空→空」でも最下端へ飛ばされ、応答完了時の起点スクロールが
+   * 打ち消されてしまう。
    */
-  const lastTurnId = turns.length > 0 ? turns[turns.length - 1].id : null;
-  /**
-   * 空の pending は null に寄せて依存の同一性を保つ。送信後処理は空配列を
-   * 毎回作り直して渡してくるため、そのままだと「空→空」でも最下端へ飛ばされ、
-   * 下の「応答完了時の起点スクロール」が打ち消されてしまう。
-   */
-  const pendingDep = pendingBubbles.length > 0 ? pendingBubbles : null;
-  /** 開いた直後の起点留め直しの解除関数。ターンが増えたら最下端追従へ譲る。 */
-  const unpinRef = useRef<(() => void) | null>(null);
-  useEffect(() => {
-    unpinRef.current?.();
-    unpinRef.current = null;
-    const el = scrollRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [lastTurnId, pendingDep]);
-  useEffect(() => () => unpinRef.current?.(), []);
-
-  /** ターン id のバブルを画面上端へ寄せる。見つからなければ何もしない（最下端のまま）。 */
-  const scrollTurnToTop = useCallback((turnId: string, behavior: ScrollBehavior) => {
-    const el = scrollRef.current;
-    // ラッパーは display: contents で箱を持たないので、中身の要素で位置を測る。
-    const anchor = el
-      ?.querySelector(`[data-turn-id="${turnId}"]`)
-      ?.firstElementChild;
-    if (el && anchor) scrollAnchorToTop(el, anchor, behavior);
-  }, []);
-
-  /**
-   * 応答が出揃った瞬間（送信中→完了）に、その送信の起点ターンを smooth で画面上端へ寄せる。
-   * 長いレスポンスを頭から読めるようにするため（上の最下端追従より後に宣言して上書きする）。
-   *
-   * 起点は「送信開始時点の末尾より後に増えた最初のターン」。ふつうはユーザ発話。
-   * 「ターンを譲る」や引き直しでユーザ発話が増えなかった場合は最初の GM バブルになるが、
-   * その直前がユーザ発話（引き直し）ならそちらを起点にする。
-   */
-  const prevSendingRef = useRef(sending);
-  /** 送信開始時点の末尾ターン id。undefined は「記録なし」（送信を見ていない）。 */
-  const sendStartLastTurnIdRef = useRef<string | null | undefined>(undefined);
-  useEffect(() => {
-    const wasSending = prevSendingRef.current;
-    prevSendingRef.current = sending;
-    if (sending && !wasSending) {
-      sendStartLastTurnIdRef.current = lastTurnId;
-      return;
-    }
-    if (!wasSending || sending) return;
-    const startLastId = sendStartLastTurnIdRef.current;
-    sendStartLastTurnIdRef.current = undefined;
-    if (startLastId === undefined) return;
-    const startIdx =
-      startLastId === null ? 0 : turns.findIndex((t) => t.id === startLastId) + 1;
-    // 送信中に起点の手前が窓から外れた等で見つからないときは、最下端のままにしておく。
-    if (startLastId !== null && startIdx === 0) return;
-    const first = turns[startIdx];
-    if (!first) return;
-    const prev = turns[startIdx - 1];
-    const anchorTurn =
-      first.speaker_type !== "user" && prev?.speaker_type === "user" ? prev : first;
-    scrollTurnToTop(anchorTurn.id, "smooth");
-  }, [sending, lastTurnId, turns, scrollTurnToTop]);
-
-  /**
-   * セッションを開いた最初の 1 回（リロード・サイドバーからの切替）も、
-   * 直近の送信の起点を画面上端へ寄せる。こちらは smooth にせずぱっと出し、
-   * しばらくは上側の高さが後から伸びても起点を上端に留め直す（pinAnchorToTop）。
-   */
-  const initialScrolledForRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (initialScrolledForRef.current === session.id) return;
-    // このセッションのターンが描画されるまで待つ（切替直後は前の表示が残りうる）。
-    const last = turns[turns.length - 1];
-    if (!last || last.session_id !== session.id) return;
-    initialScrolledForRef.current = session.id;
-    // 空のセッションで初回送信したときなど。生成中は最下端追従に任せる。
-    if (sending) return;
-    const el = scrollRef.current;
-    // ラッパーは display: contents で箱を持たないので、中身の要素で位置を測る。
-    const anchor = el
-      ?.querySelector(`[data-turn-id="${findLatestSendStart(turns).id}"]`)
-      ?.firstElementChild;
-    if (el && anchor) unpinRef.current = pinAnchorToTop(el, anchor);
-  }, [session.id, turns, sending]);
+  /** ターン id のバブル要素。ラッパーは display: contents で箱を持たないので中身で測る。 */
+  const turnElement = (turnId: string) =>
+    scrollRef.current?.querySelector(`[data-turn-id="${turnId}"]`)?.firstElementChild ?? null;
+  useAnchorScroll(scrollRef, {
+    sessionId: session.id,
+    itemsSessionId: turns.length > 0 ? turns[turns.length - 1].session_id : null,
+    lastItemId: turns.length > 0 ? turns[turns.length - 1].id : null,
+    sending,
+    followKeys: [pendingBubbles.length > 0 ? pendingBubbles : null],
+    followBehavior: "auto",
+    findOpenAnchor: () => (turns.length > 0 ? turnElement(findLatestSendStart(turns).id) : null),
+    /**
+     * 起点は「送信開始時点の末尾より後に増えた最初のターン」。ふつうはユーザ発話。
+     * 「ターンを譲る」や引き直しでユーザ発話が増えなかった場合は最初の GM バブルになるが、
+     * その直前がユーザ発話（引き直し）ならそちらを起点にする。
+     */
+    findSettleAnchor: (startLastId) => {
+      if (startLastId === undefined) return null;
+      const startIdx =
+        startLastId === null ? 0 : turns.findIndex((t) => t.id === startLastId) + 1;
+      // 送信中に起点の手前が窓から外れた等で見つからないときは、最下端のままにしておく。
+      if (startLastId !== null && startIdx === 0) return null;
+      const first = turns[startIdx];
+      if (!first) return null;
+      const prev = turns[startIdx - 1];
+      const anchorTurn =
+        first.speaker_type !== "user" && prev?.speaker_type === "user" ? prev : first;
+      return turnElement(anchorTurn.id);
+    },
+  });
 
   /**
    * 無限スクロール: 履歴の上端に近づいたら過去を 1 ページぶん自動で取りに行く。

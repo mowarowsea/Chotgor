@@ -146,7 +146,7 @@
 |---|---|
 | `App.tsx` | ルートコンポーネント（状態はフックへ抽出済み） |
 | `api/` | backend 呼び出し層。`chat.ts` / `scenario.ts` / `logs.ts` / `translate.ts` / `sse.ts`（SSE共通処理） |
-| `hooks/` | 状態管理フック。`useSessions` / `useChat` / `useScenarioChat` / `useMessageWindow`（1on1 履歴ウィンドウの取得層）/ `useInfiniteScrollTop`（遡り読み込みのセンチネル監視と位置補正。1on1・シナリオ共用）ほか |
+| `hooks/` | 状態管理フック。`useSessions` / `useChat` / `useScenarioChat` / `useMessageWindow`（1on1 履歴ウィンドウの取得層）/ `useInfiniteScrollTop`（遡り読み込みのセンチネル監視と位置補正。1on1・シナリオ共用）/ `useAnchorScroll`（生成中の最下端追従・応答完了時と開いた直後の起点寄せ。`lib/scrollAnchor.ts` を使う。1on1・シナリオ共用。応答完了は `sending` の解除で判定するので、確定直後に落とし後追いの再取得は待たない）ほか |
 | `components/` | UI。`ChatBubbles/` と `ScenarioChatView/` は責務別ディレクトリに分割済み |
 | `theme.css` + `index.css` | 色。`theme.css` は管理UIと同じ自作サービス共通の配色の写しで、`index.css` が先頭で読み込み、テーマ色 `--seed` を書く。Tailwind の `ch-*` 色（`tailwind.config.js`）は `--ch-*` を経て共通の色（`--bg`・`--sf`・`--ink` など）を指す。字・字の大きさ（`text-2xs`〜`text-base`）・角の丸み（`rounded`〜`rounded-2xl`）も `tailwind.config.js` で共通の段へ寄せ、字のファイルは `src/fonts/`。明るい／暗いは `hooks/useTheme.ts` が `<html>` の `data-dark` と `data-theme` を付け替える（`data-theme` は共通の配色が見る）。チャットは会話を画面いっぱいに見せるため帯を持たず、横の一覧の頭（`Sidebar.tsx`）と、一覧を閉じた時に出る名前だけを共通の帯の寸法（高さ 48px・紋章 28px + 名前 18px）に合わせる |
 | `lib/` | UI に依存しない補助。`sessionSnapshot.ts`（1on1 の画面状態を sessionStorage へ退避し、リロード復帰で API 応答を待たずに即描画する。スクロール位置は退避しない）、`scrollAnchor.ts`（応答完了時・セッションを開いた時（リロード・サイドバーからの切替）に、直近の送信の起点＝最後のユーザ発話を画面上端へ寄せる。開いた直後は上側の高さが後から伸びても起点を上端に留め直す（ユーザ操作か一定時間で解除）。1on1 とシナリオで共有） |

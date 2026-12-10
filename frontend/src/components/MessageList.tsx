@@ -2,12 +2,12 @@
  * メッセージ一覧表示共通コンポーネント。
  * メッセージのループ表示、自動スクロール、キャラクターごとのカラー設定、考え中インジケーターを管理する。
  */
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import type { Attachment, ChatMessage } from "../api";
 import { CharacterBubble, CharacterAvatar, CharacterMessageRow, UserBubble, ThinkingBlock, Bubble } from "./ChatBubbles";
 import { useHeaderVisibilityOnScroll } from "../hooks/useHeaderVisibilityOnScroll";
 import { useInfiniteScrollTop } from "../hooks/useInfiniteScrollTop";
-import { pinAnchorToTop, scrollAnchorToTop } from "../lib/scrollAnchor";
+import { useAnchorScroll } from "../hooks/useAnchorScroll";
 
 interface Props {
     /** 表示するメッセージ一覧（直近ウィンドウぶん。過去は遡り読み込みで伸びる） */
@@ -99,15 +99,8 @@ export default function MessageList({
     elapsedMap = {},
     translucentBubbles = false,
 }: Props) {
-    const bottomRef = useRef<HTMLDivElement>(null);
     /** スクロールコンテナ。起点の位置合わせに使う。 */
     const scrollRef = useRef<HTMLDivElement>(null);
-    /** 開いた直後の位置合わせを済ませたセッションID。セッションごとに 1 回だけ行うための番人。 */
-    const restoredForRef = useRef<string | null>(null);
-    /** 開いた直後の起点留め直しの解除関数。次のスクロール制御が始まったら止める。 */
-    const unpinRef = useRef<(() => void) | null>(null);
-    /** 直前の描画時点の sending。送信中→完了の切り替わりを検出するために持つ。 */
-    const prevSendingRef = useRef(sending);
     /** スクロールに応じてヘッダー表示状態を判定する onScroll ハンドラ。 */
     const handleScroll = useHeaderVisibilityOnScroll(onHeaderVisibilityChange);
     /**
@@ -129,59 +122,24 @@ export default function MessageList({
     const colored = participantNames.length > 0;
 
     /**
-     * メッセージ追加・ストリーミング・待機中は最下部へスクロールする。
-     *
-     * 例外は 2 つで、どちらも最後のユーザ発話を画面上端へ寄せる（長い応答を頭から読めるように）:
-     *   - 応答が出揃った瞬間（送信中→完了）。smooth で動かす。
-     *   - セッションを開いた最初の 1 回（リロード・サイドバーからの切替）。ぱっと出し、
-     *     しばらくは上側の高さが後から伸びても起点を上端に留め直す（pinAnchorToTop）。
-     *     スクロール位置の退避・復元はしない。px 値の復元は描画途中の高さに左右されて
-     *     数ターン前を映してしまうため、常に直近の起点へ寄せる方に倒した。
-     * 応答が短ければスクロール量が足りずに最下部のまま止まるので、従来と同じ見た目になる。
-     *
-     * 依存は messages そのものではなく末尾 id にする。スナップショット描画のあとの
-     * API 再取得など、中身が同じ配列の差し替えで最下部へ飛ばされないようにするため。
+     * 自動スクロール（共通フック）。起点は常に最後のユーザ発話。
+     * スクロール位置の退避・復元はしない。px 値の復元は描画途中の高さに左右されて
+     * 数ターン前を映してしまうため、常に直近の起点へ寄せる方に倒した。
      */
-    const lastMessageId = messages.length > 0 ? messages[messages.length - 1].id : null;
-    /** 表示中メッセージの持ち主。切替直後は前のセッションの messages が残っている。 */
-    const messagesSessionId = messages.length > 0 ? messages[messages.length - 1].session_id : null;
-    useEffect(() => {
-        const justFinished = prevSendingRef.current && !sending;
-        prevSendingRef.current = sending;
-        const container = scrollRef.current;
-        unpinRef.current?.();
-        unpinRef.current = null;
-        const lastUserBubble = () => {
-            const userBubbles = container?.querySelectorAll<HTMLElement>("[data-user-bubble]");
-            return userBubbles?.[userBubbles.length - 1] ?? null;
-        };
-        if (sessionId && restoredForRef.current !== sessionId) {
-            // このセッションのメッセージが描画されるまで待つ（移動先が定まらないため）。
-            if (messagesSessionId !== sessionId) return;
-            restoredForRef.current = sessionId;
-            // 新規セッションの初回送信で楽観バブルが入った場合など。生成中は最下部追従に任せる。
-            if (sending) {
-                bottomRef.current?.scrollIntoView({ behavior: "auto" });
-                return;
-            }
-            const anchor = lastUserBubble();
-            if (container && anchor) {
-                unpinRef.current = pinAnchorToTop(container, anchor);
-                return;
-            }
-            bottomRef.current?.scrollIntoView({ behavior: "auto" });
-            return;
-        }
-        const anchor = justFinished ? lastUserBubble() : null;
-        if (container && anchor) {
-            scrollAnchorToTop(container, anchor, "smooth");
-            return;
-        }
-        bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-    }, [lastMessageId, messagesSessionId, sending, streamingContent, waitingCharacter, sessionId]);
-
-    // アンマウント時に留め直しを止める（rAF とリスナーを残さない）。
-    useEffect(() => () => unpinRef.current?.(), []);
+    const lastUserBubble = () => {
+        const userBubbles = scrollRef.current?.querySelectorAll<HTMLElement>("[data-user-bubble]");
+        return userBubbles?.[userBubbles.length - 1] ?? null;
+    };
+    useAnchorScroll(scrollRef, {
+        sessionId,
+        itemsSessionId: messages.length > 0 ? messages[messages.length - 1].session_id : null,
+        lastItemId: messages.length > 0 ? messages[messages.length - 1].id : null,
+        sending,
+        followKeys: [streamingContent, waitingCharacter],
+        followBehavior: "smooth",
+        findOpenAnchor: lastUserBubble,
+        findSettleAnchor: lastUserBubble,
+    });
 
     return (
         <div
@@ -311,7 +269,6 @@ export default function MessageList({
                 );
             })()}
 
-            <div ref={bottomRef} />
           </div>
         </div>
     );
