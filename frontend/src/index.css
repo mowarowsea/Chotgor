@@ -1,5 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=DM+Mono:wght@400;500&display=swap');
-/* 色の決まりは自作サービス共通（platform-kit の theme/theme.css の写し） */
+/* 色・字・字の大きさ・角の丸みの決まりは自作サービス共通（platform-kit の theme/theme.css の写し。字のファイルは隣の fonts/） */
 @import './theme.css';
 
 /* ================================================================
@@ -80,7 +79,8 @@
 body {
   height: 100dvh;
   overflow: hidden;
-  font-family: 'DM Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: var(--font);
+  font-size: var(--fs);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   background-color: var(--ch-bg);

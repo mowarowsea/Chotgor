@@ -84,7 +84,7 @@ export default function CharPresetMenu({ models, currentModelId, onApply, onClos
       style={{ border: "1px solid var(--ch-sep2)", boxShadow: "var(--ch-shadow)", width: 232 }}
     >
       {/* キャラクター選択 */}
-      <div className="text-[10px] text-ch-t3 font-mono mb-1.5" style={{ letterSpacing: "0.06em" }}>
+      <div className="text-2xs text-ch-t3 font-mono mb-1.5" style={{ letterSpacing: "0.06em" }}>
         CHARACTER
       </div>
       <div className="flex gap-1.5 flex-wrap mb-3">
@@ -109,7 +109,7 @@ export default function CharPresetMenu({ models, currentModelId, onApply, onClos
       </div>
 
       {/* プリセット選択 */}
-      <div className="text-[10px] text-ch-t3 font-mono mb-1.5" style={{ letterSpacing: "0.06em" }}>
+      <div className="text-2xs text-ch-t3 font-mono mb-1.5" style={{ letterSpacing: "0.06em" }}>
         PRESET <span className="opacity-60">· {availablePresets.length}</span>
       </div>
       <div className="flex flex-col gap-0.5 mb-3 max-h-44 overflow-y-auto">

@@ -505,7 +505,7 @@ function ScenarioChatViewInner({
         {hasOlderTurns && (
           <div
             ref={topSentinelRef}
-            className="self-center text-ch-t4 text-[11px] min-h-[20px] flex items-center"
+            className="self-center text-ch-t4 text-2xs min-h-[20px] flex items-center"
           >
             {loadingOlderTurns && <span className="animate-pulse">読み込み中...</span>}
           </div>
@@ -688,7 +688,7 @@ function ScenarioChatViewInner({
       {/* あらすじ作成中の控えめなインジケータ。生成は裏で走り、入力は継続できる。 */}
       {synopsisGenerating && (
         <div className="shrink-0 px-4 sm:px-6">
-          <div className="max-w-[760px] mx-auto py-1.5 text-ch-t3 text-[11px] flex items-center gap-1.5">
+          <div className="max-w-[760px] mx-auto py-1.5 text-ch-t3 text-2xs flex items-center gap-1.5">
             <span className="inline-block w-1.5 h-1.5 rounded-full bg-ch-t3 animate-pulse" />
             あらすじを作成中…
           </div>
@@ -716,7 +716,7 @@ function ScenarioChatViewInner({
             }}
           >
             <span className="font-medium truncate">{synopsisBar.text}</span>
-            <span className="shrink-0 text-[11px] opacity-80">あらすじ作成 ›</span>
+            <span className="shrink-0 text-2xs opacity-80">あらすじ作成 ›</span>
           </button>
         </div>
       )}
@@ -730,7 +730,7 @@ function ScenarioChatViewInner({
           style={{ borderTop: "1px solid var(--ch-sep)" }}
         >
           <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-[10px] text-ch-t3 font-mono shrink-0">
+            <span className="text-2xs text-ch-t3 font-mono shrink-0">
               ターンを譲る:
             </span>
             {pcSlotNames.map((name) => (
@@ -739,7 +739,7 @@ function ScenarioChatViewInner({
                 onClick={() => onYieldTo(name)}
                 disabled={sending || editingLocked}
                 title={`${name} に発話を譲る`}
-                className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] transition-colors disabled:opacity-30"
+                className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-2xs transition-colors disabled:opacity-30"
                 style={{
                   border: "1px solid var(--ch-sep2)",
                   color: "var(--ch-t2)",
@@ -754,7 +754,7 @@ function ScenarioChatViewInner({
                 onClick={() => onYieldTo("ALL")}
                 disabled={sending || editingLocked}
                 title="@ALL（PCの誰かに発話を譲る）"
-                className="rounded-md px-1.5 py-0.5 text-[11px] transition-colors disabled:opacity-30"
+                className="rounded-md px-1.5 py-0.5 text-2xs transition-colors disabled:opacity-30"
                 style={{
                   border: "1px solid var(--ch-sep2)",
                   color: "var(--ch-t2)",
@@ -767,7 +767,7 @@ function ScenarioChatViewInner({
               onClick={() => onYieldTo("GM")}
               disabled={sending || editingLocked}
               title="@GM（語り手に場を進めてもらう）"
-              className="rounded-md px-1.5 py-0.5 text-[11px] transition-colors disabled:opacity-30"
+              className="rounded-md px-1.5 py-0.5 text-2xs transition-colors disabled:opacity-30"
               style={{
                 border: "1px solid var(--ch-sep2)",
                 color: "var(--ch-t2)",

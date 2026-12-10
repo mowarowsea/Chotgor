@@ -26,7 +26,7 @@ export const TAG_COLORS: Record<string, string> = {
  */
 function TagDetail({ tag }: { tag: LogTag }) {
   return (
-    <div className="ch-aux-bubble rounded px-2 py-1 text-[10px]" style={{ background: "var(--ch-sep)", border: "1px solid var(--ch-sep)" }}>
+    <div className="ch-aux-bubble rounded px-2 py-1 text-2xs" style={{ background: "var(--ch-sep)", border: "1px solid var(--ch-sep)" }}>
       <div className="text-ch-t3 font-mono mb-0.5">
         {tag.tag_name}
         {tag.status === "error" && <span className="text-red-400 ml-1.5">実行失敗</span>}
@@ -54,13 +54,13 @@ export function ToolTagRow({ tags }: { tags: LogTag[] }) {
   const [expanded, setExpanded] = useState(false);
 
   return (
-    <div className="ch-aux-bubble rounded px-2 py-1.5 text-[11px]" style={{ background: "var(--ch-sep)", border: "1px solid var(--ch-sep)" }}>
+    <div className="ch-aux-bubble rounded px-2 py-1.5 text-2xs" style={{ background: "var(--ch-sep)", border: "1px solid var(--ch-sep)" }}>
       <div className="flex items-center gap-1 flex-wrap">
         {tags.map((tag, i) => (
           <button
             key={i}
             onClick={() => setExpanded((e) => !e)}
-            className={`px-1.5 py-0.5 rounded text-[10px] font-medium transition-opacity hover:opacity-80 ${TAG_COLORS[tag.meta.cls] ?? TAG_COLORS["tag-unknown"]}`}
+            className={`px-1.5 py-0.5 rounded text-2xs font-medium transition-opacity hover:opacity-80 ${TAG_COLORS[tag.meta.cls] ?? TAG_COLORS["tag-unknown"]}`}
           >
             {tag.meta.label}
             {tag.status === "error" && <span className="text-red-400 ml-0.5">⚠</span>}
@@ -94,14 +94,14 @@ export function ToolCallRow({
   const [tagExpanded, setTagExpanded] = useState(false);
 
   return (
-    <div className="ch-aux-bubble rounded px-2 py-1.5 text-[11px]" style={{ background: "var(--ch-sep)", border: "1px solid var(--ch-sep)" }}>
+    <div className="ch-aux-bubble rounded px-2 py-1.5 text-2xs" style={{ background: "var(--ch-sep)", border: "1px solid var(--ch-sep)" }}>
       {/* ヘッダー: feature / preset */}
       <div className="flex items-center gap-1.5 mb-1 text-ch-t3">
         {tc.feature && <span className="font-mono">{tc.feature}</span>}
         {tc.feature && tc.preset && <span className="opacity-40">/</span>}
         {tc.preset && <span className="font-mono">{tc.preset}</span>}
         {tc.request_file && !tc.response_file && (
-          <span className="ml-auto text-red-400 text-[10px]">応答なし</span>
+          <span className="ml-auto text-red-400 text-2xs">応答なし</span>
         )}
       </div>
 
@@ -110,7 +110,7 @@ export function ToolCallRow({
         {tc.request_file && (
           <button
             onClick={() => onOpenRaw(tc.request_file!)}
-            className="text-ch-t4 hover:text-ch-t2 underline underline-offset-2 text-[10px] transition-colors"
+            className="text-ch-t4 hover:text-ch-t2 underline underline-offset-2 text-2xs transition-colors"
           >
             Request
           </button>
@@ -118,7 +118,7 @@ export function ToolCallRow({
         {tc.response_file && (
           <button
             onClick={() => onOpenRaw(tc.response_file!)}
-            className="text-ch-t4 hover:text-ch-t2 underline underline-offset-2 text-[10px] transition-colors"
+            className="text-ch-t4 hover:text-ch-t2 underline underline-offset-2 text-2xs transition-colors"
           >
             Response
           </button>
@@ -131,7 +131,7 @@ export function ToolCallRow({
               <button
                 key={i}
                 onClick={() => setTagExpanded((e) => !e)}
-                className={`px-1.5 py-0.5 rounded text-[10px] font-medium transition-opacity hover:opacity-80 ${TAG_COLORS[tag.meta.cls] ?? TAG_COLORS["tag-unknown"]}`}
+                className={`px-1.5 py-0.5 rounded text-2xs font-medium transition-opacity hover:opacity-80 ${TAG_COLORS[tag.meta.cls] ?? TAG_COLORS["tag-unknown"]}`}
               >
                 {tag.meta.label}
               </button>
@@ -228,7 +228,7 @@ function tryParseJson(text: string): unknown | null {
  * パース失敗時はプレーンテキストにフォールバックする。
  */
 function HighlightedJson({ raw }: { raw: string }) {
-  const preClass = "text-ch-t2 text-[11px] font-mono whitespace-pre-wrap break-all leading-relaxed";
+  const preClass = "text-ch-t2 text-2xs font-mono whitespace-pre-wrap break-all leading-relaxed";
 
   const parsed = tryParseJson(raw);
   if (!parsed) {

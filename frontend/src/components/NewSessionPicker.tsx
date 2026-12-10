@@ -71,7 +71,7 @@ const TYPE_TABS: { key: SessionType; label: string; desc: string }[] = [
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
     <div
-      className="text-[10px] text-ch-t3 font-mono mb-1.5"
+      className="text-2xs text-ch-t3 font-mono mb-1.5"
       style={{ letterSpacing: "0.06em" }}
     >
       {children}
@@ -98,7 +98,7 @@ function BannerFallback() {
       }}
     >
       <span
-        className="text-[10px] font-mono px-2 py-0.5 rounded"
+        className="text-2xs font-mono px-2 py-0.5 rounded"
         style={{
           letterSpacing: "0.12em",
           color: "var(--ch-t3)",
@@ -319,7 +319,7 @@ export default function NewSessionPicker({
                     >
                       {t.label}
                     </div>
-                    <div className="text-[10px] text-ch-t3 leading-tight">{t.desc}</div>
+                    <div className="text-2xs text-ch-t3 leading-tight">{t.desc}</div>
                   </button>
                 );
               })}
@@ -525,7 +525,7 @@ export default function NewSessionPicker({
                         >
                           {opt.label}
                         </div>
-                        <div className="text-[10px] text-ch-t3 leading-tight">
+                        <div className="text-2xs text-ch-t3 leading-tight">
                           {opt.desc}
                         </div>
                       </button>
@@ -562,7 +562,7 @@ export default function NewSessionPicker({
                           >
                             <div className="text-xs text-ch-t1 font-semibold mb-1.5">
                               @{pc.slotName}
-                              <span className="text-[10px] text-ch-t3 font-normal ml-1">
+                              <span className="text-2xs text-ch-t3 font-normal ml-1">
                                 ({pc.slotId})
                               </span>
                             </div>
@@ -637,7 +637,7 @@ export default function NewSessionPicker({
                           </div>
                         );
                       })}
-                      <p className="text-[10px] text-ch-t3 mt-0.5 leading-tight">
+                      <p className="text-2xs text-ch-t3 mt-0.5 leading-tight">
                         PC枠の名前は GM が `@&lt;name&gt;` で呼ぶ際に使われます。
                         キャラ本名でも呼べます。NPC 名・Narrator と被ると起動時にエラーになります。
                         preset を「(キャラ既定)」のままにすると、そのキャラの

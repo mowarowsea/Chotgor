@@ -77,7 +77,7 @@ export function InlineEditor({
         }
       />
       <div className="flex gap-2 justify-end items-center">
-        {note && <p className="text-ch-t4 text-[10px] mr-auto">{note}</p>}
+        {note && <p className="text-ch-t4 text-2xs mr-auto">{note}</p>}
         <button
           onClick={onCancel}
           className="text-ch-t3 hover:text-ch-t2 text-xs px-3 py-1.5 rounded transition-colors"

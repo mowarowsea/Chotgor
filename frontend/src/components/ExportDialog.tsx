@@ -163,7 +163,7 @@ export default function ExportDialog({
               className="w-full flex items-center gap-2 px-4 py-2.5 text-ch-t3 hover:text-ch-t2 hover:bg-ch-s2/60 transition-colors text-left text-xs"
               onClick={() => setFormatOpen((o) => !o)}
             >
-              <span className="text-[10px] opacity-60">{formatOpen ? "▼" : "▶"}</span>
+              <span className="text-2xs opacity-60">{formatOpen ? "▼" : "▶"}</span>
               <span>フォーマットをカスタマイズ</span>
             </button>
             {formatOpen && (

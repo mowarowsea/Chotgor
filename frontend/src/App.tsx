@@ -661,8 +661,8 @@ export default function App() {
                 >
                   <span className="shrink-0 w-6 h-6 rounded-full bg-ch-s1 flex items-center justify-center text-ch-t2 text-xs">✦</span>
                   <div className="min-w-0 text-left">
-                    <div className="text-ch-t1 text-[13px] font-semibold truncate leading-tight">{activeScenarioSession.title}</div>
-                    <div className="text-ch-t3 text-[10px] font-mono leading-tight truncate">
+                    <div className="text-ch-t1 text-sm font-semibold truncate leading-tight">{activeScenarioSession.title}</div>
+                    <div className="text-ch-t3 text-2xs font-mono leading-tight truncate">
                       {scenarioPresetName ? `@${scenarioPresetName}` : "scenario"}
                       <span className="text-ch-t4 ml-1">▾</span>
                     </div>
@@ -681,8 +681,8 @@ export default function App() {
                   title="モデルを切り替え"
                 >
                   <CharacterAvatar characterName={charNameOf(selectedModel || activeSession?.model_id || characterName)} size={24} />
-                  <span className="text-ch-t1 text-[13px] font-semibold truncate">{selectedModel || activeSession?.model_id || characterName}</span>
-                  <span className="text-ch-t3 text-[9px] shrink-0">▾</span>
+                  <span className="text-ch-t1 text-sm font-semibold truncate">{selectedModel || activeSession?.model_id || characterName}</span>
+                  <span className="text-ch-t3 text-2xs shrink-0">▾</span>
                 </button>
                 {/* モデル切り替えメニュー（キャラ/プリセット2段選択） */}
                 {modelMenuOpen && (
@@ -695,7 +695,7 @@ export default function App() {
                 )}
               </div>
             ) : !sidebarOpen ? (
-              <span className="pointer-events-auto text-ch-t1 font-bold text-[15px]" style={{ letterSpacing: "-0.02em" }}>Chotgor</span>
+              <span className="pointer-events-auto text-ch-t1 font-bold text-base" style={{ letterSpacing: "-0.02em" }}>Chotgor</span>
             ) : null}
 
             {/* 右側ボタン群: テキスト/対面切替（1on1のみ） + テーマ切り替え + エクスポート。

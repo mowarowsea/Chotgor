@@ -79,7 +79,7 @@ function PresetButtons({
             title={`${p.provider} / ${p.model_id || "default"}`}
           >
             {p.name}
-            <span className="text-ch-t4 ml-1 font-mono text-[10px]">
+            <span className="text-ch-t4 ml-1 font-mono text-2xs">
               {p.provider}
             </span>
           </button>
@@ -227,7 +227,7 @@ export default function ScenarioSettingsModal({
           {tab === "model" && (
             <>
               <div className="flex flex-col gap-1.5">
-                <div className="text-[11px] text-ch-t3">
+                <div className="text-2xs text-ch-t3">
                   シナリオ用モデル（GM：会話本編を生成）
                 </div>
                 <PresetButtons
@@ -253,13 +253,13 @@ export default function ScenarioSettingsModal({
             <>
               {/* auto: メインのあらすじ（LLM 自動生成・追記） */}
               <div className="flex flex-col gap-1.5">
-                <div className="flex items-center justify-between text-[11px] text-ch-t3">
+                <div className="flex items-center justify-between text-2xs text-ch-t3">
                   <span>自動あらすじ（メイン。LLM が古い履歴を要約・追記）</span>
                   <div className="flex gap-2">
                     <button
                       onClick={onOpenSynopsisCreate}
                       disabled={disabled}
-                      className="text-ch-t2 hover:text-ch-t1 text-[11px] px-2 py-0.5 rounded disabled:opacity-30"
+                      className="text-ch-t2 hover:text-ch-t1 text-2xs px-2 py-0.5 rounded disabled:opacity-30"
                       style={{ border: "1px solid var(--ch-sep2)" }}
                       title="モデルを選んであらすじを作成する"
                     >
@@ -272,7 +272,7 @@ export default function ScenarioSettingsModal({
                         savingAuto ||
                         autoDraft === (synopsis?.auto ?? "")
                       }
-                      className="text-white text-[11px] font-medium px-2.5 py-0.5 rounded disabled:opacity-30"
+                      className="text-white text-2xs font-medium px-2.5 py-0.5 rounded disabled:opacity-30"
                       style={{ background: "var(--ch-accent)" }}
                       title="編集内容を保存（捏造記述を削除・修正するのに使う）"
                     >
@@ -291,7 +291,7 @@ export default function ScenarioSettingsModal({
               </div>
               {/* manual: プレイヤー手書きの補足メモ */}
               <div className="flex flex-col gap-1.5">
-                <div className="flex items-center justify-between text-[11px] text-ch-t3">
+                <div className="flex items-center justify-between text-2xs text-ch-t3">
                   <span>
                     補足メモ（手書き。自動更新では破壊されない・GM への補正指示）
                   </span>
@@ -302,7 +302,7 @@ export default function ScenarioSettingsModal({
                       savingManual ||
                       manualDraft === (synopsis?.manual ?? "")
                     }
-                    className="text-white text-[11px] font-medium px-2.5 py-0.5 rounded disabled:opacity-30"
+                    className="text-white text-2xs font-medium px-2.5 py-0.5 rounded disabled:opacity-30"
                     style={{ background: "var(--ch-accent)" }}
                   >
                     {savingManual ? "保存中…" : "保存"}

@@ -38,7 +38,7 @@ export function AttachmentGrid({ attachments }: { attachments: Attachment[] }) {
               target="_blank"
               rel="noreferrer"
               title={att.filename ?? "テキストファイル"}
-              className="rounded-md px-2 py-1 text-[11px] text-ch-t2 hover:text-ch-t1 max-w-[240px] truncate transition-colors"
+              className="rounded-md px-2 py-1 text-2xs text-ch-t2 hover:text-ch-t1 max-w-[240px] truncate transition-colors"
               style={{ border: "1px solid var(--ch-sep)" }}
             >
               📄 {att.filename ?? "テキストファイル"}

@@ -2,7 +2,7 @@
  * Chotgor Design System
  * ------------------------------------------------------------
  * ジェードグリーンのテーマ色と、同じ緑の色相の地・字（色は自作サービス共通の theme.css から）。
- * DM Sans（本文） / DM Mono（ラベル・見出し・メタ）。
+ * 字は自作サービス共通（英数字は DM Sans、ラベル・見出し・メタは JetBrains Mono、日本語は OS の字）。
  * light / dark 両対応（OS の設定に従う。切り替えは theme.css）。
  *
  * すべて `ch-` プレフィックスで名前空間化しており、旧 style.css の
@@ -44,45 +44,12 @@
    ============================================================ */
 
 /* ============================================================
-   0. WEBFONTS（セルフホスト）
+   0. WEBFONTS
    ------------------------------------------------------------
-   DM Sans / DM Mono を /static/fonts に同梱し、外部CDN(fonts.gstatic.com)
-   依存と display:swap の字体差し替えリフロー（カクつき）を排除する。
-   - DM Sans は可変フォント：1ファイルで 300〜600 を賄う（font-weight 範囲指定）。
-   - DM Mono は固定：300/400/500 を個別ファイルで定義。
-   - サブセットは latin のみ（UIは ASCII＋日本語。日本語はシステムフォントへ
-     フォールバックするため、これらの欧文フォントの対象外）。
-   - base.html で latin 主要ウェイトを preload し、初回描画前に取得を完了させる。
+   字は自作サービス共通の theme.css が持つ（英数字は DM Sans、等幅は JetBrains Mono、
+   日本語は OS の字。ファイルは /static/fonts に theme.css と並べて置く）。
+   字の大きさ（--fs-*）と角の丸み（--r-*）も theme.css の段を使う。
    ============================================================ */
-@font-face {
-  font-family: 'DM Sans';
-  font-style: normal;
-  font-weight: 300 600;
-  font-display: swap;
-  src: url(/static/fonts/dm-sans-latin.woff2) format('woff2');
-}
-@font-face {
-  font-family: 'DM Mono';
-  font-style: normal;
-  font-weight: 300;
-  font-display: swap;
-  src: url(/static/fonts/dm-mono-300-latin.woff2) format('woff2');
-}
-@font-face {
-  font-family: 'DM Mono';
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  src: url(/static/fonts/dm-mono-400-latin.woff2) format('woff2');
-}
-@font-face {
-  font-family: 'DM Mono';
-  font-style: normal;
-  font-weight: 500;
-  font-display: swap;
-  src: url(/static/fonts/dm-mono-500-latin.woff2) format('woff2');
-}
-
 /* ============================================================
    1. DESIGN TOKENS
    ============================================================ */
@@ -189,13 +156,13 @@
 
 /* タイポグラフィ・寸法は共通（テーマ非依存） */
 :root {
-  --ch-f:  'DM Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --ch-fm: 'DM Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --ch-f:  var(--font);       /* 本文（英数字は DM Sans、日本語は OS の字） */
+  --ch-fm: var(--font-mono);  /* ラベル・見出し・メタ（JetBrains Mono） */
 
-  --ch-radius-sm:   4px;
-  --ch-radius:      6px;
-  --ch-radius-md:   8px;
-  --ch-radius-lg:   12px;
+  --ch-radius-sm:   var(--r-sm);
+  --ch-radius:      var(--r-md);
+  --ch-radius-md:   var(--r-md);
+  --ch-radius-lg:   var(--r-lg);
   --ch-radius-full: 999px;
 
   --ch-shell-max: 880px;   /* 標準コンテンツ幅 */
@@ -215,7 +182,7 @@ body.ch-root {
   padding: 0;
   min-height: 100vh;
   font-family: var(--ch-f);
-  font-size: 14px;
+  font-size: var(--fs);
   line-height: 1.6;
   color: var(--ch-t);
   background: var(--ch-bg);
@@ -285,7 +252,7 @@ html::-webkit-scrollbar-track,
 .ch-nav { display: flex; align-items: center; gap: 4px; }
 .ch-nav__link {
   font-family: var(--ch-fm);
-  font-size: 11.5px;
+  font-size: var(--fs-xs);
   letter-spacing: 0.02em;
   color: var(--ch-t3);
   padding: 5px 10px;
@@ -318,7 +285,7 @@ html::-webkit-scrollbar-track,
   width: 16px;
   height: 2px;
   background: currentColor;
-  border-radius: 2px;
+  border-radius: var(--r-sm);
   transition: transform .15s ease, top .15s ease, background .15s ease;
 }
 .ch-nav-toggle__icon { position: relative; }
@@ -343,7 +310,7 @@ html::-webkit-scrollbar-track,
    ============================================================ */
 .ch-brand {
   font-family: var(--ch-f);
-  font-size: 14px;
+  font-size: var(--fs);
   font-weight: 600;
   letter-spacing: -0.005em;
   color: var(--ch-t);
@@ -352,7 +319,7 @@ html::-webkit-scrollbar-track,
 /* 小さな上ラベル（DM Mono） */
 .ch-eyebrow {
   font-family: var(--ch-fm);
-  font-size: 11px;
+  font-size: var(--fs-xs);
   letter-spacing: 0.04em;
   color: var(--ch-t3);
 }
@@ -383,7 +350,7 @@ html::-webkit-scrollbar-track,
   gap: 10px;
   margin: 0;
   font-family: var(--ch-fm);
-  font-size: 18px;
+  font-size: var(--fs-l);
   font-weight: 400;
   color: var(--ch-t);
 }
@@ -392,14 +359,14 @@ html::-webkit-scrollbar-track,
   align-self: stretch;
   width: 2px;
   background: var(--ch-a);
-  border-radius: 2px;
+  border-radius: var(--r-sm);
 }
-.ch-section-title small { font-size: 12px; color: var(--ch-t3); font-weight: 400; }
+.ch-section-title small { font-size: var(--fs-s); color: var(--ch-t3); font-weight: 400; }
 
 /* 散文（イタリックの説明文） */
 .ch-prose {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--fs);
   font-style: italic;
   line-height: 1.75;
   color: var(--ch-t2);
@@ -407,7 +374,7 @@ html::-webkit-scrollbar-track,
 
 .ch-meta {
   font-family: var(--ch-fm);
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--ch-t3);
   letter-spacing: 0.02em;
 }
@@ -424,7 +391,7 @@ html::-webkit-scrollbar-track,
   justify-content: center;
   gap: 6px;
   font-family: var(--ch-f);
-  font-size: 12px;
+  font-size: var(--fs-s);
   font-weight: 500;
   line-height: 1.4;
   padding: 6px 14px;
@@ -487,8 +454,8 @@ html::-webkit-scrollbar-track,
 .ch-btn--danger { color: var(--ch-danger); background: var(--ch-face); border-color: var(--ch-line); }
 .ch-btn--danger:hover { color: var(--ch-danger); background: var(--ch-danger-bg); border-color: var(--ch-danger); }
 
-.ch-btn--sm { font-size: 11px; padding: 4px 10px; }
-.ch-btn--xs { font-size: 10px; padding: 2px 8px; }
+.ch-btn--sm { font-size: var(--fs-xs); padding: 4px 10px; }
+.ch-btn--xs { font-size: var(--fs-xs); padding: 2px 8px; }
 
 /* アイコンボタン（テーマトグルなど） */
 .ch-iconbtn {
@@ -502,7 +469,7 @@ html::-webkit-scrollbar-track,
   background: var(--ch-face);
   box-shadow: var(--ch-face-shadow);
   color: var(--ch-t);
-  font-size: 13px;
+  font-size: var(--fs);
   line-height: 1;
   cursor: pointer;
   transition: background .15s, color .15s, border-color .15s;
@@ -531,7 +498,7 @@ html::-webkit-scrollbar-track,
   align-items: center;
   gap: 5px;
   font-family: var(--ch-fm);
-  font-size: 10px;
+  font-size: var(--fs-xs);
   letter-spacing: 0.06em;
   padding: 2px 9px;
   border-radius: var(--ch-radius-full);
@@ -549,7 +516,7 @@ html::-webkit-scrollbar-track,
   display: inline-flex;
   align-items: center;
   font-family: var(--ch-fm);
-  font-size: 10px;
+  font-size: var(--fs-xs);
   letter-spacing: 0.02em;
   color: var(--ch-t3);
   padding: 2px 7px;
@@ -562,7 +529,7 @@ html::-webkit-scrollbar-track,
   display: inline-flex;
   align-items: center;
   font-family: var(--ch-fm);
-  font-size: 10px;
+  font-size: var(--fs-xs);
   letter-spacing: 0.03em;
   padding: 2px 8px;
   border-radius: var(--ch-radius-full);
@@ -586,18 +553,18 @@ html::-webkit-scrollbar-track,
 /* ラベル（フォーム見出し・ログ詳細行ラベル等、全ページ共通の唯一のラベル） */
 .ch-label {
   font-family: var(--ch-fm);
-  font-size: 11px;
+  font-size: var(--fs-xs);
   letter-spacing: 0.03em;
   color: var(--ch-t2);
 }
-.ch-hint { font-size: 11px; color: var(--ch-t3); font-style: italic; }
+.ch-hint { font-size: var(--fs-xs); color: var(--ch-t3); font-style: italic; }
 
 .ch-input,
 .ch-textarea,
 .ch-select {
   width: 100%;
   font-family: var(--ch-f);
-  font-size: 13px;
+  font-size: var(--fs);
   color: var(--ch-t);
   background: var(--ch-bg-s);
   border: 1px solid var(--ch-sep);
@@ -618,7 +585,7 @@ html::-webkit-scrollbar-track,
 
 .ch-textarea { resize: vertical; min-height: 96px; line-height: 1.65; }
 .ch-input--mono,
-.ch-textarea--mono { font-family: var(--ch-fm); font-size: 12.5px; }
+.ch-textarea--mono { font-family: var(--ch-fm); font-size: var(--fs-s); }
 
 .ch-select {
   appearance: none;
@@ -661,7 +628,7 @@ html::-webkit-scrollbar-track,
 }
 .ch-segment__item {
   font-family: var(--ch-fm);
-  font-size: 11px;
+  font-size: var(--fs-xs);
   padding: 4px 12px;
   border-radius: var(--ch-radius-sm);
   color: var(--ch-t3);
@@ -693,7 +660,7 @@ html::-webkit-scrollbar-track,
   border-radius: var(--ch-radius-sm);
   border: 1px solid;
   font-family: var(--ch-fm);
-  font-size: 10px;
+  font-size: var(--fs-xs);
   color: var(--ch-t3);
   transition: box-shadow .15s;
   /* dark 既定。light は末尾の @media で上書きする。 */
@@ -749,7 +716,7 @@ html::-webkit-scrollbar-track,
   padding-bottom: 14px;
   border-bottom: 1px solid var(--ch-sep);
 }
-.ch-filters { display: flex; flex-wrap: wrap; gap: 22px; font-family: var(--ch-fm); font-size: 11.5px; letter-spacing: 0.03em; }
+.ch-filters { display: flex; flex-wrap: wrap; gap: 22px; font-family: var(--ch-fm); font-size: var(--fs-xs); letter-spacing: 0.03em; }
 .ch-filter {
   display: inline-flex;
   align-items: baseline;
@@ -762,7 +729,7 @@ html::-webkit-scrollbar-track,
 }
 .ch-filter:hover { color: var(--ch-t2); }
 .ch-filter.is-active { color: var(--ch-t); border-bottom-color: var(--ch-a); }
-.ch-filter__count { font-size: 10px; color: var(--ch-t3); }
+.ch-filter__count { font-size: var(--fs-xs); color: var(--ch-t3); }
 
 /* ============================================================
    LIST — 区切り線ベースの行リスト（characters 等）
@@ -814,7 +781,7 @@ html::-webkit-scrollbar-track,
 }
 .ch-row__id {
   font-family: var(--ch-fm);
-  font-size: 10.5px;
+  font-size: var(--fs-xs);
   letter-spacing: 0.02em;
   color: var(--ch-t3);
   margin-bottom: 8px;
@@ -824,7 +791,7 @@ html::-webkit-scrollbar-track,
 }
 .ch-row__excerpt {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--fs);
   font-style: italic;
   line-height: 1.7;
   color: var(--ch-t2);
@@ -842,7 +809,7 @@ html::-webkit-scrollbar-track,
   gap: 6px;
   min-width: 140px;
   font-family: var(--ch-fm);
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--ch-t3);
   text-align: right;
 }
@@ -874,14 +841,14 @@ html::-webkit-scrollbar-track,
 .ch-memitem__date {
   margin-left: auto;
   font-family: var(--ch-fm);
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--ch-t3);
 }
 
 /* 本文 */
 .ch-memitem__content {
   margin: 0 0 12px;
-  font-size: 14px;
+  font-size: var(--fs);
   line-height: 1.75;
   color: var(--ch-t);
   white-space: pre-wrap;
@@ -902,7 +869,7 @@ html::-webkit-scrollbar-track,
   align-items: center;
   gap: 4px 14px;
   font-family: var(--ch-fm);
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--ch-t3);
 }
 .ch-imp { display: inline-flex; align-items: baseline; gap: 3px; }
@@ -914,8 +881,8 @@ html::-webkit-scrollbar-track,
 /* クリックで詳細へ飛ぶ記憶/スレッド行（working memory 等） */
 .ch-memitem--link { cursor: pointer; transition: background .15s; }
 .ch-memitem--link:hover { background: var(--ch-sep); }
-.ch-memitem__title { margin: 0 0 8px; font-size: 15px; font-weight: 500; color: var(--ch-t); }
-.ch-memitem__sub { margin: 0 0 12px; font-size: 13px; line-height: 1.6; color: var(--ch-t2); opacity: 0.75; }
+.ch-memitem__title { margin: 0 0 8px; font-size: var(--fs-l); font-weight: 500; color: var(--ch-t); }
+.ch-memitem__sub { margin: 0 0 12px; font-size: var(--fs); line-height: 1.6; color: var(--ch-t2); opacity: 0.75; }
 /* 自由テキストのバッジ（atmosphere など）は折り返しを許可 */
 .ch-badge--wrap { white-space: normal; }
 
@@ -928,7 +895,7 @@ html::-webkit-scrollbar-track,
   align-items: center;
   gap: 8px;
   font-family: var(--ch-fm);
-  font-size: 11.5px;
+  font-size: var(--fs-xs);
   letter-spacing: 0.02em;
   color: var(--ch-t2);
   cursor: pointer;
@@ -942,12 +909,12 @@ html::-webkit-scrollbar-track,
 .ch-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: var(--fs);
 }
 .ch-table thead th {
   text-align: left;
   font-family: var(--ch-fm);
-  font-size: 10px;
+  font-size: var(--fs-xs);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--ch-t3);
@@ -990,7 +957,7 @@ html::-webkit-scrollbar-track,
   padding: 12px 14px;
   border: 1px solid var(--ch-sep2);
   border-radius: var(--ch-radius-md);
-  font-size: 13px;
+  font-size: var(--fs);
   line-height: 1.6;
   margin-bottom: 18px;
 }
@@ -1075,13 +1042,13 @@ html::-webkit-scrollbar-track,
   align-items: center;
   justify-content: center;
   font-family: var(--ch-fm);
-  font-size: 14px;
+  font-size: var(--fs);
   color: var(--ch-t3);
   overflow: hidden;
 }
 .ch-card__title {
   font-family: var(--ch-f);
-  font-size: 14px;
+  font-size: var(--fs);
   font-weight: 500;
   color: var(--ch-t);
   flex: 1;
@@ -1092,7 +1059,7 @@ html::-webkit-scrollbar-track,
 }
 .ch-card__meta {
   font-family: var(--ch-fm);
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--ch-t3);
   line-height: 1.5;
   display: -webkit-box;
@@ -1110,7 +1077,7 @@ html::-webkit-scrollbar-track,
   min-height: 96px;
   color: var(--ch-t3);
   font-family: var(--ch-fm);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 .ch-card--add:hover { color: var(--ch-a); border-color: var(--ch-a); }
 
@@ -1156,7 +1123,7 @@ html::-webkit-scrollbar-track,
 .ch-modal__title {
   flex: 1;
   font-family: var(--ch-f);
-  font-size: 14px;
+  font-size: var(--fs);
   font-weight: 500;
   color: var(--ch-t);
   margin: 0;
@@ -1165,7 +1132,7 @@ html::-webkit-scrollbar-track,
   background: none;
   border: none;
   color: var(--ch-t3);
-  font-size: 18px;
+  font-size: var(--fs-l);
   cursor: pointer;
   padding: 0 4px;
   line-height: 1;
@@ -1211,7 +1178,7 @@ html::-webkit-scrollbar-track,
 }
 .ch-hero__count {
   font-family: var(--ch-f);
-  font-size: 17px;
+  font-size: var(--fs-l);
   font-weight: 400;
   color: var(--ch-a);
   letter-spacing: 0.01em;
@@ -1231,7 +1198,7 @@ html::-webkit-scrollbar-track,
 .ch-footnote {
   margin-top: 48px;
   text-align: center;
-  font-size: 12px;
+  font-size: var(--fs-s);
   font-style: italic;
   line-height: 1.8;
   color: var(--ch-t3);
@@ -1271,7 +1238,7 @@ html::-webkit-scrollbar-track,
     width: 100%;
     gap: 2px;
   }
-  .ch-topbar__right .ch-nav__link { padding: 9px 10px; font-size: 13px; }
+  .ch-topbar__right .ch-nav__link { padding: 9px 10px; font-size: var(--fs); }
 
   /* 行を 2 カラム化（アバター + 本文）、メタは本文下に回す */
   .ch-row {
@@ -1282,7 +1249,7 @@ html::-webkit-scrollbar-track,
   }
   .ch-row__avatar { width: 52px; height: 52px; grid-row: 1 / span 2; }
   .ch-row__avatar--ph { font-size: 20px; }
-  .ch-row__name { font-size: 18px; }
+  .ch-row__name { font-size: var(--fs-l); }
   .ch-row__meta {
     grid-column: 2 / 3;
     flex-direction: row;
@@ -1357,7 +1324,7 @@ html::-webkit-scrollbar-track,
   flex-wrap: wrap;
   gap: 4px 16px;
   font-family: var(--ch-fm);
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--ch-t3);
 }
 .ch-pagehead__meta strong { color: var(--ch-t2); font-weight: 500; }
@@ -1393,14 +1360,14 @@ html::-webkit-scrollbar-track,
   line-height: 1;
   color: var(--ch-t);
 }
-.ch-chapter__title small { font-family: var(--ch-f); font-size: 14px; font-weight: 400; color: var(--ch-t3); letter-spacing: 0; }
+.ch-chapter__title small { font-family: var(--ch-f); font-size: var(--fs); font-weight: 400; color: var(--ch-t3); letter-spacing: 0; }
 
 /* ============================================================
    SECTION — | 見出し付きフォームセクション
    ============================================================ */
 .ch-section { margin-bottom: 40px; }
 .ch-section__head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
-.ch-section__desc { margin: 4px 0 0; font-size: 12px; font-style: italic; color: var(--ch-t3); }
+.ch-section__desc { margin: 4px 0 0; font-size: var(--fs-s); font-style: italic; color: var(--ch-t3); }
 
 /* 折りたたみ可能セクション（<details> ベース・JS不要）。
    summary が ch-section__head を兼ねる。低頻度項目は既定で open 属性を外して閉じておく。 */
@@ -1420,7 +1387,7 @@ html::-webkit-scrollbar-track,
 .ch-section--collapsible > summary.ch-section__head::after {
   content: "▸";
   flex-shrink: 0;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--ch-t3);
   transition: transform .15s;
 }
@@ -1434,7 +1401,7 @@ html::-webkit-scrollbar-track,
   display: flex;
   align-items: center;
   gap: 9px;
-  font-size: 13px;
+  font-size: var(--fs);
   color: var(--ch-t);
   cursor: pointer;
 }
@@ -1445,7 +1412,7 @@ html::-webkit-scrollbar-track,
   cursor: pointer;
   flex-shrink: 0;
 }
-.ch-check__note { color: var(--ch-t3); font-size: 11px; }
+.ch-check__note { color: var(--ch-t3); font-size: var(--fs-xs); }
 
 /* トグル行（ラベル左・スイッチ右、区切り線つき） */
 .ch-switchlist { display: flex; flex-direction: column; }
@@ -1460,8 +1427,8 @@ html::-webkit-scrollbar-track,
 }
 .ch-switch-row:last-child { border-bottom: none; }
 .ch-switch-row__text { min-width: 0; }
-.ch-switch-row__label { font-size: 13px; color: var(--ch-t); }
-.ch-switch-row__note { display: block; margin-top: 2px; font-size: 11px; color: var(--ch-t3); }
+.ch-switch-row__label { font-size: var(--fs); color: var(--ch-t); }
+.ch-switch-row__note { display: block; margin-top: 2px; font-size: var(--fs-xs); color: var(--ch-t3); }
 
 /* ============================================================
    SCHEDULE — 生活時間割エディタ（availability_schedule）
@@ -1480,7 +1447,7 @@ html::-webkit-scrollbar-track,
   gap: 10px;
   margin-bottom: 6px;
 }
-.ch-schedule__dayname { font-size: 13px; color: var(--ch-t); min-width: 2.5em; }
+.ch-schedule__dayname { font-size: var(--fs); color: var(--ch-t); min-width: 2.5em; }
 .ch-schedule__blocks { display: flex; flex-direction: column; gap: 6px; }
 .ch-schedule__block {
   display: flex;
@@ -1525,7 +1492,7 @@ html::-webkit-scrollbar-track,
   border: 1px dashed var(--ch-sep);
   color: var(--ch-t4);
   font-family: var(--ch-fm);
-  font-size: 11px;
+  font-size: var(--fs-xs);
 }
 
 /* ============================================================
@@ -1576,11 +1543,11 @@ html::-webkit-scrollbar-track,
   width: 100%;
   max-width: 420px;
 }
-.crop-modal-card h3 { margin: 0 0 16px; font-family: var(--ch-fm); font-size: 15px; font-weight: 400; color: var(--ch-t); }
+.crop-modal-card h3 { margin: 0 0 16px; font-family: var(--ch-fm); font-size: var(--fs-l); font-weight: 400; color: var(--ch-t); }
 .crop-container { width: 100%; height: 320px; background: var(--ch-bg-s); border-radius: var(--ch-radius-md); overflow: hidden; }
 .crop-container img { display: block; max-width: 100%; }
 .crop-zoom-row { display: flex; align-items: center; gap: 10px; margin: 16px 0; }
-.crop-zoom-label { font-family: var(--ch-fm); font-size: 11px; color: var(--ch-t3); }
+.crop-zoom-label { font-family: var(--ch-fm); font-size: var(--fs-xs); color: var(--ch-t3); }
 .crop-zoom-slider { flex: 1; accent-color: var(--ch-a); }
 .crop-modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
@@ -1594,7 +1561,7 @@ html::-webkit-scrollbar-track,
   border-radius: var(--ch-radius-md);
   background: var(--ch-bg-s);
   font-family: var(--ch-fm);
-  font-size: 11.5px;
+  font-size: var(--fs-xs);
   line-height: 1.9;
   color: var(--ch-t3);
 }
@@ -1626,7 +1593,7 @@ html::-webkit-scrollbar-track,
 }
 .ch-autosave-note {
   font-family: var(--ch-fm);
-  font-size: 11px;
+  font-size: var(--fs-xs);
   font-style: italic;
   color: var(--ch-t3);
   margin: 0 0 24px;
@@ -1641,7 +1608,7 @@ html::-webkit-scrollbar-track,
   padding: 7px 14px;
   border-radius: var(--ch-radius-md);
   font-family: var(--ch-fm);
-  font-size: 11.5px;
+  font-size: var(--fs-xs);
   border: 1px solid var(--ch-sep2);
   background: var(--ch-bg-s);
   color: var(--ch-t);
@@ -1673,7 +1640,7 @@ html::-webkit-scrollbar-track,
   display: inline-block;
   width: 10px;
   height: 10px;
-  border-radius: 3px;
+  border-radius: var(--r-sm);
   margin: 0 4px 0 8px;
 }
 
@@ -1704,7 +1671,7 @@ html::-webkit-scrollbar-track,
   gap: 12px;
   margin-bottom: 6px;
   font-family: var(--ch-fm);
-  font-size: 12px;
+  font-size: var(--fs-s);
   color: var(--ch-t2);
 }
 .ch-viz-tip {
@@ -1716,7 +1683,7 @@ html::-webkit-scrollbar-track,
   border: 1px solid var(--ch-sep2);
   border-radius: var(--ch-radius);
   font-family: var(--ch-fm);
-  font-size: 11.5px;
+  font-size: var(--fs-xs);
   color: var(--ch-t);
   box-shadow: var(--ch-shadow);
   pointer-events: none;
@@ -1733,7 +1700,7 @@ html::-webkit-scrollbar-track,
 }
 .ch-viz-cal__label {
   font-family: var(--ch-fm);
-  font-size: 11.5px;
+  font-size: var(--fs-xs);
   color: var(--ch-t3);
   text-align: right;
 }
@@ -1749,10 +1716,10 @@ html::-webkit-scrollbar-track,
   top: 2px;
   transform: translateX(-50%);
   font-family: var(--ch-fm);
-  font-size: 9.5px;
+  font-size: var(--fs-xs);
   color: var(--ch-t4);
 }
-.ch-viz-cal__entry { position: absolute; top: 5px; height: 14px; min-width: 3px; border-radius: 3px; }
+.ch-viz-cal__entry { position: absolute; top: 5px; height: 14px; min-width: 3px; border-radius: var(--r-sm); }
 .ch-viz-cal__entry--seed { background: transparent !important; border: 1.5px dashed var(--ch-viz-3); }
 .ch-viz-cal__scene {
   position: absolute;
@@ -1768,7 +1735,7 @@ html::-webkit-scrollbar-track,
   bottom: 1px;
   transform: translateX(-50%);
   font-family: var(--ch-fm);
-  font-size: 9px;
+  font-size: var(--fs-xs);
   line-height: 1;
 }
 .ch-viz-cal__now { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--ch-danger); }
@@ -1798,7 +1765,7 @@ html::-webkit-scrollbar-track,
 }
 .log-type-tab {
   font-family: var(--ch-fm);
-  font-size: 11.5px;
+  font-size: var(--fs-xs);
   letter-spacing: 0.03em;
   color: var(--ch-t3);
   text-decoration: none;
@@ -1840,7 +1807,7 @@ html::-webkit-scrollbar-track,
   overflow: hidden;
   cursor: pointer;
   font-family: var(--ch-fm);
-  font-size: 12px;
+  font-size: var(--fs-s);
   color: var(--ch-t2);
   list-style: none;
 }
@@ -1854,7 +1821,7 @@ html::-webkit-scrollbar-track,
 .log-toggle-icon {
   display: inline-block;
   width: 10px;
-  font-size: 9px;
+  font-size: var(--fs-xs);
   color: var(--ch-t3);
   transition: transform .15s;
 }
@@ -1874,7 +1841,7 @@ details[open] > summary > .log-toggle-icon { transform: rotate(90deg); }
   min-width: 0;
   color: var(--ch-t2);
   font-family: var(--ch-f);
-  font-size: 12.5px;
+  font-size: var(--fs-s);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1903,7 +1870,7 @@ details[open] > summary > .log-toggle-icon { transform: rotate(90deg); }
   padding: 0;
   max-height: 16rem;
   overflow-y: auto;
-  font-size: 13px;
+  font-size: var(--fs);
   line-height: 1.7;
   color: var(--ch-t);
   white-space: pre-wrap;
@@ -1923,7 +1890,7 @@ details[open] > summary > .log-toggle-icon { transform: rotate(90deg); }
   padding-top: 16px;
   border-top: 1px solid var(--ch-sep);
   font-family: var(--ch-fm);
-  font-size: 11.5px;
+  font-size: var(--fs-xs);
   color: var(--ch-t3);
 }
 
@@ -1938,7 +1905,7 @@ details[open] > summary > .log-toggle-icon { transform: rotate(90deg); }
 .log-tool-header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .log-file-link, .log-raw-link {
   font-family: var(--ch-fm);
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--ch-t3);
   text-decoration: none;
   border-bottom: 1px solid transparent;
@@ -1949,10 +1916,10 @@ details[open] > summary > .log-toggle-icon { transform: rotate(90deg); }
 /* ツールタグ一覧（inscribe/carve 等のマーカー） */
 .log-tag-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 .log-tag-item { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.log-tag-meta { font-family: var(--ch-fm); font-size: 10.5px; color: var(--ch-t3); }
+.log-tag-meta { font-family: var(--ch-fm); font-size: var(--fs-xs); color: var(--ch-t3); }
 .log-tag-preview {
   flex-basis: 100%;
-  font-size: 12px;
+  font-size: var(--fs-s);
   line-height: 1.6;
   color: var(--ch-t2);
   white-space: pre-wrap;
@@ -1962,7 +1929,7 @@ details[open] > summary > .log-toggle-icon { transform: rotate(90deg); }
 .log-inline-body { margin-top: 8px; }
 .log-inline-pre {
   font-family: var(--ch-fm);
-  font-size: 11.5px;
+  font-size: var(--fs-xs);
   line-height: 1.6;
   color: var(--ch-t2);
   background: var(--ch-code-bg);
@@ -1975,7 +1942,7 @@ details[open] > summary > .log-toggle-icon { transform: rotate(90deg); }
   min-width: 0;
 }
 .log-inline-pre .jk { color: var(--ch-mem-user); }
-.log-inline-pre mark.jv { background: var(--ch-a-soft); color: var(--ch-a); border-radius: 3px; padding: 0 2px; }
+.log-inline-pre mark.jv { background: var(--ch-a-soft); color: var(--ch-a); border-radius: var(--r-sm); padding: 0 2px; }
 
 /* 思考（Reasoning）ブロック */
 /* 旧 surface-2 の地色をテーマ追従の沈み色に置換（ツールブロックと統一） */
@@ -1991,13 +1958,13 @@ details[open] > summary > .log-toggle-icon { transform: rotate(90deg); }
   align-items: center;
   gap: 8px;
   font-family: var(--ch-fm);
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--ch-t3);
   cursor: pointer;
   list-style: none;
 }
 .log-reasoning-content { margin-top: 8px; }
-.log-translation-result { margin-top: 8px; font-family: var(--ch-fm); font-size: 12px; color: var(--ch-t2); }
+.log-translation-result { margin-top: 8px; font-family: var(--ch-fm); font-size: var(--fs-s); color: var(--ch-t2); }
 
 /* 試行履歴アコーディオン */
 .log-attempts-accordion { display: flex; flex-direction: column; gap: 8px; }
@@ -2014,7 +1981,7 @@ details[open] > summary > .log-toggle-icon { transform: rotate(90deg); }
   padding: 8px 12px;
   cursor: pointer;
   font-family: var(--ch-fm);
-  font-size: 11.5px;
+  font-size: var(--fs-xs);
   color: var(--ch-t2);
   background: var(--ch-bg-s);
   list-style: none;
@@ -2045,7 +2012,7 @@ details[open] > summary > .log-toggle-icon { transform: rotate(90deg); }
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: var(--fs-s);
   color: var(--ch-t2);
 }
 
@@ -2054,7 +2021,7 @@ details[open] > summary > .log-toggle-icon { transform: rotate(90deg); }
   padding: 12px 14px;
   border: 1px solid var(--ch-sep2);
   border-radius: var(--ch-radius-md);
-  font-size: 12.5px;
+  font-size: var(--fs-s);
   line-height: 1.7;
   margin-bottom: 20px;
 }
@@ -2112,7 +2079,7 @@ details[open] > summary > .log-toggle-icon { transform: rotate(90deg); }
   height: 15px;
   padding: 0;
   font-family: var(--ch-fm);
-  font-size: 10px;
+  font-size: var(--fs-xs);
   line-height: 1;
   color: var(--ch-t3);
   background: transparent;
@@ -2142,7 +2109,7 @@ details[open] > summary > .log-toggle-icon { transform: rotate(90deg); }
   overscroll-behavior: contain;
   padding: 10px 12px;
   font-family: var(--ch-f);
-  font-size: 11.5px;
+  font-size: var(--fs-xs);
   font-style: normal;
   font-weight: 400;
   line-height: 1.75;
@@ -2169,7 +2136,7 @@ details[open] > summary > .log-toggle-icon { transform: rotate(90deg); }
 
 .ch-help__body code {
   font-family: var(--ch-fm);
-  font-size: 10.5px;
+  font-size: var(--fs-xs);
   color: var(--ch-a);
   background: var(--ch-code-bg);
   border-radius: var(--ch-radius-sm);

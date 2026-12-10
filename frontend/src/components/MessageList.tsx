@@ -195,7 +195,7 @@ export default function MessageList({
             {hasOlderMessages && (
                 <div
                     ref={topSentinelRef}
-                    className="text-ch-t4 text-[11px] min-h-[20px] flex items-center justify-center"
+                    className="text-ch-t4 text-2xs min-h-[20px] flex items-center justify-center"
                 >
                     {loadingOlderMessages && <span className="animate-pulse">読み込み中...</span>}
                 </div>

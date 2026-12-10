@@ -221,7 +221,7 @@ function GMBubbleRowImpl({
       underAvatar={editPencil}
       nameSuffix={
         is_known === false ? (
-          <span className="text-[10px] text-ch-t4">(ephemeral)</span>
+          <span className="text-2xs text-ch-t4">(ephemeral)</span>
         ) : undefined
       }
       style={{ contentVisibility: "auto", containIntrinsicSize: "auto 130px" }}
@@ -333,7 +333,7 @@ export function SynopsisDivider() {
   return (
     <div className="flex items-center gap-3 -my-1 select-none" aria-hidden>
       <div className="flex-1 h-px" style={{ background: "var(--ch-sep2)" }} />
-      <span className="text-[10px] text-ch-t4 flex items-center gap-1 whitespace-nowrap">
+      <span className="text-2xs text-ch-t4 flex items-center gap-1 whitespace-nowrap">
         <svg
           width="11"
           height="11"

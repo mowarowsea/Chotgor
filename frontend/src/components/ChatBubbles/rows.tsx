@@ -81,7 +81,7 @@ export function CharacterMessageRow({
       </div>
       <div className="flex-1 min-w-0">
         {/* 名前行: キャラクター名 + 補足。アバター上端と揃う。 */}
-        <div className="flex items-center gap-1.5 flex-wrap mb-1 text-[11px]">
+        <div className="flex items-center gap-1.5 flex-wrap mb-1 text-2xs">
           <span className="font-semibold text-ch-t2">{name}</span>
           {nameSuffix}
         </div>
@@ -250,7 +250,7 @@ function UserBubbleImpl({
       {...rowProps}
     >
       {/* ユーザー名ラベル */}
-      <span className="text-[11px] text-ch-t4 pr-1">{userName}</span>
+      <span className="text-2xs text-ch-t4 pr-1">{userName}</span>
 
       {/* 添付 */}
       {attachments && attachments.length > 0 && <AttachmentGrid attachments={attachments} />}

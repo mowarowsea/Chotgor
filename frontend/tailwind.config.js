@@ -14,9 +14,26 @@ module.exports = {
   darkMode: ["selector", "[data-dark]"],
   theme: {
     extend: {
+      /* 字・字の大きさ・角の丸みは自作サービス共通の theme.css の段（--font・--fs-*・--r-*）へ寄せる。
+         字の大きさは 4 段: 2xs=いちばん小さい字 / xs=補足 / sm=本文 / base=見出し。
+         角は 3 段: rounded・sm=小部品 / md・lg=ボタン・入力欄 / xl・2xl=カード・面。 */
       fontFamily: {
-        sans: ["DM Sans", "system-ui", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "sans-serif"],
-        mono: ["DM Mono", "ui-monospace", "SFMono-Regular", "Menlo", "monospace"],
+        sans: ["var(--font)"],
+        mono: ["var(--font-mono)"],
+      },
+      fontSize: {
+        "2xs": ["var(--fs-xs)", "1rem"],
+        xs: ["var(--fs-s)", "1rem"],
+        sm: ["var(--fs)", "1.25rem"],
+        base: ["var(--fs-l)", "1.5rem"],
+      },
+      borderRadius: {
+        DEFAULT: "var(--r-sm)",
+        sm: "var(--r-sm)",
+        md: "var(--r-md)",
+        lg: "var(--r-md)",
+        xl: "var(--r-lg)",
+        "2xl": "var(--r-lg)",
       },
       colors: {
         /* Chotgor デザインシステム：ジェード緑のテーマ色（色は自作サービス共通の theme.css から）。

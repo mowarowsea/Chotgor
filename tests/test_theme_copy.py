@@ -16,6 +16,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 KIT_THEME = ROOT.parent / "platform-kit" / "theme" / "theme.css"
+# theme.css が読み込む字（platform-kit の src/drift.ts の THEME_FONTS と同じ）
+THEME_FONTS = ["dm-sans-latin-wght.woff2", "jetbrains-mono-latin-wght.woff2"]
 COPIES = [
     ROOT / "backend" / "static" / "theme.css",
     ROOT / "frontend" / "src" / "theme.css",
@@ -35,3 +37,15 @@ def test_theme_copy_matches_platform_kit(copy: Path) -> None:
         f"共通の配色の写しが本体とずれています: {copy}\n"
         f"本体 {KIT_THEME} を直してから写し直す（写しを直接いじらない）"
     )
+
+
+@pytest.mark.parametrize("copy", COPIES, ids=lambda p: str(p.relative_to(ROOT)))
+def test_theme_fonts_match_platform_kit(copy: Path) -> None:
+    """theme.css が url(fonts/...) で読む字のファイルも、theme.css の隣の fonts/ に本体と同じ物がある。"""
+    if not KIT_THEME.exists():
+        pytest.skip("platform-kit が手元に無いので比べない")
+    for font in THEME_FONTS:
+        real = KIT_THEME.parent / "fonts" / font
+        mine = copy.parent / "fonts" / font
+        assert mine.exists(), f"共通の字の写しがありません: {mine}（{real} を写す）"
+        assert mine.read_bytes() == real.read_bytes(), f"共通の字の写しが本体とずれています: {mine}"

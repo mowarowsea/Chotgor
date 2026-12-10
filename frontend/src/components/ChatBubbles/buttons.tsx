@@ -290,11 +290,11 @@ export function VariantNav({
   const btn =
     "text-ch-t3 hover:text-ch-t2 disabled:opacity-25 disabled:hover:text-ch-t3 transition-colors px-1 py-0.5 leading-none";
   return (
-    <div className="flex items-center gap-1 text-[11px] select-none">
+    <div className="flex items-center gap-1 text-2xs select-none">
       <button onClick={() => void run(onPrev)} disabled={busy || index <= 1} title="前のレスポンス" className={btn}>
         ◀
       </button>
-      <span className="text-ch-t4 font-mono text-[10px]">
+      <span className="text-ch-t4 font-mono text-2xs">
         {index}/{count}
       </span>
       <button onClick={() => void run(onNext)} disabled={busy || index >= count} title="次のレスポンス" className={btn}>

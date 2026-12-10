@@ -147,7 +147,7 @@ export function MessageActionBar({
         {revealed && <CopyButton text={copyText} />}
         {elapsedMs !== undefined && (
           <span
-            className="text-[10px] text-ch-t4 font-mono px-1 select-none"
+            className="text-2xs text-ch-t4 font-mono px-1 select-none"
             title="モデルへリクエストしてから応答完了までの時間"
           >
             {formatElapsed(elapsedMs)}
@@ -156,16 +156,16 @@ export function MessageActionBar({
         {logMessageId && (
           <button
             onClick={handleLogToggle}
-            className="flex items-center gap-1.5 text-[11px] text-ch-t4 hover:text-ch-t3 transition-colors p-1 rounded"
+            className="flex items-center gap-1.5 text-2xs text-ch-t4 hover:text-ch-t3 transition-colors p-1 rounded"
           >
-            <span className="text-[9px] opacity-50">{logExpanded ? "▼" : "▶"}</span>
+            <span className="text-2xs opacity-50">{logExpanded ? "▼" : "▶"}</span>
             <span>ログ</span>
-            {loading && <span className="animate-pulse text-[10px]">…</span>}
+            {loading && <span className="animate-pulse text-2xs">…</span>}
             {entry?.has_error && (
-              <span className="text-red-400 text-[10px] font-medium">⚠ エラー</span>
+              <span className="text-red-400 text-2xs font-medium">⚠ エラー</span>
             )}
             {!loading && allTagCls.map((cls, i) => (
-              <span key={i} className={`px-1 py-0.5 rounded text-[9px] ${TAG_COLORS[cls] ?? TAG_COLORS["tag-unknown"]}`}>
+              <span key={i} className={`px-1 py-0.5 rounded text-2xs ${TAG_COLORS[cls] ?? TAG_COLORS["tag-unknown"]}`}>
                 {allTags.find((t) => t.meta.cls === cls)?.meta.label ?? cls}
               </span>
             ))}
@@ -195,10 +195,10 @@ export function MessageActionBar({
       {logMessageId && logExpanded && (
         <div className="pt-1.5 mt-1 space-y-1.5" style={{ borderTop: "1px solid var(--ch-sep)" }}>
           {loading && (
-            <div className="text-ch-t4 text-[11px] animate-pulse px-1">読み込み中...</div>
+            <div className="text-ch-t4 text-2xs animate-pulse px-1">読み込み中...</div>
           )}
           {!loading && !entry && (
-            <div className="text-ch-t4 text-[11px] px-1">ログを取得できませんでした</div>
+            <div className="text-ch-t4 text-2xs px-1">ログを取得できませんでした</div>
           )}
           {entry && (
             <>
@@ -222,7 +222,7 @@ export function MessageActionBar({
               {warnings.length > 0 && (
                 <div className="space-y-0.5">
                   {warnings.map((w, i) => (
-                    <div key={i} className="text-amber-400 text-[10px] flex gap-1.5 items-start">
+                    <div key={i} className="text-amber-400 text-2xs flex gap-1.5 items-start">
                       <span className="shrink-0">⚠</span>
                       <span className="break-all">{w.tag}: {w.message}</span>
                     </div>
@@ -232,7 +232,7 @@ export function MessageActionBar({
 
               {/* tool_calls・実行イベントタグ・warnings がいずれもない場合 */}
               {toolCalls.length === 0 && eventTags.length === 0 && warnings.length === 0 && (
-                <div className="text-ch-t4 text-[11px] px-1">ツール呼び出しなし</div>
+                <div className="text-ch-t4 text-2xs px-1">ツール呼び出しなし</div>
               )}
             </>
           )}

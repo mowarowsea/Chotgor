@@ -787,7 +787,7 @@
 
         {% if character %}
         {# キャラクターUUID（DBを見に行かずに参照できるよう小さく表示） #}
-        <p style="margin-top:10px;font-family:var(--ch-fm);font-size:10px;color:var(--ch-t4);user-select:all">uuid: {{ character.id }}</p>
+        <p style="margin-top:10px;font-family:var(--ch-fm);font-size:var(--fs-xs);color:var(--ch-t4);user-select:all">uuid: {{ character.id }}</p>
         {% endif %}
     </form>
 

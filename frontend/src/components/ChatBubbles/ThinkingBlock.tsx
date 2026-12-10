@@ -135,13 +135,13 @@ function CollapsibleAuxBlock({
           className="flex-1 flex items-center gap-1.5 px-3 py-1.5 text-ch-t3 hover:text-ch-t2 transition-colors text-left"
           onClick={() => setExpanded((e) => !e)}
         >
-          <span className="text-[9px] opacity-50">{expanded ? "▼" : "▶"}</span>
+          <span className="text-2xs opacity-50">{expanded ? "▼" : "▶"}</span>
           <span className="tracking-wide">{label}</span>
-          {streaming && <span className="animate-pulse ml-1 text-ch-accent-t text-[10px]">●</span>}
+          {streaming && <span className="animate-pulse ml-1 text-ch-accent-t text-2xs">●</span>}
         </button>
         {expanded && !streaming && (
           <button
-            className="px-2 py-1 mr-1 text-[10px] text-ch-t4 hover:text-ch-t2 transition-colors shrink-0 rounded"
+            className="px-2 py-1 mr-1 text-2xs text-ch-t4 hover:text-ch-t2 transition-colors shrink-0 rounded"
             style={{ border: "1px solid var(--ch-sep)" }}
             onClick={handleTranslate}
             disabled={translating}
@@ -155,7 +155,7 @@ function CollapsibleAuxBlock({
         <div className="px-3 py-2 font-mono leading-relaxed" style={{ borderTop: "1px solid var(--ch-sep)" }}>
           {children}
           {translateError && (
-            <div className="mt-2 text-[10px]" style={{ color: "#c87070" }}>
+            <div className="mt-2 text-2xs" style={{ color: "#c87070" }}>
               {translateError}
             </div>
           )}
@@ -163,7 +163,7 @@ function CollapsibleAuxBlock({
             <>
               <div className="flex items-center gap-2 mt-2 mb-1.5">
                 <hr className="flex-1" style={{ borderColor: "var(--ch-sep)" }} />
-                <span className="text-ch-t4 shrink-0 text-[10px]">翻訳</span>
+                <span className="text-ch-t4 shrink-0 text-2xs">翻訳</span>
                 <hr className="flex-1" style={{ borderColor: "var(--ch-sep)" }} />
               </div>
               <div className="text-ch-t3 whitespace-pre-wrap">
@@ -221,7 +221,7 @@ export function ThinkingBlock({
               {memoryLines.length > 0 && (
                 <div className="flex items-center gap-2 my-1.5">
                   <hr className="flex-1" style={{ borderColor: "var(--ch-sep)" }} />
-                  <span className="text-ch-t4 shrink-0 text-[10px]">想起したスレッド</span>
+                  <span className="text-ch-t4 shrink-0 text-2xs">想起したスレッド</span>
                   <hr className="flex-1" style={{ borderColor: "var(--ch-sep)" }} />
                 </div>
               )}

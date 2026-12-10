@@ -60,7 +60,7 @@ interface Props {
 function SessionIcon({ session }: { session: AnySession }) {
   if (session.session_type === "scenario") {
     return (
-      <span className="shrink-0 w-[18px] h-[18px] rounded-full bg-ch-s3 flex items-center justify-center text-[10px] text-ch-t2">
+      <span className="shrink-0 w-[18px] h-[18px] rounded-full bg-ch-s3 flex items-center justify-center text-2xs text-ch-t2">
         ✦
       </span>
     );
@@ -161,7 +161,7 @@ export default function Sidebar({
     >
       {/* ヘッダー: ブランド + 新規作成ボタン */}
       <div className="flex items-center gap-1.5 px-3.5 pt-3.5 pb-2.5">
-        <span className="text-ch-t1 text-[15px] font-bold flex-1" style={{ letterSpacing: "-0.02em" }}>
+        <span className="text-ch-t1 text-base font-bold flex-1" style={{ letterSpacing: "-0.02em" }}>
           Chotgor
         </span>
         <button
@@ -215,7 +215,7 @@ export default function Sidebar({
 
               {/* 削除ボタン（hover時表示） */}
               {confirmDeleteId === s.id ? (
-                <span className="flex gap-1 text-[11px]">
+                <span className="flex gap-1 text-2xs">
                   <button
                     onClick={(e) => handleConfirmDelete(e, s.id)}
                     className="text-red-500 hover:text-red-400"

@@ -92,7 +92,7 @@ export default function SynopsisCreateModal({
           </p>
 
           <div className="flex flex-col gap-1.5">
-            <div className="text-[11px] text-ch-t3">
+            <div className="text-2xs text-ch-t3">
               あらすじ作成用モデル（軽量モデルで節約可。選択は次回以降の既定にもなる）
             </div>
             {presets.length === 0 ? (
@@ -126,7 +126,7 @@ export default function SynopsisCreateModal({
                       title={`${p.provider} / ${p.model_id || "default"}`}
                     >
                       {p.name}
-                      <span className="text-ch-t4 ml-1 font-mono text-[10px]">
+                      <span className="text-ch-t4 ml-1 font-mono text-2xs">
                         {p.provider}
                       </span>
                     </button>

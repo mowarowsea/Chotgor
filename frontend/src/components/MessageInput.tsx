@@ -194,7 +194,7 @@ export default function MessageInput({
             <div className="max-w-[760px] mx-auto px-4 sm:px-6 pt-0.5 pb-3.5 flex flex-col gap-2">
                 {/* 添付が弾かれた理由 */}
                 {allowAttachments && attachmentError && (
-                    <div className="text-[11px] text-red-500">{attachmentError}</div>
+                    <div className="text-2xs text-red-500">{attachmentError}</div>
                 )}
 
                 {/* 添付プレビュー: 画像はサムネ、音声はファイル名チップ＋プレイヤー、テキストはファイル名チップ
@@ -208,7 +208,7 @@ export default function MessageInput({
                                         className="flex items-center rounded-md px-2 py-1.5 max-w-[240px]"
                                         style={{ border: "1px solid var(--ch-sep2)" }}
                                     >
-                                        <span className="text-[11px] text-ch-t2 truncate" title={file.name}>
+                                        <span className="text-2xs text-ch-t2 truncate" title={file.name}>
                                             📄 {file.name}
                                         </span>
                                     </div>
@@ -217,7 +217,7 @@ export default function MessageInput({
                                         className="flex flex-col gap-1 rounded-md px-2 py-1.5 max-w-[240px]"
                                         style={{ border: "1px solid var(--ch-sep2)" }}
                                     >
-                                        <span className="text-[11px] text-ch-t2 truncate" title={file.name}>
+                                        <span className="text-2xs text-ch-t2 truncate" title={file.name}>
                                             ♪ {file.name}
                                         </span>
                                         <audio
@@ -238,7 +238,7 @@ export default function MessageInput({
                                 <button
                                     type="button"
                                     onClick={() => removePendingFile(idx)}
-                                    className="absolute -top-1 -right-1 w-4 h-4 bg-ch-s3 hover:bg-ch-s2 rounded-full text-[10px] text-ch-t2 flex items-center justify-center leading-none"
+                                    className="absolute -top-1 -right-1 w-4 h-4 bg-ch-s3 hover:bg-ch-s2 rounded-full text-2xs text-ch-t2 flex items-center justify-center leading-none"
                                     style={{ border: "1px solid var(--ch-sep2)" }}
                                 >
                                     ✕
