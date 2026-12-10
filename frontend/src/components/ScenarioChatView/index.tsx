@@ -450,7 +450,7 @@ function ScenarioChatViewInner({
     <div className="flex flex-col flex-1 h-full overflow-hidden">
       {/* チャットスクロール（1on1 と同じく最大幅 760px 中央寄せ・浮遊ヘッダー分の上余白） */}
       <div ref={scrollRef} className="flex-1 overflow-y-auto" onScroll={handleScroll}>
-       <div className="max-w-[760px] mx-auto px-4 sm:px-6 pt-16 pb-6 flex flex-col gap-5">
+       <div className="max-w-[var(--w-main)] mx-auto px-4 sm:px-6 pt-16 pb-6 flex flex-col gap-5">
         {/* 遡り読み込みのセンチネル。可視域に入ると 1 ページぶん過去へ自動で伸びる。 */}
         {hasOlderTurns && (
           <div
@@ -638,7 +638,7 @@ function ScenarioChatViewInner({
       {/* あらすじ作成中の控えめなインジケータ。生成は裏で走り、入力は継続できる。 */}
       {synopsisGenerating && (
         <div className="shrink-0 px-4 sm:px-6">
-          <div className="max-w-[760px] mx-auto py-1.5 text-ch-t3 text-2xs flex items-center gap-1.5">
+          <div className="max-w-[var(--w-main)] mx-auto py-1.5 text-ch-t3 text-2xs flex items-center gap-1.5">
             <span className="inline-block w-1.5 h-1.5 rounded-full bg-ch-t3 animate-pulse" />
             あらすじを作成中…
           </div>
@@ -652,7 +652,7 @@ function ScenarioChatViewInner({
         <div className="shrink-0 px-4 sm:px-6">
           <button
             onClick={onOpenSynopsisCreate}
-            className="w-full max-w-[760px] mx-auto mb-1.5 rounded-lg px-3 py-2 flex items-center justify-between gap-3 text-xs transition-opacity hover:opacity-90"
+            className="w-full max-w-[var(--w-main)] mx-auto mb-1.5 rounded-lg px-3 py-2 flex items-center justify-between gap-3 text-xs transition-opacity hover:opacity-90"
             style={{
               background: synopsisBar.danger
                 ? "oklch(60% 0.18 25 / 0.12)"

@@ -191,7 +191,7 @@ export default function MessageInput({
             style={{ borderTop: "1px solid var(--ch-sep)" }}
         >
             {/* 中央寄せ・最大幅 760px のコンテナ */}
-            <div className="max-w-[760px] mx-auto px-4 sm:px-6 pt-0.5 pb-3.5 flex flex-col gap-2">
+            <div className="max-w-[var(--w-main)] mx-auto px-4 sm:px-6 pt-0.5 pb-3.5 flex flex-col gap-2">
                 {/* 添付が弾かれた理由 */}
                 {allowAttachments && attachmentError && (
                     <div className="text-2xs text-red-500">{attachmentError}</div>

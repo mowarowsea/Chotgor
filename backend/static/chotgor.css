@@ -165,8 +165,7 @@
   --ch-radius-lg:   var(--r-lg);
   --ch-radius-full: 999px;
 
-  --ch-shell-max: 880px;   /* 標準コンテンツ幅 */
-  --ch-shell-wide: 1100px; /* 広めコンテンツ幅（ログ等） */
+  --ch-shell-max: var(--w-main); /* 本文の幅は自作サービス共通（左右の余白込み、1 段だけ） */
   --ch-pad-x: 36px;
   --ch-topbar-h: var(--hd-h);  /* 帯の高さは自作サービス共通 */
 }
@@ -247,12 +246,17 @@ html::-webkit-scrollbar-track,
   justify-content: space-between;
   gap: 16px;
   height: var(--ch-topbar-h);
+  /* 帯の中身も本文（.ch-shell）と同じ幅・同じ余白で止め、紋章の左端を本文の左端にそろえる */
+  max-width: var(--ch-shell-max);
+  margin: 0 auto;
   padding: 0 var(--ch-pad-x);
 }
 .ch-topbar__left { display: flex; align-items: center; gap: 14px; min-width: 0; }
 /* 2 段目のナビは横一列。入り切らなければ横へ流す（折り返して段を増やさない） */
 .ch-topbar__right {
   display: flex;
+  max-width: var(--ch-shell-max);
+  margin: 0 auto;
   padding: 0 var(--ch-pad-x) 8px;
   overflow-x: auto;
   scrollbar-width: none;
@@ -315,7 +319,6 @@ html::-webkit-scrollbar-track,
   margin: 0 auto;
   padding: 44px var(--ch-pad-x) 96px;
 }
-.ch-shell--wide { max-width: var(--ch-shell-wide); }
 
 /* ============================================================
    ATOMS — typography

@@ -148,7 +148,7 @@ export default function MessageList({
             onScroll={handleScroll}
         >
           {/* pt-16: 浮遊ヘッダー分の上余白。 */}
-          <div className="max-w-[760px] mx-auto px-4 sm:px-6 pt-16 pb-6 space-y-3">
+          <div className="max-w-[var(--w-main)] mx-auto px-4 sm:px-6 pt-16 pb-6 space-y-3">
             {/* 遡り読み込みのセンチネル。可視域に入ると 1 ページぶん過去へ自動で伸びる。 */}
             {hasOlderMessages && (
                 <div
