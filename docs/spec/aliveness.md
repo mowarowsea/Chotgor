@@ -740,6 +740,12 @@ settings キーは `spontaneous_initiative_daily_cap`（既定12）／カウン�
 - **疲労離席の退去挨拶を LLM で生成しない** — 発火後は LLM を呼ばないのが終了権の核（会話継続本能に
   終わり方を委ねない）。本人の言葉にしたい場合は `farewell_message.fatigue` に設定する。
 
+### 対象がユーザの research も対人接触に数える（2026-12-11）
+
+行動権の research（調べもの）でも、意図の対象がユーザなら `action.performed` は counterpart="user" で記録され、
+社会圧の relief になり、うつつ GM にも「ユーザへの働きかけ」として伝わる。相手のことを考えて何かをしただけでも
+満たされることはあるため、これを意図した挙動とする。「対ユーザ接触は push だけ」にそろえる案は採らなかった。
+
 ## 制約・将来枠
 
 ### 意図的な簡略化（据え置き）
@@ -773,9 +779,8 @@ settings キーは `spontaneous_initiative_daily_cap`（既定12）／カウン�
 - **予報が settled・クールダウンを無視する**: `forecast.py` が `intent_pressure()` に settled 起点を渡さず、
   `_ACTION_COOLDOWN_DAYS` も見ないため、一区切り済み／3日内実行済みの意図でも fires・★が立つ
   （`runner.py` の候補選びと不一致。`action_urge_snapshot` だけは反映済み）。
-- **research でも target=user なら counterpart="user" になる**: 調べものが社会圧の relief になり、うつつ GM に
-  「ユーザへ働きかけ」と見える。push は `chat.message` と `action.performed` で接触を二重計上する。
-  仕様（§2.4・§4.1）が対ユーザ接触として想定しているのは push だけ。
+- **push は接触を二重計上する**: push は `chat.message` と `action.performed`（counterpart="user"）の両方で
+  対人接触に数えられる。
 - **退席理由・意図本文の中身が引けない**: `fetch_timeline_source_contents` は chat_messages / scenario_turns /
   inscribed_memories / tool_call_events の4表しか引かず、`chat_sessions`（退席）・`intents` の封筒は content が空。
   projector の退席理由分岐に到達せず、`/ui/timeline` に退席理由・意図本文が出ない。
@@ -815,3 +820,4 @@ settings キーは `spontaneous_initiative_daily_cap`（既定12）／カウン�
 - 2026-09-21 意図の一区切り（settled）・1on1 本文タグ・帰還の三択・動機ブロック上位5件・候補4件とクールダウン・回答上限の分離・「なし」新規の破棄・意図メーター（`f34380d`）
 - 2026-10-06 能動配達・発話予約をメイン行として logs 画面に残す（`489e603`）
 - 2026-12-10 テンプレ整形・棚卸し反映（Tier 1 の実条件と weekly_batch_heartbeat / scheduler_heartbeat / instrument_error・Tier 3 の judgement_patrol・メーター一覧・`intent.settled`・`born_from=collision`・封筒追記点の実態・疲労離席の実挙動を追記、既知の不整合を列挙）
+- 2026-12-11 対象がユーザの research を対人接触に数える挙動を、意図した仕様として設計判断へ記録

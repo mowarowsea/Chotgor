@@ -1081,8 +1081,8 @@ Ollama の思考を切る `ollama_no_think` はプリセットではなくグロ
   `_find_response_group` は連続する NULL 行をまとめるため「同じ単位」になっていない。
 - **うつつのポーズ待機中**: 判定が `main.py` のうつつ起動にしか無く、③突発・臨時うつつが待機中に起動しうる（推定）。
 - **不在ユーザの3段ルール**: GM 向けブロックは `characters.user_label` だけを見て `user_name` に戻らないため、`user_label` が空だと出ない。
-- **対面中の行動権**: 聖域化は「③④保留」だが、行動権（`_action_tick`）は対面を見ない。キャラ編集画面の対面チェックは
-  busy・離席中でも `face_to_face_mode=1` を書き、就寝中に ON にしても眠りマーカーが立たない。
+- **対面中の行動権**: 聖域化は「③④保留」だが、行動権（`_action_tick`）は対面を見ない。（キャラ編集画面の対面チェックが
+  起動ガードを通らないのは意図どおり。[schedule.md](schedule.md) の設計判断）
 - **heartbeat 監視**: Tier 1 `scheduler_heartbeat` と予報の監視リストに `speech_reservation`・`debug_archive` が無い。
 - **Tier 3 判定巡回**: `instruments_judge_preset_id` を設定する UI が無く、事実上止まっている可能性がある。
 - **シナリオ履歴窓の既定値**: `scenario_chat_default_history_*` は設定 UI に無いが、コードコメント・シナリオ編集画面は「設定で変えられる」と書く。
