@@ -445,10 +445,12 @@ class InscribedMemoryManager:
     def literal_recall(self, character_id: str, query: str, top_k: int) -> list[dict]:
         """クエリ中の引用符で囲まれた語句を、会話・WMポスト・保存記憶から文字列一致で探す。
 
+        総数が top_k 以内なら全件を古い順に返す。超えたら最古側 head 件＋最新側の残りを返し、
+        間の件数を omitted に入れる（頻出語で最新の文脈に届かなくならないように）。
+
         Returns:
-            語句ごとの ``{"phrase", "total", "hits"}`` のリスト（引用符が無ければ空）。
-            hits は古い順に top_k 件までで、各要素は kind（chat / wm / memory）と
-            created_at・snippet ほか表示用の属性を持つ dict。
+            語句ごとの ``{"phrase", "total", "hits", "omitted", "omitted_at"}`` のリスト
+            （引用符が無ければ空）。hits は古い順。omitted_at は省略行を差し込む hits の位置。
         """
         phrases = extract_quoted_phrases(query)
         if not phrases:
@@ -456,40 +458,56 @@ class InscribedMemoryManager:
         character = self.sqlite.get_character(character_id)
         character_name = getattr(character, "name", None)
 
+        def fetch(search, *args):
+            # 最古側と最新側を各 top_k 件取る。全体の両端は必ずこの和集合に含まれる
+            old, n = search(*args, top_k)
+            new, _ = search(*args, top_k, newest=True)
+            return old + new, n
+
         groups = []
         for phrase in phrases:
-            hits: list[dict] = []
+            hits: dict[tuple, dict] = {}
             total = 0
             if character_name:
-                msgs, n = self.sqlite.search_chat_messages_by_phrase(character_name, phrase, top_k)
+                msgs, n = fetch(self.sqlite.search_chat_messages_by_phrase, character_name, phrase)
                 total += n
                 for m in msgs:
                     speaker = getattr(m, "character_name", None) or (
                         "ユーザ" if m.role == "user" else "キャラクター"
                     )
-                    hits.append({
+                    hits[("chat", m.id)] = {
                         "kind": "chat", "message_id": m.id, "created_at": m.created_at,
                         "speaker_name": speaker, "snippet": _snippet_around(m.content, phrase),
-                    })
-            posts, n = self.sqlite.search_working_memory_posts_by_phrase(character_id, phrase, top_k)
+                    }
+            posts, n = fetch(self.sqlite.search_working_memory_posts_by_phrase, character_id, phrase)
             total += n
             for post, thread in posts:
-                hits.append({
+                hits[("wm", post.id)] = {
                     "kind": "wm", "created_at": post.created_at,
                     "thread_id": thread.id, "thread_summary": thread.summary or "",
                     "thread_open": bool(thread.is_open), "snippet": post.content,
-                })
-            mems, n = self.sqlite.search_inscribed_memories_by_phrase(character_id, phrase, top_k)
+                }
+            mems, n = fetch(self.sqlite.search_inscribed_memories_by_phrase, character_id, phrase)
             total += n
             for mem in mems:
-                hits.append({
+                hits[("memory", mem.id)] = {
                     "kind": "memory", "created_at": mem.created_at,
                     "category": mem.memory_category, "origin": getattr(mem, "origin", "real") or "real",
                     "snippet": mem.content,
-                })
-            # 各ソースは古い順に top_k 件ずつ取ってあるので、併合後の先頭 top_k 件が全体の古い順になる
-            hits.sort(key=lambda h: h["created_at"] or datetime.min)
-            groups.append({"phrase": phrase, "total": total, "hits": hits[:top_k]})
+                }
+            # dict は挿入順を保つので、同時刻のものは各ソース内の順（古い順）のまま安定ソートされる
+            ordered = sorted(hits.values(), key=lambda h: h["created_at"] or datetime.min)
+            if total <= top_k:
+                picked, omitted, omitted_at = ordered, 0, 0
+            else:
+                head = 2 if top_k > 3 else 1
+                tail = top_k - head
+                picked = ordered[:head] + (ordered[-tail:] if tail > 0 else [])
+                omitted, omitted_at = total - len(picked), head
+            groups.append({
+                "phrase": phrase, "total": total, "hits": picked,
+                "omitted": omitted, "omitted_at": omitted_at,
+            })
 
         logger.info(
             "言葉どおり検索 char=%s phrases=%s totals=%s",

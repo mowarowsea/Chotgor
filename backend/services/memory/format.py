@@ -158,12 +158,16 @@ def format_literal_hits(literal: list, indent: str = "  ") -> list[str]:
     for group in literal or []:
         hits = group.get("hits", [])
         total = group.get("total", len(hits))
-        count = f"全{total}件" if total <= len(hits) else f"全{total}件中、古いほうから{len(hits)}件"
+        omitted = group.get("omitted", 0)
+        omitted_at = group.get("omitted_at", 0)
+        count = f"全{total}件" if not omitted else f"全{total}件中、いちばん古い{omitted_at}件といちばん新しい{len(hits) - omitted_at}件"
         lines.append(f"▼ 言葉どおりに見つかった箇所 「{group['phrase']}」（{count}）")
         if not hits:
             lines.append(f"{indent}（見つからなかった）")
             continue
-        for hit in hits:
+        for i, hit in enumerate(hits):
+            if omitted and i == omitted_at:
+                lines.append(f"{indent}…（間の {omitted} 件は省略。見たいときは top_k を上げるか、言葉を絞る）")
             created = hit.get("created_at")
             date = short_date(created)
             kind = hit.get("kind")

@@ -12,6 +12,8 @@
     - extract_quoted_phrases: 6種の引用符・2文字未満の除外・重複除去・最大3件
     - InscribedMemoryManager.literal_recall（実 SQLite）:
         * 3ソース（会話・WM・保存記憶）を横断し、古い順に top_k 件・総件数つきで返す
+        * 総数が top_k を超えたら最古側＋最新側の両端を返し、間の件数を omitted に入れる
+          （頻出語で古いものばかり返り最新の文脈に届かない、というはるの指摘への対策）
         * 他キャラの会話/WM/記憶、システムメッセージ、論理削除記憶は拾わない
         * 閉じた WM スレッドのポストも拾う
         * LIKE のワイルドカード（% _）をリテラルとして扱う
@@ -132,11 +134,29 @@ class TestLiteralRecall:
             ("chat", "m1"), ("chat", "m2"), ("wm", "th-open"), ("memory", "「ほら"), ("wm", "th-closed"),
         ]
 
-    def test_top_kで切り詰め総件数は保つ(self, manager):
-        """表示は古いほうから top_k 件だが、total は全ヒット件数のままであること。"""
+    def test_top_k超過時は最古1件と最新の残り_top_k3以下(self, manager):
+        """top_k<=3 で溢れたら、最古1件＋最新 (top_k-1) 件を返すこと。
+        全5件（m1, m2, p1, mem1, p2 の順）に top_k=2 → m1 と p2。間の3件は omitted に数える。
+        total は全ヒット件数のまま。"""
         g = manager.literal_recall(CHAR_ID, "「ほら、ここ」", top_k=2)[0]
         assert g["total"] == 5
-        assert [h["kind"] for h in g["hits"]] == ["chat", "chat"]
+        ids = [h.get("message_id") or h.get("thread_id") for h in g["hits"]]
+        assert ids == ["m1", "th-closed"]
+        assert (g["omitted"], g["omitted_at"]) == (3, 1)
+
+    def test_top_k超過時は最古2件と最新の残り_top_k4以上(self, manager):
+        """top_k>=4 で溢れたら最古2件＋最新 (top_k-2) 件。ソースをまたいだ最新側
+        （保存記憶 mem1 と閉じた WM p2）が正しく拾われること。"""
+        g = manager.literal_recall(CHAR_ID, "「ほら、ここ」", top_k=4)[0]
+        kinds = [(h["kind"], h.get("message_id") or h.get("thread_id")) for h in g["hits"]]
+        assert kinds == [("chat", "m1"), ("chat", "m2"), ("memory", None), ("wm", "th-closed")]
+        assert (g["omitted"], g["omitted_at"]) == (1, 2)
+
+    def test_溢れなければ省略なし(self, manager):
+        """総数が top_k 以内なら全件を古い順に返し、omitted は 0 であること。"""
+        g = manager.literal_recall(CHAR_ID, "「ほら、ここ」", top_k=5)[0]
+        assert len(g["hits"]) == 5
+        assert g["omitted"] == 0
 
     def test_閉じたスレッドの印が付く(self, manager):
         """閉じたスレッドのポストは thread_open=False で返り、見出しも添えられること。"""
@@ -212,9 +232,14 @@ class TestLiteralFormatting:
         assert "保存記憶 [user]:" in body
 
     def test_切り詰め時は件数の内訳を出す(self, manager):
-        """top_k で切った場合は「全N件中、古いほうからM件」と示すこと。"""
+        """top_k で切った場合は見出しに内訳を出し、最古側と最新側の間に省略行を挟むこと。
+        省略行は top_k の上げ方・語句の絞り方まで本人に伝える。"""
         groups = manager.literal_recall(CHAR_ID, "「ほら、ここ」", top_k=2)
-        assert format_literal_hits(groups)[0].endswith("（全5件中、古いほうから2件）")
+        lines = format_literal_hits(groups)
+        assert lines[0].endswith("（全5件中、いちばん古い1件といちばん新しい1件）")
+        assert "23:16 会話" in lines[1]
+        assert lines[2] == "  …（間の 3 件は省略。見たいときは top_k を上げるか、言葉を絞る）"
+        assert "閉じたスレッド" in lines[3]
 
     def test_ヒットなしの語句はその旨を出す(self):
         """語句ごとの見出しの下に「見つからなかった」が出ること。"""

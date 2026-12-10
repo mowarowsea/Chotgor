@@ -319,14 +319,15 @@ class ChatStoreMixin:
             )
 
     def search_chat_messages_by_phrase(
-        self, character_name: str, phrase: str, limit: int
+        self, character_name: str, phrase: str, limit: int, newest: bool = False
     ) -> tuple[list, int]:
-        """power_recall の言葉どおり検索: 本人の 1on1 で phrase を含むメッセージを古い順に返す。
+        """power_recall の言葉どおり検索: 本人の 1on1 で phrase を含むメッセージを返す。
 
         LIKE のワイルドカード（% _）は autoescape でリテラル扱いにする。
+        newest=True なら最新側の limit 件を取る（返す並びはどちらも古い順）。
 
         Returns:
-            (古い順の先頭 limit 件, 総ヒット件数)。is_system_message=1 は除外。
+            (limit 件, 総ヒット件数)。is_system_message=1 は除外。
         """
         with self.get_session() as session:
             from backend.repositories.sqlite.store import ChatMessage, ChatSession
@@ -341,14 +342,14 @@ class ChatStoreMixin:
             )
             total = q.count()
             # JOIN 時は素の rowid が解決できないため、テーブル名で修飾した rowid を第2キーにする
-            rows = (
-                q.order_by(
-                    ChatMessage.created_at.asc(),
-                    literal_column("chat_messages.rowid", Integer).asc(),
-                )
-                .limit(limit)
-                .all()
+            rowid = literal_column("chat_messages.rowid", Integer)
+            order = (
+                (ChatMessage.created_at.desc(), rowid.desc()) if newest
+                else (ChatMessage.created_at.asc(), rowid.asc())
             )
+            rows = q.order_by(*order).limit(limit).all()
+            if newest:
+                rows.reverse()
             return rows, total
 
     @staticmethod

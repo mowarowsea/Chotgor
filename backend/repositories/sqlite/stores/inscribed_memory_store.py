@@ -207,14 +207,15 @@ class InscribedMemoryStoreMixin:
             return True
 
     def search_inscribed_memories_by_phrase(
-        self, character_id: str, phrase: str, limit: int
+        self, character_id: str, phrase: str, limit: int, newest: bool = False
     ) -> tuple[list, int]:
-        """power_recall の言葉どおり検索: phrase を含むアクティブな保存記憶を古い順に返す。
+        """power_recall の言葉どおり検索: phrase を含むアクティブな保存記憶を返す。
 
         論理削除済みは含めない（忘却は機能であり、言葉どおり検索で掘り返さない）。
+        newest=True なら最新側の limit 件を取る（返す並びはどちらも古い順）。
 
         Returns:
-            (古い順の先頭 limit 件, 総ヒット件数)。
+            (limit 件, 総ヒット件数)。
         """
         with self.get_session() as session:
             from backend.repositories.sqlite.store import InscribedMemory
@@ -224,7 +225,10 @@ class InscribedMemoryStoreMixin:
                 InscribedMemory.content.contains(phrase, autoescape=True),
             )
             total = q.count()
-            rows = q.order_by(InscribedMemory.created_at.asc()).limit(limit).all()
+            col = InscribedMemory.created_at
+            rows = q.order_by(col.desc() if newest else col.asc()).limit(limit).all()
+            if newest:
+                rows.reverse()
             return rows, total
 
     def get_all_active_inscribed_memories(self, character_id: str) -> list:
