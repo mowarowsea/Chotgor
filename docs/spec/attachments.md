@@ -267,8 +267,6 @@ POST /api/chat/sessions/{id}/messages/stream  { attachment_ids: [...] }
 
 詳細は `docs/history/spec_audit_2026-12-10.md` を参照。
 
-- **キャラクター削除で添付の実ファイルが残る**: `delete_character_cascade` はファイルを消さない
-  （セッション削除は消す）。`uploads_dir` に孤児ファイルが溜まる
 - **`anthropic` / `ollama` が画像を宣言しつつ渡していない**: 既定の `{"image", "text"}` を継承しているが、
   anthropic は `image_url` を Anthropic の image ブロックへ変換していない（推定: API エラー）、ollama は
   `_build_messages` でテキストパート以外を黙って捨てる。要件⑤「黙って捨てない」に反する
@@ -306,3 +304,4 @@ POST /api/chat/sessions/{id}/messages/stream  { attachment_ids: [...] }
   `test_google_provider.py` 等にある。マイグレーションの冪等性は実 DB のコピーで確認したのみ）。
   送信 API のパスを `/messages/stream` に、ファイル名は全種別で DB に保存している旨に、レスポンスの
   `attachments` に `filename` を含める旨に、sarashina（画像不可）を可否表に反映
+- 2026-12-11 キャラクター削除で、そのキャラの 1on1 の添付の実ファイルも消すように

@@ -271,9 +271,18 @@
   再作成を 409 で拒むためにあり、作成・定義変更時に upsert、キャラ削除時に削除する。
   管理UI（`/ui/characters/new`）経由の作成はこの検査を通らず、status を `estranged` で登録する経路も
   現状無いため、実質的には働いていない。
-- **キャラクター削除**: `character_store.delete_character_cascade`（SQLite）と
-  `memory/manager.delete_character_with_inscribed_memories`（LanceDB の4テーブル）で消す。
-  どのテーブルまで消すかの範囲は未定義の部分がある（§7「既知の不整合」）。
+- **キャラクター削除**: そのキャラに紐づくデータは全部消す。入口は
+  `memory/manager.delete_character_with_inscribed_memories`（REST・管理UIの両方から呼ぶ）。
+  SQLite を `character_store.delete_character_cascade` で1トランザクションで消してから、
+  LanceDB の4テーブルと `data/uploads/` の添付実体を消す。
+  - 消すもの（SQLite）: `characters` 本体、`inscribed_memories`、`working_memory_threads`＋`posts`、
+    1on1 の `chat_sessions`（`model_id` が `キャラ名@…`）＋`chat_messages`／`chat_message_variants`／`chat_attachments`、
+    めぐり系の `intents`／`timeline_events`／`schedule_entries`／`speech_reservations`／`scheduler_decisions`／
+    `meter_snapshots`（`character_id` 一致）、本人が持ち主のシナリオ（`scenarios.owner_character_id` 一致＝うつつ）と
+    その NPC・セッション・ターン、キー名に character_id を含む `global_settings` 行
+    （`last_interaction_{id}`・`face_to_face_asleep_{id}` など）
+  - 残すもの: ログ・計測系（`debug_log_entries`／`llm_usage_events`／`tool_call_events`／`alarms`）。
+    他キャラと共有しうるもの（持ち主の無い通常シナリオで PC として出た回のターン、グループの発話）も残す
 - **未使用の列**: `characters.allowed_tools`（Claude CLI の組み込みツール許可。`_build_tools_flag` は常に空を返し、
   組み込みツールは一切有効にしない）・`characters.cleanup_config`（保存されるだけで読む処理が無い）。
 
@@ -1073,8 +1082,6 @@ Ollama の思考を切る `ollama_no_think` はプリセットではなくグロ
 
 詳細は `docs/history/spec_audit_2026-12-10.md` を参照。
 
-- **キャラ削除のカスケード範囲**: `chat_message_variants` と `data/uploads/` の添付実体が消えない。intents・timeline_events・
-  schedule_entries・speech_reservations・scheduler_decisions・meter_snapshots・うつつシナリオを消すかは未定義。
 - **GM の履歴窓のレスポンス単位**: GM 履歴窓は `raw_response` が NULL の行（PC 発話・intro）を1行ずつ数えるが、フロントと
   `_find_response_group` は連続する NULL 行をまとめるため「同じ単位」になっていない。
 - **うつつのポーズ待機中**: 判定が `main.py` のうつつ起動にしか無く、③突発・臨時うつつが待機中に起動しうる（推定）。
@@ -1116,5 +1123,6 @@ Ollama の思考を切る `ollama_no_think` はプリセットではなくグロ
 - 2026-12-03 claude_cli を `--setting-sources=` 等で起動し、Claude Code の settings 由来の注入をキャラクター応答から外す（`5610685`）
 - 2026-12-09 プッシュ通知を LocalLauncher のハブ経由に（`2f67f0d`）
 - 2026-12-10 テンプレ整形・棚卸し反映（スケジューラ一覧・ツール出し分けの集約、global_settings キー一覧・仕様の空白の補完、表セル内の経緯を設計メモ・変更履歴へ移動）
+- 2026-12-11 キャラ削除で紐づくデータを全部消すように（引き直し候補・添付実体・めぐり系・うつつシナリオ・キャラ別設定キー。ログ・計測系は残す）
 - 2026-12-11 棚卸しの不具合を修正: うつつ PC 履歴窓の幕引きをレスポンス単位で数える、TRPG／うつつの棚卸し経路から非活性の枝を除く、`wake_up` を claude_cli の許可リストへ（`tests/test_tool_permissions.py` で突き合わせを固定）
 - 2026-12-11 1on1 の引き直し中にプロバイダーがエラーを返したら、旧応答を残して失敗を返すように

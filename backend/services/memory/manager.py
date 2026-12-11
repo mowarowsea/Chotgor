@@ -6,6 +6,7 @@ source of truth、LanceStore はベクトル + 検索インデックス。
 """
 
 import logging
+import os
 import re
 import uuid
 from datetime import datetime
@@ -612,34 +613,32 @@ class InscribedMemoryManager:
             self.vector_store.delete_inscribed_memory(memory_id=memory_id, character_id=character_id)
         return ok
 
-    def delete_character_with_inscribed_memories(self, character_id: str) -> bool:
+    def delete_character_with_inscribed_memories(
+        self, character_id: str, uploads_dir: str | None = None
+    ) -> bool:
         """キャラクターと、紐づく全データをカスケード削除する。
 
         SQLite = source of truth のため、SQLite の削除を先に確定させてから
-        LanceStore（ベクトル）の該当キャラ行を削除する。
+        LanceStore（ベクトル）の該当キャラ行と、uploads_dir の添付実体を削除する。
+        削除範囲の正は docs/spec/ARCHITECTURE.md §2「キャラクター削除」。
 
-        削除対象（SQLite は delete_character_cascade が担当）:
-        - SQLite: characters / inscribed_memories / working_memory_threads(+posts) /
-          1on1 chat_sessions(+messages/images)
-        - LanceDB: inscribed_memories / working_memory_threads / chat_turns / definitions
-
-        保持: debug_log_entries（監査記録）。
-
-        api/characters.py と api/ui.py の2箇所から共通利用するためにここで一元管理する。
-
-        Args:
-            character_id: 削除対象のキャラクターID。
-
-        Returns:
-            SQLite の削除成否。False の場合はキャラクターが存在しない。
+        api/characters.py と api/ui/characters.py の2箇所から共通利用するためにここで一元管理する。
+        uploads_dir を省略すると添付の実ファイルは消さない（テスト用）。
         """
+        # 添付レコードは cascade で消えるので、実ファイルのIDを先に控える
+        attachment_ids = self.sqlite.list_character_attachment_ids(character_id)
         result = self.sqlite.delete_character_cascade(character_id)
         if result:
-            # SQLite の削除が確定してから LanceStore の各テーブルの該当キャラ行を削除する
             self.vector_store.delete_all_inscribed_memories(character_id)
             self.vector_store.delete_all_working_memory_threads(character_id)
             self.vector_store.delete_all_chat_turns(character_id)
             self.vector_store.delete_definition(character_id)
+            if uploads_dir:
+                for att_id in attachment_ids:
+                    try:
+                        os.remove(os.path.join(uploads_dir, att_id))
+                    except FileNotFoundError:
+                        pass
         return result
 
     def list_inscribed_memories(

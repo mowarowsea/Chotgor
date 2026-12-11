@@ -152,40 +152,45 @@ class CharacterStoreMixin:
         """キャラクターと、SQLite 上で紐づく全レコードを1トランザクションで削除する。
 
         SQLite は FK カスケードが効かないため、関連テーブルを明示的に削除する。
-        削除対象:
-        - inscribed_memories（character_id）
-        - working_memory_threads ＋ 配下の working_memory_posts（character_id / thread_id）
-        - 1on1 chat_sessions（model_id が "キャラ名@..."）＋ 配下の
-          chat_messages / chat_attachments（session_id）
-        - characters 本体
+        削除範囲（何を消し何を残すか）の正は docs/spec/ARCHITECTURE.md §2「キャラクター削除」。
+        残すのはログ・計測系（debug_log_entries / llm_usage_events / tool_call_events / alarms）と、
+        他キャラと共有しうるもの（持ち主の無いシナリオのターン）。
 
-        保持するもの:
-        - debug_log_entries（監査記録として残す）
-
-        LanceDB 側のベクトル（inscribed_memories / chat_turns / definitions /
-        working_memory_threads）は呼び出し側（MemoryManager）が別途削除する。
-
-        Args:
-            character_id: 削除対象のキャラクターID。
+        LanceDB のベクトルと data/uploads/ の添付実体は呼び出し側（MemoryManager）が消す。
+        添付IDは削除後に引けないため、先に list_character_attachment_ids で控えておくこと。
 
         Returns:
-            削除成否。False の場合はキャラクターが存在しない。
+            False の場合はキャラクターが存在しない。
         """
         with self.get_session() as session:
             from backend.repositories.sqlite.store import (
                 Character,
-                InscribedMemory,
-                WorkingMemoryThread,
-                WorkingMemoryPost,
-                ChatSession,
-                ChatMessage,
                 ChatAttachment,
+                ChatMessage,
+                ChatMessageVariant,
+                ChatSession,
+                GlobalSetting,
+                InscribedMemory,
+                Intent,
+                MeterSnapshot,
+                Scenario,
+                ScenarioNpc,
+                ScenarioSession,
+                ScenarioTurn,
+                ScheduleEntry,
+                SchedulerDecision,
+                SpeechReservation,
+                TimelineEvent,
+                WorkingMemoryPost,
+                WorkingMemoryThread,
             )
 
             char = session.get(Character, character_id)
             if not char:
                 return False
-            character_name = char.name
+
+            def _delete(model, *criteria) -> None:
+                session.query(model).filter(*criteria).delete(synchronize_session=False)
 
             # --- ワーキングメモリ（スレッド＋ポスト） ---
             thread_ids = [
@@ -195,42 +200,89 @@ class CharacterStoreMixin:
                 .all()
             ]
             if thread_ids:
-                session.query(WorkingMemoryPost).filter(
-                    WorkingMemoryPost.thread_id.in_(thread_ids)
-                ).delete(synchronize_session=False)
-                session.query(WorkingMemoryThread).filter(
-                    WorkingMemoryThread.character_id == character_id
-                ).delete(synchronize_session=False)
+                _delete(WorkingMemoryPost, WorkingMemoryPost.thread_id.in_(thread_ids))
+            _delete(WorkingMemoryThread, WorkingMemoryThread.character_id == character_id)
 
             # --- 保存記憶（SQLite 側。ハード削除） ---
-            session.query(InscribedMemory).filter(
-                InscribedMemory.character_id == character_id
-            ).delete(synchronize_session=False)
+            _delete(InscribedMemory, InscribedMemory.character_id == character_id)
 
-            # --- 1on1 チャット（セッション＋メッセージ＋画像） ---
-            # model_id は "{character_name}@{preset_name}" 形式。グループチャット
-            # （model_id="group"）は対象外。
-            session_ids = [
+            # --- 1on1 チャット（セッション＋メッセージ＋引き直し候補＋添付レコード） ---
+            session_ids = self._one_on_one_session_ids(session, char.name)
+            if session_ids:
+                _delete(ChatMessage, ChatMessage.session_id.in_(session_ids))
+                _delete(ChatMessageVariant, ChatMessageVariant.session_id.in_(session_ids))
+                _delete(ChatAttachment, ChatAttachment.session_id.in_(session_ids))
+                _delete(ChatSession, ChatSession.id.in_(session_ids))
+
+            # --- めぐり系（character_id で持ち主が決まるもの） ---
+            for model in (
+                Intent,
+                TimelineEvent,
+                ScheduleEntry,
+                SpeechReservation,
+                SchedulerDecision,
+                MeterSnapshot,
+            ):
+                _delete(model, model.character_id == character_id)
+
+            # --- 本人が持ち主のシナリオ（うつつ）と、その NPC・セッション・ターン ---
+            scenario_ids = [
                 row[0]
-                for row in session.query(ChatSession.id)
-                .filter(ChatSession.model_id.like(f"{character_name}@%"))
+                for row in session.query(Scenario.id)
+                .filter(Scenario.owner_character_id == character_id)
                 .all()
             ]
-            if session_ids:
-                session.query(ChatMessage).filter(
-                    ChatMessage.session_id.in_(session_ids)
-                ).delete(synchronize_session=False)
-                session.query(ChatAttachment).filter(
-                    ChatAttachment.session_id.in_(session_ids)
-                ).delete(synchronize_session=False)
-                session.query(ChatSession).filter(
-                    ChatSession.id.in_(session_ids)
-                ).delete(synchronize_session=False)
+            if scenario_ids:
+                scenario_session_ids = [
+                    row[0]
+                    for row in session.query(ScenarioSession.id)
+                    .filter(ScenarioSession.scenario_id.in_(scenario_ids))
+                    .all()
+                ]
+                if scenario_session_ids:
+                    _delete(ScenarioTurn, ScenarioTurn.session_id.in_(scenario_session_ids))
+                _delete(ScenarioSession, ScenarioSession.scenario_id.in_(scenario_ids))
+                _delete(ScenarioNpc, ScenarioNpc.scenario_id.in_(scenario_ids))
+                _delete(Scenario, Scenario.id.in_(scenario_ids))
+
+            # --- キャラ別の設定キー（last_interaction_{id} / face_to_face_asleep_{id} など） ---
+            # キー名の形式はばらばらだが、UUID を含むので部分一致で取りこぼさず消せる
+            _delete(GlobalSetting, GlobalSetting.key.contains(character_id))
 
             # --- キャラクター本体 ---
             session.delete(char)
             session.commit()
             return True
+
+    @staticmethod
+    def _one_on_one_session_ids(session, character_name: str) -> list[str]:
+        """キャラの 1on1 セッションIDを返す（model_id が "{キャラ名}@{プリセット名}"）。"""
+        from backend.repositories.sqlite.store import ChatSession
+
+        return [
+            row[0]
+            for row in session.query(ChatSession.id)
+            .filter(ChatSession.model_id.like(f"{character_name}@%"))
+            .all()
+        ]
+
+    def list_character_attachment_ids(self, character_id: str) -> list[str]:
+        """キャラの 1on1 セッションに属する添付IDを返す（削除前に実ファイルのパスを控える用）。"""
+        with self.get_session() as session:
+            from backend.repositories.sqlite.store import Character, ChatAttachment
+
+            char = session.get(Character, character_id)
+            if not char:
+                return []
+            session_ids = self._one_on_one_session_ids(session, char.name)
+            if not session_ids:
+                return []
+            return [
+                row[0]
+                for row in session.query(ChatAttachment.id)
+                .filter(ChatAttachment.session_id.in_(session_ids))
+                .all()
+            ]
 
     def get_negative_exit_count(self, character_name: str, since: datetime) -> int:
         """指定日以降にネガティブ退席したセッション数を返す。

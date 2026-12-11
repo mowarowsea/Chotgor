@@ -59,7 +59,7 @@
 | 19 | `instruments_judge_preset_id` を設定する UI が無い。Tier3 の巡回が事実上止まっている可能性がある | `services/instruments/tier3.py` | 要確認 |
 | 20 | /ui/timeline で、退席（chat_sessions）と意図（intents）の封筒の中身が空になる。中身を引く対象が4テーブルだけ | `stores/timeline_store.py` `fetch_timeline_source_contents` | 確実 |
 | 21 | Tier1 の usual_slot_completion は `usual_config.slots` が空だと判定しない。生活カレンダーを有効にしたキャラは無監視になりうる | `services/instruments/tier1.py` | 推定 |
-| 22 | キャラ削除で残るものがある: chat_message_variants の行、`data/uploads/{id}` の添付ファイル。めぐり系テーブル（intents / timeline_events / schedule_entries / speech_reservations / scheduler_decisions / meter_snapshots）とうつつシナリオは、消すか残すかが未定義 | `stores/character_store.delete_character_cascade`、`services/memory/manager.py` | 確実（範囲の未定義は判断が要る） |
+| 22 | **【2026-12-11 全部消すよう修正。ログ・計測系だけ残す。範囲は ARCHITECTURE.md §2】** キャラ削除で残るものがある: chat_message_variants の行、`data/uploads/{id}` の添付ファイル。めぐり系テーブル（intents / timeline_events / schedule_entries / speech_reservations / scheduler_decisions / meter_snapshots）とうつつシナリオは、消すか残すかが未定義 | `stores/character_store.delete_character_cascade`、`services/memory/manager.py` | 確実（範囲の未定義は判断が要る） |
 | 23 | anthropic・ollama のプロバイダーが画像を受け取れると宣言しているのに、実際には渡らない（anthropic は形式変換が無くエラーになると推定、ollama は黙って捨てる） | `providers/base.py`、`anthropic_provider.py`、`ollama_provider.py` | ollama は確実、anthropic は推定 |
 | 24 | キャラ編集画面のヘルプに「Block 1」表記が戻っている（命名整理 19ff6ec の後の b37145a で回帰） | `templates/character_edit.html` | 確実 |
 | 25 | `api/chat.py` がキャラ名を `split("@")[0]` で分けている。resolver は `rsplit("@",1)` なので、名前に `@` を含むキャラで結果が食い違う | `api/chat.py` | 確実 |
@@ -155,5 +155,5 @@
 
 まだ無いもの:
 
-- **キャラ削除の範囲**（§1.2 #22。何を消し何を残すかを決めるのが先）
+- ~~**キャラ削除の範囲**~~（§1.2 #22。2026-12-11 ARCHITECTURE.md §2 に記載済み）
 - 時刻認識の ON/OFF と、`last_interaction_{id}` を更新する経路
