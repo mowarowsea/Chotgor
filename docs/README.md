@@ -165,6 +165,7 @@
 | 予報パネル — 決定ログ・heartbeat・無風外挿・配達シミュレータ | [forecast_panel.md](spec/forecast_panel.md) | 稼働中 |
 | なりゆき（ambience）— 退席判定・背景（場所）切替・疲労離席 | [ambience.md](spec/ambience.md) | 稼働中 |
 | 発話予約（speak_later）— キャラ発の時限発話 | [speak_later.md](spec/speak_later.md) | 稼働中 |
+| メッセージへのリアクション — 1on1 の絵文字バッジ（両方向） | [message_reactions.md](spec/message_reactions.md) | 稼働中 |
 | WM 繰り返し話題への気づき誘導 | [wm_repeat_awareness.md](spec/wm_repeat_awareness.md) | 稼働中 |
 | プロンプトキャッシュ（システム／ターン注釈の二層分離）とキャッシュ率の見える化 | [prompt_cache.md](spec/prompt_cache.md) | 一部稼働 |
 | SSE 切断耐性 — 応答を接続の生死から切り離す | [sse_disconnect_resilience.md](spec/sse_disconnect_resilience.md) | 稼働中 |
@@ -177,9 +178,7 @@
 
 ### 設計中（design/）
 
-| 機能 | 文書 | 状態 |
-|---|---|---|
-| メッセージへのリアクション（1on1 の絵文字バッジ。両方向） | [message_reactions.md](design/message_reactions.md) | 検討中 |
+（なし）
 
 ### 記録（history/）
 

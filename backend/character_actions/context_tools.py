@@ -15,6 +15,9 @@
                           対面中は出さない（同じ空間にいれば「あとで」にする理由がない）。
     - wake_up           : 1on1 専用かつ対面中に眠っている間のみ（就寝中に対面が始まったとき）。
                           目を覚ます（docs/spec/schedule.md §7.7）。
+    - react             : 1on1 専用。相手の最新の発言に絵文字のリアクションを付ける。
+                          対面中は出さない（同じ空間にいてバッジを付けるのは不自然。
+                          docs/spec/message_reactions.md）。
 
     対面中の出し分けは docs/spec/schedule.md §7.6（二つの時計）。
 
@@ -91,6 +94,9 @@ def resolve_context_tool_names(
             from backend.services.gate.face_to_face_sleep import asleep_in_face_to_face
             if asleep_in_face_to_face(char, sqlite, now) is not None:
                 names.append("wake_up")
+        # 1on1 専用: 相手の発言へのリアクション（対面中は除く）
+        if not face_to_face:
+            names.append("react")
     return names
 
 

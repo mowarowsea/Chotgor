@@ -3,7 +3,7 @@
 `delete_character_cascade`（SQLite 側）が、対象キャラクターに紐づく
 - inscribed_memories
 - working_memory_threads ＋ working_memory_posts
-- 1on1 chat_sessions ＋ chat_messages ＋ chat_message_variants ＋ chat_attachments
+- 1on1 chat_sessions ＋ chat_messages ＋ chat_message_variants ＋ chat_attachments ＋ chat_message_reactions
 - めぐり系（intents / timeline_events / schedule_entries / speech_reservations /
   scheduler_decisions / meter_snapshots）
 - 本人が持ち主のシナリオ（うつつ）＋ NPC・セッション・ターン
@@ -31,6 +31,7 @@ from backend.repositories.sqlite.store import (
     ChatSession,
     ChatMessage,
     ChatMessageVariant,
+    ChatMessageReaction,
     ChatAttachment,
     DebugLogEntry,
     GlobalSetting,
@@ -95,6 +96,11 @@ def _seed_character(store, name: str) -> str:
         s.add(ChatMessageVariant(
             id=str(uuid.uuid4()), session_id=session_id, role="assistant", content="old",
             anchor_message_id=msg_id, variant_group_id=str(uuid.uuid4()),
+        ))
+        # リアクション
+        s.add(ChatMessageReaction(
+            id=str(uuid.uuid4()), session_id=session_id, message_id=msg_id,
+            reactor="character", emoji="👍",
         ))
         # めぐり系
         s.add(Intent(id=str(uuid.uuid4()), character_id=char_id, description="会いたい"))
@@ -177,6 +183,13 @@ def _counts(store, char_id: str, char_name: str) -> dict:
             "variants": (
                 s.query(ChatMessageVariant).filter(
                     ChatMessageVariant.session_id.in_(session_ids)
+                ).count()
+                if session_ids
+                else 0
+            ),
+            "reactions": (
+                s.query(ChatMessageReaction).filter(
+                    ChatMessageReaction.session_id.in_(session_ids)
                 ).count()
                 if session_ids
                 else 0

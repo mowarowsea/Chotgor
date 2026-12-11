@@ -53,7 +53,7 @@ def test_oneonone_exposes_visit_and_override(sqlite_store):
     names = resolve_context_tool_names(
         sqlite_store, char_id, origin="real", session_id="session-1",
     )
-    assert names == ["visit_user", "peek_at_schedule", "override_schedule"]
+    assert names == ["visit_user", "peek_at_schedule", "override_schedule", "react"]
 
 
 def test_oneonone_hides_visit_when_face_to_face(sqlite_store):
@@ -78,7 +78,7 @@ def test_oneonone_hides_override_without_living_calendar(sqlite_store):
     names = resolve_context_tool_names(
         sqlite_store, char_id, origin="real", session_id="session-1",
     )
-    assert names == ["visit_user"]
+    assert names == ["visit_user", "react"]
 
 
 def test_oneonone_exposes_speak_later_when_enabled(sqlite_store):
@@ -87,7 +87,7 @@ def test_oneonone_exposes_speak_later_when_enabled(sqlite_store):
     names = resolve_context_tool_names(
         sqlite_store, char_id, origin="real", session_id="session-1",
     )
-    assert names == ["visit_user", "speak_later"]
+    assert names == ["visit_user", "speak_later", "react"]
 
 
 def test_speak_later_hidden_outside_oneonone_or_when_disabled(sqlite_store):
@@ -126,7 +126,7 @@ def test_tools_and_hints_follow_same_gate(sqlite_store):
     hints = resolve_context_tool_hints(
         sqlite_store, char_id, origin="real", session_id="s1",
     )
-    assert [t["name"] for t in tools] == ["visit_user", "peek_at_schedule", "override_schedule"]
+    assert [t["name"] for t in tools] == ["visit_user", "peek_at_schedule", "override_schedule", "react"]
     assert len(hints) == len(tools)
     # ツール定義は Anthropic 形式（name / description / input_schema）
     for t in tools:

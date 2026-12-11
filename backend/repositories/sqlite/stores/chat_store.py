@@ -103,6 +103,10 @@ class ChatStoreMixin:
                 ChatMessageVariant.session_id == session_id
             ).delete()
             session.query(ChatAttachment).filter(ChatAttachment.session_id == session_id).delete()
+            from backend.repositories.sqlite.store import ChatMessageReaction
+            session.query(ChatMessageReaction).filter(
+                ChatMessageReaction.session_id == session_id
+            ).delete()
             obj = session.get(ChatSession, session_id)
             if not obj:
                 session.commit()
@@ -128,6 +132,7 @@ class ChatStoreMixin:
         anticipation: str | None = None,
         face_to_face: int = 0,
         delivered: bool = True,
+        created_at: datetime | None = None,
     ):
         """チャットメッセージを作成する。
 
@@ -140,6 +145,8 @@ class ChatStoreMixin:
             delivered: False なら「預かり（escrow）」として delivered_at=NULL で保存する
                 （キャラ未読・LLM 未到達。availability が戻ったら配達される）。
                 既定 True（即配達＝従来挙動）。
+            created_at: 並び順の基準時刻。None なら現在時刻。リアクション配達の返信は
+                生成開始時刻を入れる（行き違っても「見た時点」の位置に並べるため）。
         """
         with self.get_session() as session:
             from backend.repositories.sqlite.store import ChatMessage
@@ -158,6 +165,8 @@ class ChatStoreMixin:
                 face_to_face=1 if face_to_face else 0,
                 delivered_at=datetime.now() if delivered else None,
             )
+            if created_at is not None:
+                msg.created_at = created_at
             session.add(msg)
             # タイムライン封筒 dual-write（chat.message）— 同一トランザクション。
             # システムメッセージ（退席通知等）は「キャラの身に起きたこと」ではない
@@ -165,7 +174,7 @@ class ChatStoreMixin:
             # 預かり（delivered=False）のメッセージもまだキャラの身に起きていないため
             # ここでは載せず、配達時（mark_messages_delivered）に封筒を作る。
             if not is_system_message and delivered:
-                self._append_chat_message_envelope(session, msg)
+                self._append_chat_message_envelope(session, msg, occurred_at=created_at)
             session.commit()
             session.refresh(msg)
             return msg
@@ -516,6 +525,7 @@ class ChatStoreMixin:
             session.query(ChatMessageVariant).filter(
                 ChatMessageVariant.anchor_message_id.in_(ids_to_delete)
             ).delete(synchronize_session=False)
+            self._delete_reactions_for_messages_in_session(session, ids_to_delete)
             # 封筒は削除せず retracted マーク（不可逆性の担保。データは残す）
             self._retract_timeline_events_in_session(
                 session, "chat_messages", ids_to_delete
@@ -579,6 +589,15 @@ class ChatStoreMixin:
         self._retract_timeline_events_in_session(
             session, "chat_messages", [m.id for m in msgs]
         )
+        # リアクションは退避候補に持たせない（◀ ▶ で戻しても復活させない）。
+        # 起点のユーザ発話にキャラが付けたリアクションも、退避する応答と同じターンの行為なので消す
+        # （react の対象は最新のユーザ発話＝起点。退避は最新ターン限定）。
+        self._delete_reactions_for_messages_in_session(session, [m.id for m in msgs])
+        from backend.repositories.sqlite.store import ChatMessageReaction
+        session.query(ChatMessageReaction).filter(
+            ChatMessageReaction.message_id == anchor_message_id,
+            ChatMessageReaction.reactor == "character",
+        ).delete(synchronize_session=False)
 
     def _tail_after_anchor(self, session, session_id: str, anchor_message_id: str) -> list | None:
         """起点ユーザ発話より後の本線メッセージを返す。

@@ -33,6 +33,7 @@
 | 玉突き裁定（dilemma） | ③に轢かれた予定を本人が cancel/reschedule/不満化する処理 |
 | 聖域化 | 対面中は③④を保留し②シーンを捨てる保護 |
 | 発話予約（speak_later） | キャラ発の時限発話。`speech_reservations` に時刻＋用件メモを仕掛け、時刻到来で本人が発話を生成（キャラ向け文言では「予約」と言わない） |
+| リアクション（react） | 1on1 のメッセージへの絵文字バッジ（両方向）。ユーザのものは待ち時間後か次の送信でキャラに届き、返事をするかは本人が決める。詳細 [message_reactions.md](message_reactions.md) |
 | 計器（instruments） | 監査層（Tier 1 インバリアント / Tier 2 スメル / Tier 3 判定巡回） |
 | 決定ログ | `scheduler_decisions`。無人機構の評価1回ごとの結果と理由（追記型） |
 | ダイヤル | `characters.timeline_dial`（0〜3）。めぐり機構の強度切替 |
@@ -220,6 +221,7 @@
 | `override_schedule` | 1on1 で生活カレンダー有効、かつ対面OFF |
 | `speak_later` | 1on1 で発話予約有効（`speak_later_enabled=1`）、かつ対面OFF |
 | `wake_up` | 1on1 で生活カレンダー有効、かつ対面中に眠っている間 |
+| `react` | 1on1 で対面OFF（相手の最新の発言へのリアクション） |
 
 消費者は3系統で、すべてこの判定を参照する: ①`chat_flow/preparation.py` → `provider.extra_tools`
 （in-process tool-use）②`mcp_server.py` → `GET /api/mcp/tools?character_id&origin&session_id`（claude_cli）
@@ -276,7 +278,7 @@
   SQLite を `character_store.delete_character_cascade` で1トランザクションで消してから、
   LanceDB の4テーブルと `data/uploads/` の添付実体を消す。
   - 消すもの（SQLite）: `characters` 本体、`inscribed_memories`、`working_memory_threads`＋`posts`、
-    1on1 の `chat_sessions`（`model_id` が `キャラ名@…`）＋`chat_messages`／`chat_message_variants`／`chat_attachments`、
+    1on1 の `chat_sessions`（`model_id` が `キャラ名@…`）＋`chat_messages`／`chat_message_variants`／`chat_attachments`／`chat_message_reactions`、
     めぐり系の `intents`／`timeline_events`／`schedule_entries`／`speech_reservations`／`scheduler_decisions`／
     `meter_snapshots`（`character_id` 一致）、本人が持ち主のシナリオ（`scenarios.owner_character_id` 一致＝うつつ）と
     その NPC・セッション・ターン、キー名に character_id を含む `global_settings` 行
@@ -786,6 +788,7 @@ ANTICIPATE_RESPONSE ガイドは付与しない（予想は次ターンを受け
 
 詳細: [aliveness.md](aliveness.md)（タイムライン・計器・圧力・意図・ゲート・行動権） ／ 生活カレンダー → [schedule.md](schedule.md) ／
 予報パネル → [forecast_panel.md](forecast_panel.md) ／ 発話予約 → [speak_later.md](speak_later.md) ／
+リアクション → [message_reactions.md](message_reactions.md) ／
 本人から見える条件 → [character_resident_rules.md](character_resident_rules.md)
 
 ```
@@ -856,6 +859,7 @@ ANTICIPATE_RESPONSE ガイドは付与しない（予想は次ターンを受け
 | 毎分 | `escrow_delivery` | 毎分 | 能動配達（預かり発話の配達） |
 | 毎分 | `weekly_schedule` | 日曜夜 `weekly_schedule_time`（既定 20:00） | 翌週分の週次バッチ。コールドスタートは当週分を即時 |
 | 毎分 | `sudden_event` | 毎分 | ③伏せ枠の発火＝GM 具体化→轢き判定→シーン→玉突き裁定（日次上限 `sudden_event_daily_cap`、既定 3） |
+| 毎分 | `reaction_delivery` | 毎分（最後のリアクションから 120 秒後以降） | ユーザが付けたリアクションの単独配達（送信に併合されなかった分。availability は能動配達と同じ判定・cap なし・返信は生成開始時刻で保存） |
 | 毎分 | `speech_reservation` | 毎分 | 発話予約 speak_later の発火（availability 再評価→`spontaneous_initiative_daily_cap` を reach_out と共有→1on1 等価ヘッドレス生成。unavailable は pending 維持で遅延発火・24h で expired） |
 
 スケジューラに載らない単発バッチ（retrace・手動 Chronicle/Forget）は §3.6「手動バッチ API」。
@@ -1123,6 +1127,7 @@ Ollama の思考を切る `ollama_no_think` はプリセットではなくグロ
 - 2026-12-03 claude_cli を `--setting-sources=` 等で起動し、Claude Code の settings 由来の注入をキャラクター応答から外す（`5610685`）
 - 2026-12-09 プッシュ通知を LocalLauncher のハブ経由に（`2f67f0d`）
 - 2026-12-10 テンプレ整形・棚卸し反映（スケジューラ一覧・ツール出し分けの集約、global_settings キー一覧・仕様の空白の補完、表セル内の経緯を設計メモ・変更履歴へ移動）
+- 2026-12-11 1on1 のメッセージへのリアクション（両方向・`chat_message_reactions`・`react` ツール・`reaction_delivery` tick）
 - 2026-12-11 キャラ削除で紐づくデータを全部消すように（引き直し候補・添付実体・めぐり系・うつつシナリオ・キャラ別設定キー。ログ・計測系は残す）
 - 2026-12-11 棚卸しの不具合を修正: うつつ PC 履歴窓の幕引きをレスポンス単位で数える、TRPG／うつつの棚卸し経路から非活性の枝を除く、`wake_up` を claude_cli の許可リストへ（`tests/test_tool_permissions.py` で突き合わせを固定）
 - 2026-12-11 1on1 の引き直し中にプロバイダーがエラーを返したら、旧応答を残して失敗を返すように

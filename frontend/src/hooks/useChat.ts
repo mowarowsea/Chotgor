@@ -211,23 +211,26 @@ export function useChat(deps: UseChatDeps): UseChatResult {
     // 取り出してから渡す（closure 越しに非 null narrowing が失われる回避）。
     if (pendingDone !== null) {
       const doneEvent = pendingDone as DoneEvent;
-      const charMsgId = doneEvent.character_message.id;
       const doneLogId = doneEvent.log_message_id ?? null;
       const userMessage = doneEvent.user_message;
+      // キャラが本文なしでリアクションだけを返したターンでは null（バブルは増えない）。
       const characterMessage = doneEvent.character_message;
 
       if (sessionId !== activeSessionIdRef.current) return true;
-      if (accumulatedReasoning) {
-        const reasoning = accumulatedReasoning;
-        setReasoningMap((prev) => ({ ...prev, [charMsgId]: reasoning }));
+      if (characterMessage) {
+        const charMsgId = characterMessage.id;
+        if (accumulatedReasoning) {
+          const reasoning = accumulatedReasoning;
+          setReasoningMap((prev) => ({ ...prev, [charMsgId]: reasoning }));
+        }
+        if (doneLogId) {
+          setMsgLogIds((prev) => ({ ...prev, [charMsgId]: doneLogId }));
+        }
+        setElapsedMap((prev) => ({
+          ...prev,
+          [charMsgId]: performance.now() - streamStartedAt,
+        }));
       }
-      if (doneLogId) {
-        setMsgLogIds((prev) => ({ ...prev, [charMsgId]: doneLogId }));
-      }
-      setElapsedMap((prev) => ({
-        ...prev,
-        [charMsgId]: performance.now() - streamStartedAt,
-      }));
       setStreamingContent(null);
       setStreamingReasoning(null);
       // 楽観バブル（通常送信）と、サーバが返した確定ユーザ発話（引き直しでは既に
@@ -235,7 +238,7 @@ export function useChat(deps: UseChatDeps): UseChatResult {
       setMessages((prev) => [
         ...prev.filter((m) => m.id !== optimisticUserMsg?.id && m.id !== userMessage.id),
         userMessage,
-        characterMessage,
+        ...(characterMessage ? [characterMessage] : []),
       ]);
       // セッション（タイトル・current_bg_label 等）とキャラクター（対面モード等）を
       // まとめて取り直す。キャラ側は本人のツール実行で変わりうるが SSE では流れてこない。

@@ -22,6 +22,7 @@ router = APIRouter(prefix="/ui", tags=["ui"])
 # イベント種別の表示ラベル
 _EVENT_LABELS = {
     "chat.message": "会話",
+    "chat.reaction": "リアクション",
     "chat.farewell": "退席",
     "scene.turn": "生活のひとコマ",
     "scene.closed": "シーン完走",

@@ -10,10 +10,11 @@ import { Bubble } from "./Bubble";
 import { UserMessageActions } from "./buttons";
 import type { ActionHandler } from "./buttons";
 import { AttachmentGrid } from "./attachments";
-import type { Attachment } from "../../api";
+import type { Attachment, Reaction } from "../../api";
 import { InlineEditor } from "./InlineEditor";
 import { MarkdownContent } from "./markdown";
 import { MessageActionBar } from "./MessageActionBar";
+import { ReactionChips, ReactionPickerButton } from "./reactions";
 import { useRevealControls } from "./tapReveal";
 import { ThinkingBlock } from "./ThinkingBlock";
 
@@ -121,6 +122,10 @@ function CharacterBubbleImpl({
   variantCount,
   onPrevVariant,
   onNextVariant,
+  reactions,
+  reactionPalette,
+  onReact,
+  userName = "",
 }: {
   characterName: string;
   /** プリセット名。指定時は名前行に @プリセット を表示する。 */
@@ -144,9 +149,19 @@ function CharacterBubbleImpl({
   /** 前後の枝へ切り替える。Promise を返すと解決まで枝ナビが無効化される。 */
   onPrevVariant?: ActionHandler;
   onNextVariant?: ActionHandler;
+  /** この発言に付いているリアクション（1on1）。 */
+  reactions?: Reaction[];
+  /** リアクションのパレット。渡されたときだけ付けられる（対面中は渡らない）。 */
+  reactionPalette?: string[];
+  /** ユーザのリアクションを付ける（null で外す）。 */
+  onReact?: (emoji: string | null) => void;
+  /** リアクションのチップの title に使うユーザ名。 */
+  userName?: string;
 }) {
   // 操作ボタンは露出中のバブルにだけ描画する（DOM 肥大対策 + 画面内で 1 つだけ）。
   const { revealed, rowProps, bubbleProps } = useRevealControls(!sending);
+  const ownReaction = reactions?.find((r) => r.reactor === "user")?.emoji ?? null;
+  const canReact = !!reactionPalette && !!onReact;
 
   return (
     <CharacterMessageRow
@@ -175,10 +190,28 @@ function CharacterBubbleImpl({
         <MarkdownContent content={content} />
       </Bubble>
 
+      {reactions && reactions.length > 0 && (
+        <ReactionChips
+          reactions={reactions}
+          userName={userName}
+          characterName={characterName}
+          onRemoveOwn={canReact ? () => onReact?.(null) : undefined}
+        />
+      )}
+
       {/* 操作バー（コピー / 経過時間 / ログ折りたたみ / 再生成）。logMessageId は CHOTGOR_DEBUG=1 時のみ。 */}
       {!sending && (
         <MessageActionBar
           copyText={content}
+          reactionPicker={
+            canReact ? (
+              <ReactionPickerButton
+                palette={reactionPalette!}
+                current={ownReaction}
+                onPick={(emoji) => onReact?.(emoji)}
+              />
+            ) : undefined
+          }
           onRegenerate={onRegenerate}
           logMessageId={logMessageId}
           elapsedMs={elapsedMs}
@@ -212,6 +245,8 @@ function UserBubbleImpl({
   onEdit,
   onDelete,
   editNote,
+  reactions,
+  characterName = "",
 }: {
   content: string;
   userName: string;
@@ -227,6 +262,10 @@ function UserBubbleImpl({
   onDelete?: ActionHandler;
   /** 編集フォームのボタン行に添える注記（シナリオの「この発言以降は削除されます」等）。 */
   editNote?: string;
+  /** キャラがこの発言に付けたリアクション（1on1。表示のみ）。 */
+  reactions?: Reaction[];
+  /** リアクションのチップの title に使うキャラ名。 */
+  characterName?: string;
 }) {
   const [editing, setEditing] = useState(false);
   // 編集中は下部の新規メッセージ入力・送信を無効化する。
@@ -272,6 +311,14 @@ function UserBubbleImpl({
           <Bubble kind="user" {...bubbleProps}>
             <MarkdownContent content={content} />
           </Bubble>
+          {reactions && reactions.length > 0 && (
+            <ReactionChips
+              reactions={reactions}
+              userName={userName}
+              characterName={characterName}
+              align="end"
+            />
+          )}
           {!sending && (
             <UserMessageActions
               copyText={content}
@@ -297,6 +344,11 @@ function UserBubbleImpl({
  * これにより、ストリーミング中に最新バブルだけが変化しても既存バブルは
  * 再レンダリングされない。
  */
+/** memo 比較用: リアクションの中身を文字列に畳む（親が毎回新しい配列を渡しても落ちないように）。 */
+function reactionKey(reactions?: Reaction[]): string {
+  return (reactions ?? []).map((r) => `${r.id}:${r.emoji}:${r.delivered ? 1 : 0}`).join(",");
+}
+
 export const CharacterBubble = React.memo(CharacterBubbleImpl, (prev, next) => {
   return (
     prev.characterName === next.characterName &&
@@ -310,6 +362,8 @@ export const CharacterBubble = React.memo(CharacterBubbleImpl, (prev, next) => {
     prev.elapsedMs === next.elapsedMs &&
     prev.variantIndex === next.variantIndex &&
     prev.variantCount === next.variantCount &&
+    reactionKey(prev.reactions) === reactionKey(next.reactions) &&
+    (prev.reactionPalette === undefined) === (next.reactionPalette === undefined) &&
     // 関数の同一性は見ないが「渡されているか」は見る（操作の可否が切り替わるため）。
     (prev.onRegenerate === undefined) === (next.onRegenerate === undefined) &&
     (prev.onPrevVariant === undefined) === (next.onPrevVariant === undefined)
@@ -322,6 +376,7 @@ export const UserBubble = React.memo(UserBubbleImpl, (prev, next) => {
     prev.userName === next.userName &&
     prev.sending === next.sending &&
     prev.editNote === next.editNote &&
+    reactionKey(prev.reactions) === reactionKey(next.reactions) &&
     // 関数の同一性は見ないが「渡されているか」は見る（編集・削除の可否が切り替わるため）。
     // onDelete は末尾バブルでのみ渡るので、新しい発話が積まれた時点でゴミ箱を引っ込める。
     (prev.onEdit === undefined) === (next.onEdit === undefined) &&

@@ -8,7 +8,7 @@
  *   - 背景画像は contain で全画面に縮めて表示する（縦横比保持・繰り返しなし）。
  *   - モード切替トグルは App.tsx のヘッダー右側ボタン群に統合された。
  */
-import type { Attachment, ChatMessage } from "../api";
+import type { Attachment, ChatMessage, Reaction } from "../api";
 import type { AttachmentKind } from "../lib/attachments";
 import { EditingLockProvider } from "../hooks/useEditingLock";
 import MessageList from "./MessageList";
@@ -81,6 +81,12 @@ interface Props {
    * MessageInput の入口ガードへ中継する。
    */
   attachmentKinds?: AttachmentKind[];
+  /** message_id → リアクション。 */
+  reactionsByMessage?: Record<string, Reaction[]>;
+  /** リアクションのパレット（対面中は undefined）。 */
+  reactionPalette?: string[];
+  /** ユーザのリアクションを付ける（emoji=null で外す）。 */
+  onReact?: (messageId: string, emoji: string | null) => void;
 }
 
 /** 1on1チャットのレイアウトコンポーネント。 */
@@ -107,6 +113,9 @@ export default function ChatView({
   faceToFaceMode = false,
   faceToFaceBgUrl = null,
   attachmentKinds,
+  reactionsByMessage,
+  reactionPalette,
+  onReact,
 }: Props) {
   // 対面モード + 背景画像があるときだけ background-image を当てる。
   // 画像未登録でも対面モード自体は有効（モードの意味は system prompt 注入が本体）。
@@ -146,6 +155,9 @@ export default function ChatView({
           msgLogIds={msgLogIds}
           elapsedMap={elapsedMap}
           translucentBubbles={faceToFaceMode && !!faceToFaceBgUrl}
+          reactionsByMessage={reactionsByMessage}
+          reactionPalette={faceToFaceMode ? undefined : reactionPalette}
+          onReact={onReact}
         />
         <MessageInput
           sessionId={sessionId}

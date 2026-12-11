@@ -144,7 +144,11 @@ async def build_1on1_chat_request(
             "context_window",
             f"全{len(history_messages)}件 → {len(windowed)}件に圧縮 (chronicle済み上限: {max_chronicled})",
         )
-    messages = build_1on1_history(windowed, state.sqlite, state.uploads_dir)
+    from backend.services.chat.reactions import resolve_user_label
+    messages = build_1on1_history(
+        windowed, state.sqlite, state.uploads_dir,
+        user_label=resolve_user_label(character, state.sqlite),
+    )
     messages.append(Message(role="user", content=user_content))
 
     # 直前のキャラクター応答に含まれていた予想（ANTICIPATE_RESPONSE）を次ターンに注入する
@@ -162,6 +166,23 @@ async def build_1on1_chat_request(
 
 
 # --- エンドポイント ---
+
+
+def _take_pending_reactions(state, session_id: str, char) -> str:
+    """未配達のユーザのリアクションを届いた扱いにし、本人へ渡す注釈文を返す（無ければ空）。"""
+    from backend.services.chat.reactions import (
+        build_reaction_delivery_annotation,
+        resolve_user_label,
+    )
+
+    pending = state.sqlite.list_undelivered_user_reactions(session_id)
+    if not pending:
+        return ""
+    messages_by_id = {m.id: m for m in state.sqlite.list_chat_messages(session_id)}
+    state.sqlite.mark_reactions_delivered([r.id for r in pending])
+    return build_reaction_delivery_annotation(
+        pending, messages_by_id, resolve_user_label(char, state.sqlite),
+    )
 
 @router.get("/settings/user-name")
 async def get_user_name(request: Request):
@@ -314,6 +335,96 @@ async def activate_variant(request: Request, session_id: str, body: VariantActiv
     if messages:
         _attach_variant_info(state, session_id, body.anchor_message_id, messages[-1])
     return {"messages": messages}
+
+
+# --- リアクション（docs/spec/message_reactions.md）---
+
+class ReactionBody(BaseModel):
+    emoji: str
+
+
+def _session_character(state, session):
+    model_id = getattr(session, "model_id", "") or ""
+    char_name = model_id.rsplit("@", 1)[0] if "@" in model_id else model_id
+    return state.sqlite.get_character_by_name(char_name) if char_name else None
+
+
+def _reaction_to_dict(r) -> dict:
+    from backend.api.utils import fmt_dt
+    return {
+        "id": r.id,
+        "message_id": r.message_id,
+        "reactor": r.reactor,
+        "emoji": r.emoji,
+        "created_at": fmt_dt(r.created_at),
+        "delivered": r.delivered_at is not None,
+    }
+
+
+@router.get("/sessions/{session_id}/reactions")
+async def list_reactions(request: Request, session_id: str):
+    """セッションのリアクション一覧と、パレット・いま付けられるか（対面中は不可）を返す。"""
+    from backend.services.chat.reactions import REACTION_PALETTE
+
+    state = request.app.state
+    session = state.sqlite.get_chat_session(session_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+    char = _session_character(state, session)
+    face_to_face = bool(int(getattr(char, "face_to_face_mode", 0) or 0)) if char else False
+    return {
+        "palette": list(REACTION_PALETTE),
+        "enabled": char is not None and not face_to_face,
+        "reactions": [_reaction_to_dict(r) for r in state.sqlite.list_active_reactions(session_id)],
+    }
+
+
+def _resolve_reaction_target(state, session_id: str, message_id: str):
+    """ユーザがリアクションを付けられる発言かを検証し、(session, char) を返す。"""
+    session = state.sqlite.get_chat_session(session_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+    char = _session_character(state, session)
+    if char is None:
+        raise HTTPException(status_code=404, detail="Character not found")
+    # 対面中は同じ空間にいるのでバッジを付けない（両方向とも）
+    if int(getattr(char, "face_to_face_mode", 0) or 0):
+        raise HTTPException(status_code=409, detail="対面中はリアクションを付けられません")
+    msg = next(
+        (m for m in state.sqlite.list_chat_messages(session_id) if m.id == message_id), None
+    )
+    if msg is None:
+        raise HTTPException(status_code=404, detail="Message not found")
+    if msg.role != "character" or getattr(msg, "is_system_message", None):
+        raise HTTPException(status_code=400, detail="キャラクターの発言にだけ付けられます")
+    return session, char
+
+
+@router.put("/sessions/{session_id}/messages/{message_id}/reaction")
+async def put_reaction(request: Request, session_id: str, message_id: str, body: ReactionBody):
+    """キャラの発言にユーザのリアクションを付ける（付け直しは置き換え）。LLM は呼ばない。
+
+    キャラへ届くのは、次の送信のターンか、待ち時間後の単独配達（reaction_delivery）。
+    """
+    from backend.services.chat.reactions import normalize_emoji
+
+    state = request.app.state
+    emoji = normalize_emoji(body.emoji)
+    if emoji is None:
+        raise HTTPException(status_code=400, detail="パレットにない絵文字です")
+    _resolve_reaction_target(state, session_id, message_id)
+    row = state.sqlite.set_reaction(
+        session_id=session_id, message_id=message_id, reactor="user", emoji=emoji,
+    )
+    return _reaction_to_dict(row)
+
+
+@router.delete("/sessions/{session_id}/messages/{message_id}/reaction", status_code=204)
+async def delete_reaction(request: Request, session_id: str, message_id: str):
+    """ユーザのリアクションを外す。届いた後に外しても、キャラには伝えない。"""
+    state = request.app.state
+    _resolve_reaction_target(state, session_id, message_id)
+    state.sqlite.remove_reaction(message_id, "user")
 
 
 @router.patch("/sessions/{session_id}")
@@ -649,6 +760,13 @@ async def stream_message(request: Request, session_id: str, body: MessageCreate)
             m.content = format_escrow_annotation(m)
         state.sqlite.mark_messages_delivered([m.id for m in _pending])
 
+    # まだ届いていないユーザのリアクションも、このターンに併合して届ける
+    # （docs/spec/message_reactions.md。「バッジを付けてから返事を書く」が1回のリクエストで済む）。
+    # 引き直しは配達済みターンのやり直しなので拾わない。
+    _reaction_annotation = ""
+    if regen_user_msg is None:
+        _reaction_annotation = _take_pending_reactions(state, session_id, char_for_estranged)
+
     if len(history) == 0 and session.title == "新しいチャット":
         effective_title = body.content[:30].replace("\n", " ")
         state.sqlite.update_chat_session(session_id, title=effective_title)
@@ -662,6 +780,9 @@ async def stream_message(request: Request, session_id: str, body: MessageCreate)
         if regen_user_msg is not None
         else (body.attachment_ids or [])
     )
+    if _reaction_annotation:
+        from backend.services.chat.request_builder import wrap_turn_context
+        _sent_content = f"{_sent_content}\n\n{wrap_turn_context(_reaction_annotation)}"
     user_content: str | list = build_message_content(
         _sent_content, _sent_attachment_ids, state.sqlite, state.uploads_dir
     )
@@ -678,6 +799,8 @@ async def stream_message(request: Request, session_id: str, body: MessageCreate)
         （＝ キャラ発話の `create_chat_message` が接続の生死に左右されない）。
         """
         nonlocal effective_model_id
+        from datetime import datetime as _dt
+        turn_started_at = _dt.now()
         full_text = ""
         accumulated_reasoning = ""
         anticipation_text = ""
@@ -741,6 +864,23 @@ async def stream_message(request: Request, session_id: str, body: MessageCreate)
         if accumulated_reasoning:
             logger.log_reasoning(accumulated_reasoning)
         used_char_name, used_preset_name = effective_model_id.rsplit("@", 1) if "@" in effective_model_id else (effective_model_id, None)
+
+        # リアクションだけで返したターン（本文なし＋react を呼んだ）は、空のバブルを作らない。
+        # 引き直しでは旧応答を置き換える行が要るので、この扱いをしない。
+        if (
+            regen_user_msg is None
+            and not clean_text.strip()
+            and state.sqlite.has_character_reaction_since(session_id, turn_started_at)
+        ):
+            from backend.lib.notify import notify_character_spoke
+            notify_character_spoke(used_char_name, source="1on1")
+            state.sqlite.update_chat_session(session_id, title=effective_title, model_id=effective_model_id)
+            yield ("done", {
+                "log_message_id": log_msg_id,
+                "user_message": message_to_dict(user_msg, state.sqlite),
+                "character_message": None,
+            })
+            return
 
         # ここまで来た＝応答が確定した。この瞬間にだけ旧ターンを落として置き換える。
         _drop_replaced_turn()

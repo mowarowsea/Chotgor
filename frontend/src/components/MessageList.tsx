@@ -3,7 +3,7 @@
  * メッセージのループ表示、自動スクロール、キャラクターごとのカラー設定、考え中インジケーターを管理する。
  */
 import { useRef } from "react";
-import type { Attachment, ChatMessage } from "../api";
+import type { Attachment, ChatMessage, Reaction } from "../api";
 import { CharacterBubble, CharacterAvatar, CharacterMessageRow, UserBubble, ThinkingBlock, Bubble } from "./ChatBubbles";
 import { useHeaderVisibilityOnScroll } from "../hooks/useHeaderVisibilityOnScroll";
 import { useInfiniteScrollTop } from "../hooks/useInfiniteScrollTop";
@@ -70,6 +70,12 @@ interface Props {
     elapsedMap?: Record<string, number>;
     /** 対面背景の上にバブルが乗る時、視認性のためバブルを半透明にするか。 */
     translucentBubbles?: boolean;
+    /** message_id → リアクション（1on1）。 */
+    reactionsByMessage?: Record<string, Reaction[]>;
+    /** リアクションのパレット。渡されたときだけキャラの発言に付けられる（対面中は渡らない）。 */
+    reactionPalette?: string[];
+    /** ユーザのリアクションを付ける（emoji=null で外す）。 */
+    onReact?: (messageId: string, emoji: string | null) => void;
 }
 
 /**
@@ -98,6 +104,9 @@ export default function MessageList({
     msgLogIds = {},
     elapsedMap = {},
     translucentBubbles = false,
+    reactionsByMessage,
+    reactionPalette,
+    onReact,
 }: Props) {
     /** スクロールコンテナ。起点の位置合わせに使う。 */
     const scrollRef = useRef<HTMLDivElement>(null);
@@ -176,6 +185,8 @@ export default function MessageList({
                             userName={userName}
                             attachments={msg.attachments}
                             sending={sending}
+                            reactions={reactionsByMessage?.[msg.id]}
+                            characterName={characterName}
                             onEdit={onRetry ? (newContent) => onRetry(msg.id, newContent, msg.attachments ?? []) : undefined}
                             onDelete={
                                 onDeleteMessage && isTail && !sending
@@ -205,6 +216,10 @@ export default function MessageList({
                         sending={sending}
                         logMessageId={msgLogIds[msg.id]}
                         elapsedMs={elapsedMap[msg.id]}
+                        reactions={reactionsByMessage?.[msg.id]}
+                        reactionPalette={msg.is_system_message ? undefined : reactionPalette}
+                        onReact={onReact ? (emoji) => onReact(msg.id, emoji) : undefined}
+                        userName={userName}
                         variantIndex={showVariants ? variantIndex : undefined}
                         variantCount={showVariants ? msg.variant_count : undefined}
                         onPrevVariant={showVariants ? () => onSwitchVariant(anchorId, variantIndex - 1) : undefined}

@@ -48,6 +48,7 @@ import { useTheme } from "./hooks/useTheme";
 import { useSessions } from "./hooks/useSessions";
 import { useChat } from "./hooks/useChat";
 import { useMessageWindow } from "./hooks/useMessageWindow";
+import { useReactions } from "./hooks/useReactions";
 import { useScenarioChat } from "./hooks/useScenarioChat";
 
 /**
@@ -381,6 +382,26 @@ export default function App() {
     }
     applyMessageWindow(detail);
   }, [applyMessageWindow]);
+
+  /**
+   * 1on1 のリアクション（docs/spec/message_reactions.md）。付けた後しばらくは、
+   * はるの返事・リアクションを拾うため直近ウィンドウを取り直して表示へマージする。
+   */
+  const refreshMessagesForReactions = useCallback(async (sessionId: string) => {
+    const detail = await fetchSession(sessionId, { limit: MESSAGE_PAGE_SIZE });
+    if (activeSessionIdRef.current === sessionId) applyMessageWindow(detail);
+  }, [activeSessionIdRef, applyMessageWindow]);
+  const {
+    reactionsByMessage,
+    palette: reactionPalette,
+    react: handleReact,
+  } = useReactions({
+    sessionId: activeSessionId && !isScenarioSession ? activeSessionId : null,
+    sending,
+    faceToFaceMode,
+    refreshMessages: refreshMessagesForReactions,
+    setError,
+  });
 
   /**
    * 初期データ取得。URL ハッシュに対応するセッションがあれば自動選択する。
@@ -829,6 +850,9 @@ export default function App() {
             faceToFaceMode={faceToFaceMode}
             faceToFaceBgUrl={faceToFaceBgUrl}
             attachmentKinds={attachmentKinds}
+            reactionsByMessage={reactionsByMessage}
+            reactionPalette={reactionPalette}
+            onReact={handleReact}
           />
         ) : (
           <div className="flex-1 flex items-center justify-center text-ch-t3 text-sm px-4 text-center">

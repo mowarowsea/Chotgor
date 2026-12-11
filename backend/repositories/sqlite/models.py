@@ -140,6 +140,26 @@ class ChatAttachment(Base):
     created_at = Column(DateTime, default=lambda: datetime.now())
 
 
+class ChatMessageReaction(Base):
+    """1on1 のメッセージへのリアクション（絵文字バッジ）— docs/spec/message_reactions.md。
+
+    付ける側（reactor）ごとに1メッセージ1つ。付け直しは旧行を removed にして新行を足す。
+    ユーザのリアクションは delivered_at が埋まった時点でキャラに届いたことになる
+    （届く前は本人の会話履歴にも出さない）。キャラのリアクションは作成時に埋める。
+    """
+
+    __tablename__ = "chat_message_reactions"
+
+    id = Column(String, primary_key=True)                         # UUID
+    session_id = Column(String, nullable=False, index=True)       # 1on1 セッション
+    message_id = Column(String, nullable=False, index=True)       # 付けた先の chat_messages.id
+    reactor = Column(String, nullable=False)                      # user / character
+    emoji = Column(String, nullable=False)                        # 固定パレットの1つ
+    created_at = Column(DateTime, nullable=False, default=lambda: datetime.now())
+    delivered_at = Column(DateTime, nullable=True)                # キャラに届いた時刻
+    removed_at = Column(DateTime, nullable=True)                  # 外した時刻（ソフト削除）
+
+
 class Character(Base):
     """キャラクター — 人格・システムプロンプト・各種モデル指定を保持するテーブル。"""
 

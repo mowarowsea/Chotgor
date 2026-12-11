@@ -147,6 +147,7 @@ async def lifespan(app: FastAPI):
     asyncio.create_task(_run_every_minute(app, name="weekly_schedule", label="週次スケジュール", fn=_weekly_schedule_tick))
     asyncio.create_task(_run_every_minute(app, name="sudden_event", label="突発イベント", fn=_sudden_event_tick))
     asyncio.create_task(_run_every_minute(app, name="speech_reservation", label="発話予約", fn=_speech_reservation_tick))
+    asyncio.create_task(_run_every_minute(app, name="reaction_delivery", label="リアクション配達", fn=_reaction_delivery_tick))
 
     yield
 
@@ -834,6 +835,18 @@ async def _speech_reservation_tick(app: FastAPI) -> None:
     from backend.services.gate.speech_reservation import run_pending_speech_reservations
 
     await run_pending_speech_reservations(app.state)
+
+
+async def _reaction_delivery_tick(app: FastAPI) -> None:
+    """ユーザが付けたリアクションの単独配達（docs/spec/message_reactions.md）。
+
+    待ち時間を過ぎても送信に併合されなかったリアクションを、預かりメッセージと同じ
+    世界の物理（availability）で判定してキャラ本人へ届ける。詳細は
+    services/gate/reaction_delivery.py 参照。
+    """
+    from backend.services.gate.reaction_delivery import run_pending_reaction_deliveries
+
+    await run_pending_reaction_deliveries(app.state)
 
 
 async def _sudden_event_tick(app: FastAPI) -> None:

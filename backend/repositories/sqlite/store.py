@@ -37,6 +37,7 @@ from backend.repositories.sqlite.models import (  # noqa: F401
     Character,
     ChatAttachment,
     ChatMessage,
+    ChatMessageReaction,
     ChatMessageVariant,
     ChatSession,
     DebugLogEntry,
@@ -64,6 +65,7 @@ from backend.repositories.sqlite.stores.decision_store import DecisionStoreMixin
 from backend.repositories.sqlite.stores.instrument_store import InstrumentStoreMixin
 from backend.repositories.sqlite.stores.intent_store import IntentStoreMixin
 from backend.repositories.sqlite.stores.chat_store import ChatStoreMixin
+from backend.repositories.sqlite.stores.reaction_store import ReactionStoreMixin
 from backend.repositories.sqlite.stores.debug_log_store import DebugLogStoreMixin
 from backend.repositories.sqlite.stores.inscribed_memory_store import (
     InscribedMemoryStoreMixin,
@@ -89,6 +91,7 @@ class SQLiteStore(
     InscribedMemoryStoreMixin,
     PresetStoreMixin,
     ChatStoreMixin,
+    ReactionStoreMixin,
     WorkingMemoryStoreMixin,
     ScenarioChatStoreMixin,
     DebugLogStoreMixin,

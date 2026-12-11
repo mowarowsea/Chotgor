@@ -1,6 +1,7 @@
 /**
  * MessageActionBar — バブル下部の操作バー（コピー / 経過時間 / ログ / 再生成 / 破棄）。
  */
+import type React from "react";
 import { useState } from "react";
 
 import { fetchLogEntry } from "../../api";
@@ -48,6 +49,7 @@ export function MessageActionBar({
   logMessageId,
   elapsedMs,
   revealed = true,
+  reactionPicker,
 }: {
   /** コピーボタンがコピーするテキスト。 */
   copyText: string;
@@ -74,6 +76,8 @@ export function MessageActionBar({
    * 発話数ぶんの button/svg を DOM に積まないための制御で、行の高さは保つ。
    */
   revealed?: boolean;
+  /** リアクションのパレットボタン（1on1 のキャラ発言のみ）。露出中だけ描画する。 */
+  reactionPicker?: React.ReactNode;
 }) {
   const [logExpanded, setLogExpanded] = useState(false);
   const [entry, setEntry] = useState<LogEntry | null>(null);
@@ -145,6 +149,7 @@ export function MessageActionBar({
           露出でボタンが出入りしても行の高さは変えない（読んでいる最中に本文がずれるため）。 */}
       <div className="flex items-center gap-0.5 -ml-1 mt-0.5 w-full min-h-[24px]">
         {revealed && <CopyButton text={copyText} />}
+        {revealed && reactionPicker}
         {elapsedMs !== undefined && (
           <span
             className="text-2xs text-ch-t4 font-mono px-1 select-none"

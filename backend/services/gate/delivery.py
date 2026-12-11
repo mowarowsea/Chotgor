@@ -254,6 +254,7 @@ async def _deliver_session(
     extra_annotation: str | None = None,
     require_pending: bool = True,
     feature: str = "escrow_delivery",
+    stamp_at_start: bool = False,
 ) -> None:
     """預かり分をキャラ本人へ配達し、返信を生成・保存する。
 
@@ -278,6 +279,12 @@ async def _deliver_session(
         require_pending: True（既定）なら未配達メッセージが無いとき何もしない
             （escrow 経路のレース安全）。False は発話予約の単独発火用。
         feature: 計器 Tier 2（record_response_smells）へ渡す機構名。
+        stamp_at_start: True なら返信の created_at を生成開始時刻にする（リアクション配達用）。
+            生成中にユーザが送信して行き違っても、返信は「本人が見た時点」の位置に並び、
+            以後の本人には新しい発言への返事に見えない（docs/spec/message_reactions.md）。
+
+    未配達のユーザのリアクションがあれば、どの経路でも同じターンに併合して届ける。
+    本文が空でも、本人がリアクション（react）を返していれば通知する。
     """
     # API 層と同等のログ文脈を張る（ログ UI でセッション・キャラに紐づくように）
     log_msg_id = new_message_id()
@@ -291,8 +298,28 @@ async def _deliver_session(
         if getattr(m, "delivered_at", None) is None
         and not getattr(m, "is_system_message", None)
     ]
-    if not pending and (require_pending or not extra_annotation):
+    pending_reactions = sqlite.list_undelivered_user_reactions(session.id)
+    if not pending and (require_pending or not (extra_annotation or pending_reactions)):
         return  # 走査後にユーザターンが先に配達したケース（レース）— 何もしない
+
+    started_at = datetime.now()
+    if pending_reactions:
+        from backend.services.chat.reactions import (
+            build_reaction_delivery_annotation,
+            resolve_user_label,
+        )
+        reaction_text = build_reaction_delivery_annotation(
+            pending_reactions, {m.id: m for m in messages},
+            resolve_user_label(char, sqlite),
+        )
+        # 配達マークは LLM 呼び出しの前（預かりメッセージと同じく再送ループを作らない）
+        sqlite.mark_reactions_delivered([r.id for r in pending_reactions], started_at)
+        if reaction_text:
+            extra_annotation = (
+                f"{extra_annotation}\n\n{reaction_text}" if extra_annotation else reaction_text
+            )
+        if not pending and not extra_annotation:
+            return  # 対象の発言が消えていて伝えるものが無い
 
     if extra_annotation:
         # 合成注釈は Chotgor 由来の文脈であってユーザの発言ではない。<turn_context> で
@@ -389,7 +416,16 @@ async def _deliver_session(
         debug_logger.log_reasoning(accumulated_reasoning)
     if not full_text.strip():
         # 空応答は保存しない（配達マークは済んでいるため、次のユーザターンで
-        # 通常履歴としてキャラに渡る — 時間差注釈だけが失われる）
+        # 通常履歴としてキャラに渡る — 時間差注釈だけが失われる）。
+        # リアクションだけを返した場合は、それも本人からの返事なので通知する。
+        if sqlite.has_character_reaction_since(session.id, started_at):
+            from backend.lib.notify import notify_character_spoke
+            notify_character_spoke(char.name, source="1on1")
+            logger.info(
+                "能動配達: リアクションだけを返した char=%s session=%s",
+                char.name, session.id,
+            )
+            return
         logger.warning(
             "能動配達: 応答が空のため返信を保存しない char=%s session=%s",
             char.name, session.id,
@@ -412,6 +448,7 @@ async def _deliver_session(
         log_message_id=log_msg_id,
         anticipation=anticipation_text or None,
         face_to_face=int(getattr(char, "face_to_face_mode", 0) or 0),
+        created_at=started_at if stamp_at_start else None,
     )
 
     # チャット履歴インデックス（SSE 経路と同じ。失敗しても本流は止めない）

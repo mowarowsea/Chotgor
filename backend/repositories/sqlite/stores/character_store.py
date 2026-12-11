@@ -167,6 +167,7 @@ class CharacterStoreMixin:
                 Character,
                 ChatAttachment,
                 ChatMessage,
+                ChatMessageReaction,
                 ChatMessageVariant,
                 ChatSession,
                 GlobalSetting,
@@ -206,12 +207,13 @@ class CharacterStoreMixin:
             # --- 保存記憶（SQLite 側。ハード削除） ---
             _delete(InscribedMemory, InscribedMemory.character_id == character_id)
 
-            # --- 1on1 チャット（セッション＋メッセージ＋引き直し候補＋添付レコード） ---
+            # --- 1on1 チャット（セッション＋メッセージ＋引き直し候補＋添付レコード＋リアクション） ---
             session_ids = self._one_on_one_session_ids(session, char.name)
             if session_ids:
                 _delete(ChatMessage, ChatMessage.session_id.in_(session_ids))
                 _delete(ChatMessageVariant, ChatMessageVariant.session_id.in_(session_ids))
                 _delete(ChatAttachment, ChatAttachment.session_id.in_(session_ids))
+                _delete(ChatMessageReaction, ChatMessageReaction.session_id.in_(session_ids))
                 _delete(ChatSession, ChatSession.id.in_(session_ids))
 
             # --- めぐり系（character_id で持ち主が決まるもの） ---

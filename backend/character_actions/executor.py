@@ -32,6 +32,7 @@ from backend.character_actions.leaver import Leaver
 from backend.character_actions.messenger import Messenger
 from backend.character_actions.rescheduler import Rescheduler
 from backend.character_actions.schedule_peeker import SchedulePeeker
+from backend.character_actions.reactor import Reactor
 from backend.character_actions.waker import Waker
 
 # Anthropic形式のツール定義リスト（tool_specs.py の台帳から生成）
@@ -445,6 +446,18 @@ class ToolExecutor:
             except Exception as e:
                 self.logger.exception("wake_up エラー char=%s", self.character_id)
                 return f"[wake_up error: {e}]"
+        if tool_name == "react":
+            # 1on1 専用・対面中は露出しない（context_tools.py）。相手の最新発言へのリアクション。
+            try:
+                return Reactor(
+                    self.character_id,
+                    self.session_id,
+                    self.memory_manager.sqlite if self.memory_manager is not None else None,
+                    default_origin=self.default_origin,
+                ).react(emoji=str(tool_input.get("emoji", "") or ""))
+            except Exception as e:
+                self.logger.exception("react エラー char=%s", self.character_id)
+                return f"[react error: {e}]"
         self.logger.warning("未知のツール name=%s", tool_name)
         return f"[Unknown tool: {tool_name}]"
 

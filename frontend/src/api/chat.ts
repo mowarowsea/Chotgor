@@ -85,6 +85,8 @@ export interface ChatMessage {
   variant_count?: number;
   /** 枝の起点ユーザ発話ID（切替 API に渡す）。 */
   variant_anchor_id?: string;
+  /** 退席通知・預かり通知などの掲示（キャラの発言ではない）。 */
+  is_system_message?: boolean;
 }
 
 export interface SessionDetail extends Session {
@@ -235,7 +237,8 @@ export type StreamEvent =
   | { type: "chunk"; content: string }
   /** 思考ブロック・想起した記憶（フロントで折りたたみ表示する） */
   | { type: "reasoning"; content: string }
-  | { type: "done"; log_message_id?: string; user_message: ChatMessage; character_message: ChatMessage }
+  // character_message は、キャラが本文なしでリアクションだけを返したターンでは null。
+  | { type: "done"; log_message_id?: string; user_message: ChatMessage; character_message: ChatMessage | null }
   | { type: "error"; message: string };
 
 /**
@@ -323,3 +326,53 @@ export async function fetchUserName(): Promise<string> {
   return data.user_name ?? "ユーザ";
 }
 
+
+// ---------------------------------------------------------------------------
+// リアクション（docs/spec/message_reactions.md）
+// ---------------------------------------------------------------------------
+
+/** メッセージに付いたリアクション。reactor は付けた側。 */
+export interface Reaction {
+  id: string;
+  message_id: string;
+  reactor: "user" | "character";
+  emoji: string;
+  created_at: string | null;
+  /** ユーザのリアクションがキャラに届いたか（キャラ側は常に true）。 */
+  delivered: boolean;
+}
+
+/** セッションのリアクション一覧と、パレット・いま付けられるか（対面中は false）。 */
+export interface ReactionsState {
+  palette: string[];
+  enabled: boolean;
+  reactions: Reaction[];
+}
+
+export async function fetchReactions(sessionId: string): Promise<ReactionsState> {
+  const res = await fetch(`/api/chat/sessions/${sessionId}/reactions`);
+  if (!res.ok) throw new Error("リアクションの取得に失敗しました");
+  return res.json();
+}
+
+/** キャラの発言にユーザのリアクションを付ける（付け直しは置き換え）。LLM は呼ばれない。 */
+export async function putReaction(sessionId: string, messageId: string, emoji: string): Promise<Reaction> {
+  const res = await fetch(`/api/chat/sessions/${sessionId}/messages/${messageId}/reaction`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ emoji }),
+  });
+  if (!res.ok) {
+    const detail = (await res.json().catch(() => ({})))?.detail;
+    throw new Error(typeof detail === "string" ? detail : "リアクションを付けられませんでした");
+  }
+  return res.json();
+}
+
+/** ユーザのリアクションを外す。 */
+export async function deleteReaction(sessionId: string, messageId: string): Promise<void> {
+  const res = await fetch(`/api/chat/sessions/${sessionId}/messages/${messageId}/reaction`, {
+    method: "DELETE",
+  });
+  if (!res.ok) throw new Error("リアクションを外せませんでした");
+}

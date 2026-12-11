@@ -123,7 +123,8 @@ def _days_between(now: datetime, then: datetime) -> float:
 def _partner_of(event, self_name: str | None = None) -> str | None:
     """封筒から「対人接触の相手」ラベルを取り出す。対人イベントでなければ None。
 
-    - chat.message / chat.farewell / action.performed(対ユーザ) → "user"
+    - chat.message / chat.reaction / chat.farewell / action.performed(対ユーザ) → "user"
+      （リアクションも普通のメッセージと同じ接触として扱う。docs/spec/message_reactions.md）
     - scene.turn で actor が npc:<名前> → その名前（うつつのNPCとの交流も接触）
     - narrator / system / 自分の独白などは対人ではない
 
@@ -133,7 +134,7 @@ def _partner_of(event, self_name: str | None = None) -> str | None:
             `@<本人名>:` で書くため、渡さないと**自分との会話で社会圧が下がる**
             （はるの実測で30日に89件混入していた）。
     """
-    if event.event_type in ("chat.message", "chat.farewell"):
+    if event.event_type in ("chat.message", "chat.reaction", "chat.farewell"):
         return "user"
     if event.event_type == "action.performed" and event.counterpart == "user":
         return "user"

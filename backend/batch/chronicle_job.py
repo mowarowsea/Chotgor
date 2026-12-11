@@ -279,7 +279,9 @@ def _target_date_label(target_date: str | None, *record_lists: list) -> str:
     return f"{first}〜{last}"
 
 
-def _format_messages_section(messages: list, self_character_name: str) -> str:
+def _format_messages_section(
+    messages: list, self_character_name: str, markers: dict[str, str] | None = None
+) -> str:
     """通常チャット（chat_messages）由来のセクションを XML 形式で整形する。
 
     各ターンは ``(HH:MM) <話者名>本文</話者名>`` で出力する。ユーザは ``<ユーザ>``、
@@ -289,17 +291,22 @@ def _format_messages_section(messages: list, self_character_name: str) -> str:
     Args:
         messages: ChatMessage のリスト（時系列昇順）。
         self_character_name: キャラ自身の表示名。character_name が空のときの代替。
+        markers: message_id → リアクションの注記（「（ユーザが 👍 を付けた）」）。行末に添える。
 
     Returns:
         セクションヘッダー＋本文の整形済みテキスト。
     """
+    markers = markers or {}
     lines = ["### 通常チャット"]
     for msg in messages:
         speaker = "ユーザ" if msg.role == "user" else (msg.character_name or self_character_name)
-        lines.append(
-            _time_hint(getattr(msg, "created_at", None))
-            + format_xml_speech_line(speaker, msg.content or "")
+        line = _time_hint(getattr(msg, "created_at", None)) + format_xml_speech_line(
+            speaker, msg.content or ""
         )
+        marker = markers.get(msg.id)
+        if marker:
+            line = f"{line} {marker}"
+        lines.append(line)
     return "\n".join(lines)
 
 
@@ -440,7 +447,16 @@ def _format_conversation(
         return "（本日の会話はありません）"
     sections: list[str] = []
     if messages:
-        sections.append(_format_messages_section(messages, self_character_name))
+        # 本人に届いているリアクションを発言の行末に添える（docs/spec/message_reactions.md）
+        markers: dict[str, str] = {}
+        if sqlite is not None:
+            from backend.services.chat.reactions import reaction_markers_by_message
+
+            session_ids = sorted({m.session_id for m in messages if getattr(m, "session_id", None)})
+            visible = sqlite.list_visible_reactions_for_character(session_ids)
+            if visible:
+                markers = reaction_markers_by_message(visible, "ユーザ")
+        sections.append(_format_messages_section(messages, self_character_name, markers))
     if usual_turns:
         sections.append(_format_usual_section(usual_turns, self_character_name))
     if trpg_turns:

@@ -19,7 +19,8 @@ UNSET_MESSAGE_ID = "--------"
 # logs 画面では Chat タブに出し、発信元を system と表示する。
 #   escrow_delivery   : 預かり分の能動配達（遅配）
 #   speech_reservation: 発話予約（speak_later）の発火
-SYSTEM_MAIN_SOURCE_TYPES = frozenset({"escrow_delivery", "speech_reservation"})
+#   reaction_delivery : ユーザが付けたリアクションの単独配達
+SYSTEM_MAIN_SOURCE_TYPES = frozenset({"escrow_delivery", "speech_reservation", "reaction_delivery"})
 
 # リクエスト識別子（チャット1回ごと、chronicle/forgetキャラごとにセット）
 # 再生成時は旧 request_id を引き継ぐためにここだけ上書きされる。

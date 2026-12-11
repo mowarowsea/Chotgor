@@ -72,6 +72,11 @@ from backend.character_actions.threader import (
     REOPEN_WORKING_MEMORY_THREAD_SCHEMA,
     REOPEN_WORKING_MEMORY_THREAD_TOOL_DESCRIPTION,
 )
+from backend.character_actions.reactor import (
+    REACT_SCHEMA,
+    REACT_TOOL_DESCRIPTION,
+    REACT_TOOLS_HINT,
+)
 from backend.character_actions.waker import (
     WAKE_UP_SCHEMA,
     WAKE_UP_TOOL_DESCRIPTION,
@@ -174,5 +179,9 @@ CONTEXT_TOOL_SPECS: dict[str, ToolSpec] = {
     "wake_up": ToolSpec(
         "wake_up", WAKE_UP_TOOL_DESCRIPTION, WAKE_UP_SCHEMA,
         hint=WAKE_UP_TOOLS_HINT,
+    ),
+    "react": ToolSpec(
+        "react", REACT_TOOL_DESCRIPTION, REACT_SCHEMA,
+        hint=REACT_TOOLS_HINT,
     ),
 }

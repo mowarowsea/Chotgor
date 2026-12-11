@@ -163,6 +163,7 @@ def build_1on1_history(
     history: list,
     sqlite,
     uploads_dir: str,
+    user_label: str | None = None,
 ) -> list[Message]:
     """1on1チャットの履歴を ChatRequest 用 Message リストに変換する。
 
@@ -182,20 +183,44 @@ def build_1on1_history(
         history: ChatMessageオブジェクトのリスト（時系列順・最新ターンを含まない）。
         sqlite: SQLiteStoreインスタンス（添付メタデータ取得用）。
         uploads_dir: 添付ファイルの保存ディレクトリパス（互換のため受けるが未使用）。
+        user_label: リアクション注記に使う相手の呼称。None なら注記の呼称は設定の user_name。
+
+    リアクション（docs/spec/message_reactions.md）: 本人に届いているリアクションを、
+    付いた発言の末尾に「（もわが 👍 を付けた）」の形で添える。まだ届いていないユーザの
+    リアクションは添えない（届く前に本人が知っていることになるため）。
 
     Returns:
         Message オブジェクトのリスト。
     """
+    from backend.services.chat.reactions import (
+        reaction_markers_by_message,
+        resolve_user_label,
+    )
+
+    markers: dict[str, str] = {}
+    session_ids = sorted({m.session_id for m in history if getattr(m, "session_id", None)})
+    if sqlite is not None and session_ids:
+        visible = sqlite.list_visible_reactions_for_character(session_ids)
+        if visible:
+            label = user_label or resolve_user_label(None, sqlite)
+            markers = reaction_markers_by_message(visible, label)
+
     messages: list[Message] = []
     for msg in history:
         # システムメッセージ（退席通知・預かり通知などの掲示）はキャラクターの
         # 発話ではないため LLM 履歴に載せない（キャラが自分の台詞と誤認するのを防ぐ）。
         if getattr(msg, "is_system_message", None):
             continue
+        marker = markers.get(getattr(msg, "id", None))
         if msg.role == "character":
-            messages.append(Message(role="assistant", content=msg.content))
+            content = msg.content
+            if marker:
+                content = f"{content}\n{marker}" if content else marker
+            messages.append(Message(role="assistant", content=content))
         else:
             attachment_ids = list(getattr(msg, "attachments", None) or [])
             content = attachment_trace(msg.content, attachment_ids, sqlite)
+            if marker:
+                content = f"{content}\n{marker}"
             messages.append(Message(role="user", content=content))
     return messages
