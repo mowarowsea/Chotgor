@@ -2,6 +2,7 @@
  * 添付表示 — 画像のサムネイルグリッド／フルサイズモーダル、音声プレイヤー、テキストのファイル名チップ。
  */
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import type { Attachment } from "../../api";
 import { attachmentKind } from "../../lib/attachments";
 
@@ -85,9 +86,14 @@ export function AttachmentGrid({ attachments }: { attachments: Attachment[] }) {
   );
 }
 
-/** 画像フルサイズ表示モーダル。 */
+/**
+ * 画像フルサイズ表示モーダル。
+ *
+ * document.body 直下へ portal で出す。バブルの行は content-visibility: auto（ペイント封じ込め）で、
+ * その内側に置くと fixed が行の箱に閉じ込められて見切れるため。
+ */
 export function ImageModal({ src, onClose }: { src: string; onClose: () => void }) {
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center"
       style={{ backdropFilter: "blur(12px)" }}
@@ -102,10 +108,11 @@ export function ImageModal({ src, onClose }: { src: string; onClose: () => void 
       <img
         src={src}
         alt="フルサイズ画像"
-        className="max-w-[90vw] max-h-[90vh] object-contain rounded-lg"
+        className="max-w-[90vw] max-h-[90dvh] object-contain rounded-lg"
         style={{ boxShadow: "0 0 60px rgba(0,0,0,0.8)" }}
         onClick={(e) => e.stopPropagation()}
       />
-    </div>
+    </div>,
+    document.body,
   );
 }
