@@ -177,7 +177,9 @@
 
 ### 設計中（design/）
 
-（なし）
+| 機能 | 文書 | 状態 |
+|---|---|---|
+| メッセージへのリアクション（1on1 の絵文字バッジ。両方向） | [message_reactions.md](design/message_reactions.md) | 検討中 |
 
 ### 記録（history/）
 
