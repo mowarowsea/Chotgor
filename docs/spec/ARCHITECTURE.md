@@ -25,13 +25,13 @@
 | なりゆき（ambience） | 対面中の場の判定（退席判定・背景＝場所の切替・疲労離席） |
 | 封筒（envelope） | `timeline_events` の1行（存在・順序・相手・時刻。中身は source_table/source_id で JOIN） |
 | 生活カレンダー（Living Schedule） | `schedule_entries` による週次予定。読み取り時に占有圧最大が勝つ |
-| ①生成 | 週次バッチの第1段。GM が翌週の固定予定（[PLAN]/[EVENT] 行）を生成する |
-| ②導出 | 当日の固定予定からうつつシーンを選出する段（うつつの毎分スケジューラが当日1回、遅延して選出・固定する） |
-| ③突発イベント | 世界起点の突発予定。pending 配置→発火時に GM が具体化（未来予定としては出さない＝ネタバレ防止） |
-| ④本人の逸脱 | 本人起点で予定から外れる動き（行動権・本人上書き `override_schedule`）。schedule.md の「キャライベント」 |
-| 轢き判定 | ③突発の発火時、占有圧最大の予定が既存予定を上書きする裁定 |
-| 玉突き裁定（dilemma） | ③に轢かれた予定を本人が cancel/reschedule/不満化する処理 |
-| 聖域化 | 対面中は③④を保留し②シーンを捨てる保護 |
+| ユーザ設定予定の生成 | 週次バッチの第1段。GM が翌週のユーザ設定予定（[PLAN]/[EVENT] 行）を生成する |
+| シーン選出 | 当日の予定からうつつシーンを選出する段（うつつの毎分スケジューラが当日1回、遅延して選出・固定する） |
+| 突発イベント | 突発予定。pending 配置→発火時に GM が具体化（未来予定としては出さない＝ネタバレ防止） |
+| 自主リスケ | 本人起点で予定から外れる動き（行動権・本人上書き `override_schedule`） |
+| 轢き判定 | 突発イベントの発火時、占有圧最大の予定が既存予定を上書きする裁定 |
+| 玉突き裁定（dilemma） | 突発イベントに轢かれた予定を本人が cancel/reschedule/不満化する処理 |
+| 聖域化 | 対面中は突発イベント・自主リスケを保留し、予定から選んだうつつシーンを捨てる保護 |
 | 発話予約（speak_later） | キャラ発の時限発話。`speech_reservations` に時刻＋用件メモを仕掛け、時刻到来で本人が発話を生成（キャラ向け文言では「予約」と言わない） |
 | リアクション（react） | 1on1 のメッセージへの絵文字バッジ（両方向）。ユーザのものは待ち時間後か次の送信でキャラに届き、返事をするかは本人が決める。詳細 [message_reactions.md](message_reactions.md) |
 | 計器（instruments） | 監査層（Tier 1 インバリアント / Tier 2 スメル / Tier 3 判定巡回） |
@@ -180,7 +180,7 @@
 | `services/pressure/` | 圧力（社会圧・退屈圧・体調圧）。封筒の導関数として毎回計算する純関数（保存しない）＋体質インタビュー（`pressure_profile` 初期化） |
 | `services/intents/` | 意図（「〜したい」の経済層）。意図圧の読み取り時計算（**起点からの経過日数のみ・源圧は掛けない**。起点＝created_at と最終 `intent.settled` の遅いほう）・終端遷移の候補挙げ（settled 起点で14日超 active）・拾い上げ（Chronicle 同乗＋うつつ完走後）・計器メーター（在庫/settled発生数/最大意図圧） |
 | `services/gate/` | 応答可能性ゲート。`check_availability` 純関数（従来経路: away > 対面 > うつつ進行中 > 生活時間割 ／ 生活カレンダー経路: away > 対面 > schedule_entries 占有圧最大 > OnTime。本人の離席 away は対面中でも効く。就寝中に始めた対面は本人が `wake_up` するまで offline＝眠ったまま — `face_to_face_sleep.py`・schedule.md §7.7）・メッセージ預かり（escrow）・能動配達（従来: 復帰＋ジッター ／ 生活カレンダー: チェック間隔格子＋決定論 reply_rate 判定 `resolve_delivery_due`）・発話予約の発火（`speech_reservation.py` — 能動配達の `_deliver_session` を共用）・疲労離席の発火式 |
-| `services/schedule/` | **生活カレンダー（Living Schedule）**。`plan_parser.py`（[PLAN]/[EVENT] 行パーサ・24時超え表記・テンプレ裸変換・配達値個別上書き）・`weekly_batch.py`（週次バッチ①GM生成→②本人問い合わせ→schedule_entries template 層入れ替え＋③突発イベントの配置。層フォールバック=前週→テンプレ裸。冪等キー=キャラ別対象 ISO 週）・`scene_selection.py`（②導出のうつつシーン選出＝占有圧上位50%＋ランダムの決定論純関数）・`events.py`（③世界突発の確率配置＝pending の突発イベント・発火時 GM 具体化→轢き判定（占有圧最大が勝つ）→insert→シーン）・`dilemma.py`（玉突き裁定＝③に轢かれた予定を本人が cancel/reschedule/不満化）・`awareness.py`（予定コンテキスト `build_schedule_lines` — 本人へ渡す「いま・この後の予定」の行。§3.3） |
+| `services/schedule/` | **生活カレンダー（Living Schedule）**。`plan_parser.py`（[PLAN]/[EVENT] 行パーサ・24時超え表記・テンプレ裸変換・配達値個別上書き）・`weekly_batch.py`（週次バッチユーザ設定予定の GM 生成→自主設定予定本人問い合わせ→schedule_entries template 層入れ替え＋突発イベントの配置。層フォールバック=前週→テンプレ裸。冪等キー=キャラ別対象 ISO 週）・`scene_selection.py`（シーン選出のうつつシーン選出＝占有圧上位50%＋ランダムの決定論純関数）・`events.py`（突発イベントの確率配置＝pending の突発イベント・発火時 GM 具体化→轢き判定（占有圧最大が勝つ）→insert→シーン）・`dilemma.py`（玉突き裁定＝突発イベントに轢かれた予定を本人が cancel/reschedule/不満化）・`awareness.py`（予定コンテキスト `build_schedule_lines` — 本人へ渡す「いま・この後の予定」の行。§3.3） |
 | `services/actions/` | 会話外行動権（`runner.py`）。閾値評価（無料。意図圧降順の上位4件・直近3日に実行した意図はクールダウンで除外）→本人問い合わせ→実行（push / 調べもの / 臨時うつつ）→帰還（満ちた／一区切り／まだ）のループ。push 実体 `execute_push` は `reach_out` とも共有 |
 
 ### character_actions/ の内訳
@@ -690,7 +690,7 @@ main.py うつつ tick（毎分スケジューラ usual_days。冪等キーは�
     → シーン完走後に maybe_update_auto_synopsis(force=False) であらすじ自動蒸留
 ```
 
-- **起動の単位**: 生活カレンダー有効キャラは②固定予定から当日選出したシーン（冪等キー
+- **起動の単位**: 生活カレンダー有効キャラは自主設定予定から当日選出したシーン（冪等キー
   `usual_days_entry_run_{entry_id}`、当日の選出固定は `usual_scene_selection_{character_id}_{date}`）、
   無効キャラは手動 `slots`（冪等キー `usual_days_last_run_{character_id}_{slot}`）。
   対面中のスロットはスキップし、冪等キーを立てて捨てる。
@@ -739,7 +739,7 @@ main.py うつつ tick（毎分スケジューラ usual_days。冪等キーは�
 - **管理UI**: `/ui/` キャラ作成・編集フォームの Chapter 5「うつつ（生活世界）」で設定・有効化
   （新規作成・編集で同一テンプレート `character_edit.html` を共用し、本体と同じフォームで保存。
   作成は `create_character`、編集は `update_character` が `_persist_usual_world` を呼ぶ）。
-- **コストガード**: 日次起動上限（設定キー `usual_days_daily_cap`、既定 24。全キャラ合算で、③突発・臨時うつつ・push 再開と共有。
+- **コストガード**: 日次起動上限（設定キー `usual_days_daily_cap`、既定 24。全キャラ合算で、突発イベント・臨時うつつ・push 再開と共有。
   スキップ時は消費しない）＋1シーンの LLM 呼出上限（`max_responses_per_scene`）。
 - 1on1 では、うつつ有効キャラのシステムプロンプトに「ユーザの知らない日常と記憶がある」注釈（`{block_usual_days}`）を挿入。
 - **reach_out（本人発プッシュ）とシーンポーズ**: うつつ PC ターンに `reach_out` ツールが露出する（§2「文脈別ツールの出し分け」）。
@@ -756,7 +756,7 @@ main.py うつつ tick（毎分スケジューラ usual_days。冪等キーは�
   「いまの予定（経過分）／本人上書き中の本来予定超過／次の固定予定（あと何分）」の淡白な行を
   組み、`chat_flow/preparation.py` がターン注釈 `{block_schedule}` として 1on1・うつつ PC 両方へ注入する
   （GM には渡さない。1on1 の対面中は出さない＝ schedule.md §7.6）。
-  world/adhoc（未発火・発火済みの③突発）は**未来の予定として絶対に出さない**（ネタバレ防止。
+  world/adhoc（未発火・発火済みの突発イベント）は**未来の予定として絶対に出さない**（ネタバレ防止。
   現在進行中のものだけ「いまの予定」として出る）。
 
 #### 設計メモ（うつつ）
@@ -804,13 +804,13 @@ ANTICIPATE_RESPONSE ガイドは付与しない（予想は次ターンを受け
 計器: alarms / meter_snapshots ＋ services/instruments（3層）＋ /ui/instruments（静音期間表示）
 決定ログ: scheduler_decisions（追記型・剪定なし）— 無人機構の評価1回ごとの結果と理由
   （fired/declined/skipped/error）。「正常な沈黙（閾値未達）」と「壊れた沈黙（機構の死）」を
-  事後に区別する。記録点は行動権 runner・うつつ main.py・③突発 events.py・
+  事後に区別する。記録点は行動権 runner・うつつ main.py・突発イベント events.py・
   能動配達 delivery.py・週次バッチ weekly_batch.py（手動再生成 API も）・発話予約 speech_reservation.py。
   ループ生存は設定キー `scheduler_heartbeat_*`（スケジューラが毎周上書き）＋ Tier 1
   `scheduler_heartbeat`（鮮度1時間超でアラーム）
 予報: services/timeline/forecast.build_forecast → /ui/forecast（予報パネル）。
   純関数の未来時刻評価＝無風仮定の外挿。診断（availability・圧力・意図圧・cap消費・
-  「いま送ったら」配達シミュレータ）・週間カレンダー（未発火の突発イベントも全開示・②導出シーン起動時刻・
+  「いま送ったら」配達シミュレータ）・週間カレンダー（未発火の突発イベントも全開示・予定から選んだシーン起動時刻・
   行動権スロット予報）・圧力予報72h・揺れ監査（発火散布・リズム波形）。
   チャート系列色は `--ch-viz-1〜4`（chotgor.css・両テーマ検証済み）、描画は static/forecast.js（vanilla SVG）
 圧力: services/pressure — 封筒の導関数（純関数・保存しない）。pressure_profile は体質インタビューで初期化
@@ -828,12 +828,12 @@ ANTICIPATE_RESPONSE ガイドは付与しない（予想は次ターンを受け
 ゲート: services/gate — availability 純関数・メッセージ預かり（chat_messages.delivered_at・
   次リクエスト時に時間差注釈付き配達）・疲労離席（体調圧×engagement 発火式）・take_leave ツール
 生活カレンダー: schedule_entries（実現層・重なり許容・読み取り時に占有圧最大が勝つ）＋
-  services/schedule（週次バッチ①②＋③突発イベントの配置・[PLAN]/[EVENT] パーサ・②導出シーン選出・
-  ③突発発火＋轢き判定・玉突き裁定）。availability は (state, 占有圧, 返信率, チェック間隔)
+  services/schedule（週次バッチ＋突発イベントの配置・[PLAN]/[EVENT] パーサ・シーン選出・
+  突発イベントの発火＋轢き判定・玉突き裁定）。availability は (state, 占有圧, 返信率, チェック間隔)
   へ一般化（キャラ単位トグル characters.living_schedule_enabled）。1on1 同期 SSE は OnTime
   のみ・active/busy/offline は escrow →能動配達がチェック間隔格子×決定論 reply_rate で配達
-  （busy 中もチェック点で配達しうる）。うつつシーンは有効キャラで②固定予定から導出（手動
-  slots は無効キャラのみ）。対面は起動ガード＋聖域化（対面中は③④保留・②シーンは捨てる）。
+  （busy 中もチェック点で配達しうる）。うつつシーンは有効キャラで自主設定予定から導出（手動
+  slots は無効キャラのみ）。対面は起動ガード＋聖域化（対面中は突発イベント・自主リスケを保留・予定から選んだシーンは捨てる）。
   テンプレ層 characters.availability_schedule は曜日繰り返し＋例外日（"exceptions" に
   日付キー・`as: 曜日/off` で「この日は日曜ということにする」・過去日は保存時に自動削除）。
   解決は gate/availability.resolve_day_blocks に集約。週次バッチは日曜夜の定時／
@@ -860,7 +860,7 @@ ANTICIPATE_RESPONSE ガイドは付与しない（予想は次ターンを受け
 | 毎分 | `action` | 2時間格子＋決定論ジッター | 行動権の評価（冪等キー `action_eval_{character_id}`） |
 | 毎分 | `escrow_delivery` | 毎分 | 能動配達（預かり発話の配達） |
 | 毎分 | `weekly_schedule` | 日曜夜 `weekly_schedule_time`（既定 20:00） | 翌週分の週次バッチ。コールドスタートは当週分を即時 |
-| 毎分 | `sudden_event` | 毎分 | ③の未発火の突発イベントの発火＝GM 具体化→轢き判定→シーン→玉突き裁定（日次上限 `sudden_event_daily_cap`、既定 3） |
+| 毎分 | `sudden_event` | 毎分 | 未発火の突発イベントの発火＝GM 具体化→轢き判定→シーン→玉突き裁定（日次上限 `sudden_event_daily_cap`、既定 3） |
 | 毎分 | `reaction_delivery` | 毎分（最後のリアクションから 120 秒後以降） | ユーザが付けたリアクションの単独配達（送信に併合されなかった分。availability は能動配達と同じ判定・cap なし・返信は生成開始時刻で保存） |
 | 毎分 | `speech_reservation` | 毎分 | 発話予約 speak_later の発火（availability 再評価→`spontaneous_initiative_daily_cap` を reach_out と共有→1on1 等価ヘッドレス生成。unavailable は pending 維持で遅延発火・24h で expired） |
 
@@ -1043,8 +1043,8 @@ Ollama の思考を切る `ollama_no_think` はプリセットではなくグロ
 
 | キー | 意味 | 既定 |
 |---|---|---|
-| `usual_days_daily_cap` | うつつシーンの日次起動上限（全キャラ合算。③突発・臨時うつつ・push 再開と共有） | `24` |
-| `sudden_event_daily_cap` | ③突発の日次発火上限（全キャラ合算） | `3`（`_DEFAULT_SUDDEN_EVENT_CAP`） |
+| `usual_days_daily_cap` | うつつシーンの日次起動上限（全キャラ合算。突発イベント・臨時うつつ・push 再開と共有） | `24` |
+| `sudden_event_daily_cap` | 突発イベントの日次発火上限（全キャラ合算） | `3`（`_DEFAULT_SUDDEN_EVENT_CAP`） |
 | `action_inquiry_daily_cap` / `action_exec_daily_cap` | 行動権の本人問い合わせ／実行の日次上限 | `6` / `3` |
 | `weekly_schedule_time` | 週次バッチ（日曜夜）の実行時刻 | `20:00` |
 | `instruments_patrol_time` | 計器巡回の実行時刻 | `05:00` |
@@ -1063,10 +1063,10 @@ Ollama の思考を切る `ollama_no_think` はプリセットではなくグロ
 | `escrow_ready_{session_id}` | 能動配達・発話予約 | 預かり配達の準備時刻 |
 | `usual_push_pause_{character_id}` | `reach_out` | うつつのポーズ要求（JSON: sent_at / resume_at / visit） |
 | `usual_scene_running_{character_id}` | うつつ | シーン進行中の印（availability が見る） |
-| `usual_days_scene_count_{date}` | うつつ・③突発・臨時うつつ | `usual_days_daily_cap` の消費数 |
-| `usual_days_last_run_{character_id}_{slot}` / `usual_days_entry_run_{entry_id}` / `usual_scene_selection_{character_id}_{date}` | うつつ | 手動スロット・②導出シーンの冪等キー、当日のシーン選出の固定 |
+| `usual_days_scene_count_{date}` | うつつ・突発イベント・臨時うつつ | `usual_days_daily_cap` の消費数 |
+| `usual_days_last_run_{character_id}_{slot}` / `usual_days_entry_run_{entry_id}` / `usual_scene_selection_{character_id}_{date}` | うつつ | 手動スロット・予定から選んだシーンの冪等キー、当日のシーン選出の固定 |
 | `weekly_schedule_done_{character_id}` | 週次バッチ・手動再生成 | 生成済みの ISO 週（冪等キー） |
-| `sudden_event_fire_count_{date}` | ③突発 | `sudden_event_daily_cap` の消費数 |
+| `sudden_event_fire_count_{date}` | 突発イベント | `sudden_event_daily_cap` の消費数 |
 | `spontaneous_initiative_count_{date}` | `lib/initiative_budget.py` | 自発リクエスト予算の消費数 |
 | `action_eval_{character_id}` / `action_inquiry_count_{date}` / `action_exec_count_{date}` | 行動権 | スロット評価済みの印・日次カウンタ |
 | `speech_reservation_cap_decision_{reservation_id}_{date}` | 発話予約 | cap 到達の決定ログを1日1回だけ残す印 |
@@ -1090,9 +1090,9 @@ Ollama の思考を切る `ollama_no_think` はプリセットではなくグロ
 
 - **GM の履歴窓のレスポンス単位**: GM 履歴窓は `raw_response` が NULL の行（PC 発話・intro）を1行ずつ数えるが、フロントと
   `_find_response_group` は連続する NULL 行をまとめるため「同じ単位」になっていない。
-- **うつつのポーズ待機中**: 判定が `main.py` のうつつ起動にしか無く、③突発・臨時うつつが待機中に起動しうる（推定）。
+- **うつつのポーズ待機中**: 判定が `main.py` のうつつ起動にしか無く、突発イベント・臨時うつつが待機中に起動しうる（推定）。
 - **不在ユーザの3段ルール**: GM 向けブロックは `characters.user_label` だけを見て `user_name` に戻らないため、`user_label` が空だと出ない。
-- **対面中の行動権**: 聖域化は「③④保留」だが、行動権（`_action_tick`）は対面を見ない。（キャラ編集画面の対面チェックが
+- **対面中の行動権**: 聖域化は「突発イベント・自主リスケ保留」だが、行動権（`_action_tick`）は対面を見ない。（キャラ編集画面の対面チェックが
   起動ガードを通らないのは意図どおり。[schedule.md](schedule.md) の設計判断）
 - **heartbeat 監視**: Tier 1 `scheduler_heartbeat` と予報の監視リストに `speech_reservation`・`debug_archive` が無い。
 - **Tier 3 判定巡回**: `instruments_judge_preset_id` を設定する UI が無く、事実上止まっている可能性がある。
@@ -1111,7 +1111,7 @@ Ollama の思考を切る `ollama_no_think` はプリセットではなくグロ
 - 2026-06-17 ユーザの呼称・位置づけをキャラ設定の一級フィールドへ（旧 `usual_user_label` / `usual_user_position` / `usual_user_visibility_note` → `user_label` / `user_position` / `user_visibility_note`。`7a2f983`）
 - 2026-06-18 うつつのシーン上限を「ターン」から LLM 呼出回数（`max_responses_per_scene`）へ（`dac531d`）
 - 2026-06-28 うつつ GM の不在ユーザの扱いを主語ベースの3段ルールに一本化
-- 2026-07-11 うつつに reach_out（本人発プッシュ）とシーンポーズ、予定コンテキストを追加（要件①③）
+- 2026-07-11 うつつに reach_out（本人発プッシュ）とシーンポーズ、予定コンテキストを追加（要件: プッシュ送信・予定の通知）
 - 2026-07-12 スケジューラ8本を共通ループ2本（`_run_daily` / `_run_every_minute`）へ集約（`38ad635`）
 - 2026-07-31 シナリオ履歴の遡りをボタンから無限スクロールへ（`b0a11cd`）
 - 2026-08-01 うつつの偶発イベント（混合抽選・ダイスプール）を「口火の種（形容詞×名詞）」へ置き換え（`820b59a`）

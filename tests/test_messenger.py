@@ -1,6 +1,6 @@
 """Messenger（reach_out / visit_user）のテスト — 本人発のプッシュ連絡・対面切替。
 
-検証対象（2026-07-11 要件 ①②）:
+検証対象（2026-07-11 要件: プッシュ送信・対面ON）:
     1. reach_out（うつつ経路 origin="usual"）:
        - 新規セッション＋キャラ発メッセージが作られる（行動権 push と同一経路）
        - 日次カウンタ（spontaneous_initiative_count_{date}）を消費する（発話予約の発火と予算共有）

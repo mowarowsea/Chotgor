@@ -1,20 +1,20 @@
-"""週次バッチ①② — 生活カレンダー実現層の生成（schedule.md §3・Phase 3）。
+"""週次バッチ — 生活カレンダー実現層の生成（schedule.md §3・Phase 3）。
 
 順序を固定することで、競合と秘匿の複雑さを機構ではなく順序で解決する:
 
-    ① 世界固定予定（GMリクエスト）
+    ユーザ設定予定（GMリクエスト）
         入力: availability_schedule（テンプレ層シード）＋ 先週うつつのあらすじ
         → 実現層に world/template エントリとして確定
-    ② はる固定予定（本人問い合わせ・ask_character_with_tools・WM込み）
-        入力: ①を見せる ＋ はる自身のプライベート
+    自主設定予定（本人問い合わせ・ask_character_with_tools・WM込み）
+        入力: ユーザ設定予定を見せる ＋ はる自身のプライベート
         → 実現層に haru/template エントリとして確定
 
-②が①を織り込んで確定するので①②はぶつからない（占有圧による①②間の競合解決は不要）。
-③世界突発（確率配置）は Phase 5 で本バッチに追加される。
+自主設定予定がユーザ設定予定を織り込んで確定するので両者はぶつからない（占有圧によるユーザ設定予定と自主設定予定の間の競合解決は不要）。
+突発イベント（確率配置）は Phase 5 で本バッチに追加される。
 
 パース失敗のフォールバック（§3・層ごと・前週優先）:
-    ① 失敗 → 前週の① → それも無ければ availability_schedule を裸で変換
-    ② 失敗 → 前週の② → それも無ければ ①をそのまま採用（はる層なしの週）
+    ユーザ設定予定の失敗 → 前週のユーザ設定予定 → それも無ければ availability_schedule を裸で変換
+    自主設定予定の失敗 → 前週の自主設定予定 → それも無ければ ユーザ設定予定をそのまま採用（自主設定予定なしの週）
     層失敗 = offline（就寝）が1件も取れなかった（就寝が消えると深夜も OnTime になるため）。
     最悪でも「availability_schedule が裸で出る」まで縮退し、週次バッチの失敗で生活は止まらない。
 
@@ -44,7 +44,7 @@ logger = logging.getLogger(__name__)
 # 週次バッチの実行時刻（日曜のこの時刻以降に翌週分を生成）。夜間バッチ群（03:00〜05:00）と分離。
 _DEFAULT_BATCH_TIME = "20:00"
 
-# [PLAN] 行の書式説明（①GM・②はる共通で提示する）
+# [PLAN] 行の書式説明（GM・本人共通で提示する）
 _PLAN_FORMAT_NOTE = """予定は次の形式の行で書く（1行1予定。自由文と混ぜてよい）:
 [PLAN: 曜日 | HH:MM-HH:MM | ラベル | 状態 | 圧]
 
@@ -154,10 +154,10 @@ async def run_pending_weekly_batches(state, now: datetime | None = None) -> None
 # ---------------------------------------------------------------------------
 
 async def run_weekly_schedule_batch(state, char, week_start: date) -> dict:
-    """1キャラ・1週分の実現層を生成する（①GM → ②はる → 入れ替え保存）。
+    """1キャラ・1週分の実現層を生成する（ユーザ設定予定（GM）→ 自主設定予定（本人） → 入れ替え保存）。
 
-    対象週の template エントリを削除してから入れ直す（再生成冪等）。adhoc（③④）は
-    触らない。①②の層フォールバックはそれぞれの生成関数が抱え、本関数は
+    対象週の template エントリを削除してから入れ直す（再生成冪等）。adhoc（突発イベント・自主リスケ）は
+    触らない。ユーザ設定予定・自主設定予定の層フォールバックはそれぞれの生成関数が抱え、本関数は
     「必ず何らかのエントリ集合が返る」前提で保存だけ行う。
 
     Args:
@@ -200,7 +200,7 @@ async def run_weekly_schedule_batch(state, char, week_start: date) -> dict:
                 label=e.label,
                 payload={"week": wkey, "generated_by": mode},
             )
-    # ③世界突発イベントを確率配置する（②→③の順序で秘匿の仕掛けが不要・§3）。
+    # 突発イベントを確率配置する（自主設定予定→突発イベントの順序で秘匿の仕掛けが不要・§3）。
     # 発火時 GM 具体化・轢き判定は events.run_pending_sudden_events が担う（Phase 5）。
     # 循環 import（events → weekly_batch）を起動時に作らないため遅延 import。
     from backend.services.schedule.events import place_weekly_hidden_events
@@ -219,13 +219,13 @@ async def run_weekly_schedule_batch(state, char, week_start: date) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# ① 世界固定予定（GM）
+# ユーザ設定予定（GM）
 # ---------------------------------------------------------------------------
 
 async def _generate_world_layer(
     state, char, week_start: date
 ) -> tuple[list[PlanEntry], str]:
-    """①世界固定予定を生成する（GMリクエスト → 前週① → テンプレ裸変換）。
+    """ユーザ設定予定を生成する（GMリクエスト → 前週のユーザ設定予定 → テンプレ裸変換）。
 
     Returns:
         (エントリ群, 生成経路)。経路は "gm" / "prev_week" / "template" のいずれか。
@@ -237,7 +237,7 @@ async def _generate_world_layer(
         if layer_has_offline(entries):
             return entries, "gm"
         logger.warning(
-            "週次バッチ①: offline（就寝）が取れず層失敗 char=%s 有効行=%d",
+            "週次バッチ（ユーザ設定予定）: offline（就寝）が取れず層失敗 char=%s 有効行=%d",
             char.name, len(entries),
         )
     prev = _previous_week_entries(sqlite, char.id, week_start, source="world")
@@ -249,16 +249,16 @@ async def _generate_world_layer(
     )
     if not layer_has_offline(bare):
         logger.warning(
-            "週次バッチ①: テンプレ裸変換にも offline が無い（深夜も OnTime になる）"
+            "週次バッチ（ユーザ設定予定）: テンプレ裸変換にも offline が無い（深夜も OnTime になる）"
             " char=%s entries=%d", char.name, len(bare),
         )
     return bare, "template"
 
 
 async def _ask_gm_for_world_plan(state, char, week_start: date) -> str | None:
-    """GM（人格なき環境）へ今週の世界側予定の確定をリクエストする。
+    """GM（人格なき環境）へ今週のユーザ設定予定の確定をリクエストする。
 
-    入力はテンプレ層シード（availability_schedule）＋先週うつつのあらすじ（§3 ①の
+    入力はテンプレ層シード（availability_schedule）＋先週うつつのあらすじ（§3 ユーザ設定予定の
     フィードバックは時間差 — 先週の結果を今週の入力として畳む）。プリセットは
     うつつ世界の gm_preset_id を最優先し、無ければ本人の ghost_model で代用する。
 
@@ -270,7 +270,7 @@ async def _ask_gm_for_world_plan(state, char, week_start: date) -> str | None:
     scenario = _find_usual_scenario(sqlite, char.id)
     preset = resolve_gm_preset(sqlite, char, scenario)
     if preset is None:
-        logger.warning("週次バッチ①: GM プリセット未解決 char=%s", char.name)
+        logger.warning("週次バッチ（ユーザ設定予定）: GM プリセット未解決 char=%s", char.name)
         return None
 
     schedule = getattr(char, "availability_schedule", None)
@@ -320,7 +320,7 @@ async def _ask_gm_for_world_plan(state, char, week_start: date) -> str | None:
     except Exception as e:
         logger.warning(
             # NameError で握り潰しが破れないよう、未定義の gm_preset_id ではなく preset を見る
-            "週次バッチ①: GM リクエスト失敗 char=%s preset=%s error=%s",
+            "週次バッチ（ユーザ設定予定）: GM リクエスト失敗 char=%s preset=%s error=%s",
             char.name, preset.name, e,
         )
         return None
@@ -337,8 +337,8 @@ def _find_usual_scenario(sqlite, character_id: str):
 def resolve_gm_preset(sqlite, char, scenario=None):
     """GM（人格なき環境）を動かすモデルプリセットを解決する。
 
-    優先順: うつつ世界の usual_config.gm_preset_id → 本人の ghost_model。①週次バッチと
-    ③突発の具体化で共有する（どちらも「世界の側」を GM に喋らせるため）。
+    優先順: うつつ世界の usual_config.gm_preset_id → 本人の ghost_model。週次バッチと
+    突発イベントの具体化で共有する（どちらも「世界の側」を GM に喋らせるため）。
 
     Args:
         sqlite: SQLiteStore。
@@ -364,7 +364,7 @@ def _usual_synopsis_text(sqlite, scenario) -> str:
     """うつつ永続セッションのあらすじ（auto＋manual）を返す。取れなければ空文字列。
 
     週次バッチは日曜夜に走るため、この時点のあらすじ＝「先週までの生活」。
-    同一週内で①は不変（§3 フィードバックの時間差）なので、これで循環は切れている。
+    同一週内でユーザ設定予定は不変（§3 フィードバックの時間差）なので、これで循環は切れている。
     """
     if scenario is None:
         return ""
@@ -380,26 +380,26 @@ def _usual_synopsis_text(sqlite, scenario) -> str:
                 ]
                 return "\n\n".join(parts)
     except Exception as e:
-        logger.warning("週次バッチ①: あらすじ取得失敗 scenario=%s error=%s", scenario.id, e)
+        logger.warning("週次バッチ（ユーザ設定予定）: あらすじ取得失敗 scenario=%s error=%s", scenario.id, e)
     return ""
 
 
 # ---------------------------------------------------------------------------
-# ② はる固定予定（本人問い合わせ）
+# 自主設定予定（本人問い合わせ）
 # ---------------------------------------------------------------------------
 
 async def _generate_haru_layer(
     state, char, week_start: date, world_entries: list[PlanEntry]
 ) -> tuple[list[PlanEntry], str]:
-    """②本人固定予定を生成する（本人問い合わせ → 前週② → はる層なし）。
+    """自主設定予定を生成する（本人問い合わせ → 前週の自主設定予定 → 自主設定予定なし）。
 
-    ①を見せた上で「今週どう暮らすか」を本人に聞く（キャラクター問い合わせ原則 —
+    ユーザ設定予定を見せた上で「今週どう暮らすか」を本人に聞く（キャラクター問い合わせ原則 —
     ask_character_with_tools・WM込み）。この答えは予定であると同時にうつつの題材でもある
     （§8 — シーン導出は Phase 4）。
 
     Returns:
         (エントリ群, 生成経路)。経路は "haru" / "prev_week" / "none"。
-        "none" は①をそのまま採用する週（はる層なし — フォールバック最終段）。
+        "none" はユーザ設定予定をそのまま採用する週（自主設定予定なし — フォールバック最終段）。
     """
     sqlite = state.sqlite
     response = await _ask_character_for_week_plan(state, char, week_start, world_entries)
@@ -408,13 +408,13 @@ async def _generate_haru_layer(
         if layer_has_offline(entries):
             return entries, "haru"
         logger.warning(
-            "週次バッチ②: offline（就寝）が取れず層失敗 char=%s 有効行=%d",
+            "週次バッチ（自主設定予定）: offline（就寝）が取れず層失敗 char=%s 有効行=%d",
             char.name, len(entries),
         )
     prev = _previous_week_entries(sqlite, char.id, week_start, source="haru")
     if layer_has_offline(prev):
         return prev, "prev_week"
-    return [], "none"  # ①をそのまま採用（はる層なしの週）
+    return [], "none"  # ユーザ設定予定をそのまま採用（自主設定予定なしの週）
 
 
 async def _ask_character_for_week_plan(
@@ -430,7 +430,7 @@ async def _ask_character_for_week_plan(
     sqlite = state.sqlite
     ghost_model = (getattr(char, "ghost_model", None) or "").strip()
     if not ghost_model:
-        logger.warning("週次バッチ②: ghost_model 未設定 char=%s", char.name)
+        logger.warning("週次バッチ（自主設定予定）: ghost_model 未設定 char=%s", char.name)
         return None
 
     world_text = format_plan_lines(world_entries) or "（今週、世界側の確定予定はない）"
@@ -475,7 +475,7 @@ def _previous_week_entries(
         sqlite: SQLiteStore。
         character_id: 対象キャラクター ID。
         week_start: 対象週（フォールバック先ではなく生成したい週）の月曜日。
-        source: 写す層（"world" = ① / "haru" = ②）。
+        source: 写す層（"world" = ユーザ設定予定 / "haru" = 自主設定予定）。
 
     Returns:
         対象週の時刻へシフト済みの PlanEntry リスト。

@@ -513,7 +513,7 @@ class TestEntriesFromTemplate:
 class TestFormatTemplateExceptions:
     """例外日の GM 向け整形 format_template_exceptions を検証するテストクラス。
 
-    展開後のブロックには「なぜその日だけ違うのか」が残らないため、①GM には
+    展開後のブロックには「なぜその日だけ違うのか」が残らないため、ユーザ設定予定の GM には
     例外日を別立てのテキストで見せる。対象週に掛からない例外は出さない。
     """
 
@@ -546,7 +546,7 @@ def _make_state(sqlite_store):
     )
 
 
-# ①②のモック応答（就寝 offline を含む有効な [PLAN] テキスト）
+# ユーザ設定予定・自主設定予定のモック応答（就寝 offline を含む有効な [PLAN] テキスト）
 _GM_TEXT = "\n".join([
     "[PLAN: 月 | 09:00-17:30 | 仕事 | active | 強]",
     "[PLAN: 月 | 25:00-31:00 | 就寝 | offline | 中]",
@@ -559,7 +559,7 @@ _HARU_TEXT = "\n".join([
 
 
 class TestWorldLayerFallback:
-    """①世界固定予定の層フォールバック（GM → 前週① → テンプレ裸変換）を検証する。
+    """ユーザ設定予定の層フォールバック（GM → 前週のユーザ設定予定 → テンプレ裸変換）を検証する。
 
     層失敗 = offline（就寝）が1件も取れなかった（§3 2026-07-09 裁定）。
     """
@@ -574,7 +574,7 @@ class TestWorldLayerFallback:
         assert mode == "gm" and len(entries) == 2
 
     async def test_no_offline_falls_back_to_prev_week(self, sqlite_store, monkeypatch):
-        """GM 出力に offline が無ければ層失敗 → 前週①を +7日シフトして採用する。"""
+        """GM 出力に offline が無ければ層失敗 → 前週のユーザ設定予定を +7日シフトして採用する。"""
         char = _make_character(sqlite_store, living_schedule_enabled=1)
         # 前週（6/29 週）の world/template エントリを仕込む
         sqlite_store.create_schedule_entry(
@@ -610,7 +610,7 @@ class TestWorldLayerFallback:
 
 
 class TestHaruLayerFallback:
-    """②はる固定予定の層フォールバック（本人 → 前週② → はる層なし）を検証する。"""
+    """自主設定予定の層フォールバック（本人 → 前週の自主設定予定 → 自主設定予定なし）を検証する。"""
 
     async def test_haru_success(self, sqlite_store, monkeypatch):
         """本人の応答に offline が含まれれば本人層をそのまま採用する。"""
@@ -624,7 +624,7 @@ class TestHaruLayerFallback:
         assert mode == "haru" and len(entries) == 2
 
     async def test_failure_without_prev_week_adopts_world_only(self, sqlite_store, monkeypatch):
-        """本人失敗（None）かつ前週②なしなら空リスト＝①をそのまま採用（はる層なしの週）。"""
+        """本人失敗（None）かつ前週の自主設定予定なしなら空リスト＝ユーザ設定予定をそのまま採用（自主設定予定なしの週）。"""
         char = _make_character(sqlite_store, living_schedule_enabled=1)
         monkeypatch.setattr(
             weekly_batch_module, "_ask_character_for_week_plan", _async_return(None),
@@ -636,12 +636,12 @@ class TestHaruLayerFallback:
 
 
 class TestRunWeeklyScheduleBatch:
-    """週次バッチ本体（①②生成 → template 入れ替え保存）を検証する。"""
+    """週次バッチ本体（ユーザ設定予定・自主設定予定生成 → template 入れ替え保存）を検証する。"""
 
     async def test_persists_both_layers_and_preserves_adhoc(self, sqlite_store, monkeypatch):
         """world/haru 両層が template として保存され、既存 template は入れ替え・adhoc は温存。"""
         char = _make_character(sqlite_store, living_schedule_enabled=1)
-        # 前回生成の残骸（template）と、③④由来の adhoc を対象週に仕込む
+        # 前回生成の残骸（template）と、突発イベント・自主リスケ由来の adhoc を対象週に仕込む
         sqlite_store.create_schedule_entry(
             character_id=char.id,
             start_at=datetime(2026, 7, 6, 10, 0), end_at=datetime(2026, 7, 6, 11, 0),
@@ -839,7 +839,7 @@ def _async_return(value):
 
 
 # ---------------------------------------------------------------------------
-# Phase 4: うつつ②導出（シーン選出純関数）
+# Phase 4: うつつのシーン選出（純関数）
 # ---------------------------------------------------------------------------
 
 from backend.services.schedule import (  # noqa: E402
@@ -868,7 +868,7 @@ def _fake_entry(entry_id, hour, state="active", occupancy=0.5, label="予定", d
 
 
 class TestSceneSelection:
-    """②導出のシーン選出純関数（select_daily_scenes・§8）を検証する。"""
+    """シーン選出純関数（select_daily_scenes・§8）を検証する。"""
 
     def test_offline_excluded(self):
         """offline（就寝）は体験の題材にならないので選出対象外。"""
@@ -938,7 +938,7 @@ class TestSceneSelection:
         """入力集合が変われば選出も変わること（＝当日固定が要る根拠の明示）。
 
         select_daily_scenes は「同じ入力集合に対して」決定論であって、集合が変われば
-        結果は変わる。③突発の insert・玉突きの cancel で日中に集合が動くため、
+        結果は変わる。突発イベントの insert・玉突きの cancel で日中に集合が動くため、
         呼び出し側が当日固定しないと過去の枠が新規当選して即発火する（§8）。
         このテストは仕様の再確認であり、固定機構が守るべき前提を可視化する。
         """
@@ -986,7 +986,7 @@ class TestSceneSelection:
 
 
 # ---------------------------------------------------------------------------
-# Phase 5: ③突発（[EVENT] パーサ・突発イベントの配置・轢き判定・発火）
+# Phase 5: 突発イベント（[EVENT] パーサ・突発イベントの配置・轢き判定・発火）
 # ---------------------------------------------------------------------------
 
 class TestEventParser:
@@ -1027,7 +1027,7 @@ class TestEventParser:
 
 
 class TestHiddenEventPlacement:
-    """③の未発火の突発イベントの確率配置（place_weekly_hidden_events・§3）を検証する。"""
+    """未発火の突発イベントの確率配置（place_weekly_hidden_events・§3）を検証する。"""
 
     def _usual_scenario(self, sqlite_store, char, prob, cats):
         """イベント設定付きのうつつシナリオを作る。"""
@@ -1112,7 +1112,7 @@ class TestMaxOverlappingOccupancy:
 
 
 def _make_event_state(sqlite_store):
-    """③発火テスト用の app.state スタブ（sqlite + chat_service スタブ）。"""
+    """突発イベントの発火テスト用の app.state スタブ（sqlite + chat_service スタブ）。"""
     return SimpleNamespace(
         sqlite=sqlite_store, memory_manager=None, working_memory_manager=None,
         chat_service=SimpleNamespace(),
@@ -1120,7 +1120,7 @@ def _make_event_state(sqlite_store):
 
 
 class TestFireSuddenEvent:
-    """③発火（run_pending_sudden_events）の轢き判定・上限・聖域化を検証する。
+    """突発イベントの発火（run_pending_sudden_events）の轢き判定・上限・聖域化を検証する。
 
     GM 具体化・シーン実行・玉突き裁定はモックし、insert 可否（§4）を純粋に検証する。
     """
@@ -1229,10 +1229,10 @@ class TestFireSuddenEvent:
         assert sqlite_store.list_schedule_entries(char.id, statuses=["planned"]) == []
 
     async def test_marks_scene_run_key_after_scene(self, sqlite_store, monkeypatch):
-        """③がシーンを走らせたら、insert したエントリの当日冪等キーを立てること。
+        """突発イベントがシーンを走らせたら、insert したエントリの当日冪等キーを立てること。
 
         突発は「insert」と「その場面を1本走らせる」を両方やる。キーを立てないと、
-        残った planned エントリを②導出（うつつスケジューラ）が拾い、同じ出来事を
+        残った planned エントリをシーン選出（うつつスケジューラ）が拾い、同じ出来事を
         もう一度シーン化してしまう（2026-07-26 に実際に発生）。
         """
         from backend.services.schedule.scene_selection import scene_run_key
@@ -1252,9 +1252,9 @@ class TestFireSuddenEvent:
         assert sqlite_store.get_setting(scene_run_key(entry.id), "") == fire.date().isoformat()
 
     async def test_no_scene_run_key_when_scene_skipped(self, sqlite_store, monkeypatch):
-        """うつつシーン排他で③のシーンが捨てられたら、冪等キーは立てないこと。
+        """うつつシーン排他で突発イベントのシーンが捨てられたら、冪等キーは立てないこと。
 
-        その突発はまだ体験されていないので、②導出が後から拾って体験してよい。
+        その突発はまだ体験されていないので、シーン選出が後から拾って体験してよい。
         玉突き裁定もシーン完走時のみなので走らない。
         """
         from backend.services.schedule.scene_selection import scene_run_key
@@ -1285,7 +1285,7 @@ class TestFireSuddenEvent:
             e for e in sqlite_store.list_schedule_entries(char.id, statuses=["planned"])
             if e.label == "客先トラブル"
         )
-        # 予定は insert 済みで残るが、②導出はまだこれを拾ってよい
+        # 予定は insert 済みで残るが、シーン選出はまだこれを拾ってよい
         assert sqlite_store.get_setting(scene_run_key(entry.id), "") == ""
         assert ruling_calls == []
 
@@ -1377,7 +1377,7 @@ class TestRunCollisionRuling:
         assert disrupted.id in {r.id for r in rows}
 
     async def test_reschedule_inserts_new(self, sqlite_store, monkeypatch):
-        """[RESCHEDULE] で旧を cancel し新しい時間帯へ④ adhoc を insert する。"""
+        """[RESCHEDULE] で旧を cancel し新しい時間帯へ自主リスケの adhoc を insert する。"""
         char, disrupted, event = self._setup(sqlite_store)
         monkeypatch.setattr(
             dilemma_module, "ask_character_with_tools",

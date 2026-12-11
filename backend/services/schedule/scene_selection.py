@@ -1,11 +1,11 @@
-"""うつつシーンの②導出 — 実現層エントリからシーン起動を選出する純関数（Phase 4・§8）。
+"""うつつシーンの選出 — 実現層エントリからシーン起動を選出する純関数（Phase 4・§8）。
 
 現在ユーザが `usual_config.slots` で手動設定しているシーン起動タイミングを、
-**②はる固定予定（および①世界固定）から導出**する。②の中身（「日曜はゲーム」「調べもの」
+**自主設定予定（およびユーザ設定予定）から導出**する。自主設定予定の中身（「日曜はゲーム」「調べもの」
 「片付け」）が、そのままうつつシーンの題材でありトリガーになる。
 
 選出は純関数（LLM 不使用・決定論乱数 seed=キャラ+日）— schedule.md §8 の裁定:
-    - 対象: その日の **offline 以外**の planned エントリ（①②を問わない — 仕事の場面も生活のうち）
+    - 対象: その日の **offline 以外**の planned エントリ（ユーザ設定予定・自主設定予定を問わない — 仕事の場面も生活のうち）
     - 枠（usual_scenes_per_day）の **50% を占有圧上位**から、**残りをランダム**に選出
     - シーン起動時刻はエントリ開始＋決定論ジッター
     - 既存の日次コストガード `usual_days_daily_cap` はスケジューラ側で共有
@@ -24,7 +24,7 @@ _SCENE_JITTER_MAX_MINUTES = 45
 
 @dataclass
 class SceneSlot:
-    """②導出で選ばれたうつつシーン1件 — スケジューラが起動する素材。
+    """シーン選出で選ばれたうつつシーン1件 — スケジューラが起動する素材。
 
     Attributes:
         entry_id: 由来の schedule_entries.id（冪等キーの一部・題材の出所）。
@@ -125,7 +125,7 @@ def select_daily_scenes(
     """その日の planned エントリからうつつシーンを選出する（§8・決定論純関数）。
 
     決定論乱数（seed=キャラ+日）で回すが、**同じ入力集合に対して**決定論なのであって、
-    集合が変われば結果は変わる（③突発の insert・玉突きの cancel で日中に変動する）。
+    集合が変われば結果は変わる（突発イベントの insert・玉突きの cancel で日中に変動する）。
     呼び出し側は当日1回だけ選出し、以後 :func:`scenes_from_entry_ids` で復元すること
     —— そうしないと過去の枠が新規当選して即発火する（schedule.md §8）。
 
@@ -191,11 +191,11 @@ def scene_selection_key(character_id: str, day: date) -> str:
 
 
 def scene_run_key(entry_id: str) -> str:
-    """②導出シーンの当日冪等キー名を返す（値は実行日の ISO 日付）。
+    """予定から選んだシーンの当日冪等キー名を返す（値は実行日の ISO 日付）。
 
-    うつつスケジューラ（main.py）と③突発（services/schedule/events.py）が同じ鍵を
+    うつつスケジューラ（main.py）と突発イベント（services/schedule/events.py）が同じ鍵を
     読み書きする。突発は自分でシーンを1本走らせるため、insert したエントリの鍵を
-    立てて②導出の二重体験化を防ぐ。
+    立ててシーン選出の二重体験化を防ぐ。
 
     Args:
         entry_id: schedule_entries.id。
@@ -207,9 +207,9 @@ def scene_run_key(entry_id: str) -> str:
 
 
 def format_scene_framing(character_name: str, label: str) -> str:
-    """②導出シーンの題材を GM 向けの framing OOC に整形する。
+    """予定から選んだシーンの題材を GM 向けの framing OOC に整形する。
 
-    エントリのラベル（本人が立てた予定・世界の予定）を「今日のこの場面のきっかけ」として
+    エントリのラベル（自主設定予定・ユーザ設定予定）を「今日のこの場面のきっかけ」として
     GM に渡す。中身の演出は GM の即興に委ねる（世界＝GM が外的フレームを与える思想）。
 
     Args:

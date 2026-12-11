@@ -1,6 +1,6 @@
 """[PLAN] 行パーサとテンプレ層変換 — 生活カレンダー週次バッチの純関数群。
 
-docs/spec/schedule.md §3「生成プロトコル」の実装。①GM・②はるの出力本文から
+docs/spec/schedule.md §3「生成プロトコル」の実装。GM（ユーザ設定予定）・本人（自主設定予定）の出力本文から
 行単位タグ（既存 [ACTION:] / [SCENE_CLOSE] と同じ流儀）で予定行を抽出し、
 実現層エントリの素材（PlanEntry）へ変換する。LLM は使わない。
 
@@ -44,7 +44,7 @@ _DAY_INDEX: dict[str, int] = {
 # [PLAN: ...] 行の抽出（本文の自由文と共存できる行単位タグ方式）
 _PLAN_RE = re.compile(r"\[PLAN:\s*([^\]]*?)\s*\]")
 
-# [EVENT: ...] 行の抽出（③突発の発火時 GM 具体化・§5）
+# [EVENT: ...] 行の抽出（突発イベントの発火時 GM 具体化・§5）
 _EVENT_RE = re.compile(r"\[EVENT:\s*([^\]]*?)\s*\]")
 
 # "HH:MM-HH:MM"。時は 0〜47 を受理（24 以上 = 翌日跨ぎ表記）
@@ -122,7 +122,7 @@ def parse_plan_lines(text: str, week_start: date) -> list[PlanEntry]:
     active へ寄せる（タイポで行ごと失うより配達値が既定に寄る方が害が小さい）。
 
     Args:
-        text: ①GM／②はるの出力本文（自由文と [PLAN] 行が混在してよい）。
+        text: GM（ユーザ設定予定）／本人（自主設定予定）の出力本文（自由文と [PLAN] 行が混在してよい）。
         week_start: 対象週の月曜日の日付。
 
     Returns:
@@ -162,10 +162,10 @@ def parse_plan_lines(text: str, week_start: date) -> list[PlanEntry]:
 
 @dataclass
 class EventEntry:
-    """③突発イベントの発火時 GM 具体化1件（[EVENT] 行のパース結果・§5）。
+    """突発イベントの発火時 GM 具体化1件（[EVENT] 行のパース結果・§5）。
 
     PlanEntry に配達値の個別上書き（reply_rate / check_interval）を加えたもの。
-    ③は「拘束時間・返信率・間隔は発火時に GM が定義」なので、プリセットに縛られない
+    突発イベントは「拘束時間・返信率・間隔は発火時に GM が定義」なので、プリセットに縛られない
     個別値を持てる（None なら state プリセット既定を使う）。
 
     Attributes:
@@ -307,7 +307,7 @@ def entries_from_template(
 def format_template_exceptions(schedule: dict | None, week_start: date) -> str:
     """対象週に掛かる例外日（§2）を GM プロンプト用のテキストへ整形する。
 
-    展開後のブロックには「なぜその日だけ違うのか」が残らないため、①GM には例外日を
+    展開後のブロックには「なぜその日だけ違うのか」が残らないため、ユーザ設定予定の GM には例外日を
     別立てで見せる（「8/12 は日曜と同じ扱い（お盆休み）」）。祝日（`holidays_as`）も
     祝日名をラベルにして同じ節へ載せる。
 
@@ -358,7 +358,7 @@ def _pressure_label(occupancy: float) -> str:
 
 
 def format_plan_lines(entries: list[PlanEntry]) -> str:
-    """PlanEntry 群を [PLAN] 行テキストへ整形する（②へ①を見せる・ログ用）。
+    """PlanEntry 群を [PLAN] 行テキストへ整形する（自主設定予定へユーザ設定予定を見せる・ログ用）。
 
     翌日跨ぎは 24時超え表記へ戻す（例 火 01:00 終了の月曜就寝 → 25:00-31:30 ではなく、
     エントリ自身の開始曜日を基準に end を +24h 表記する）。

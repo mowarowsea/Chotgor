@@ -162,7 +162,7 @@
 |---|---|---|
 | うつつ（Usual Days）— ユーザ不在時の無人生活シーン | [usual_days.md](spec/usual_days.md) | 稼働中 |
 | めぐり（Aliveness）— タイムライン正本・計器・圧力・意図・ゲート・行動権 | [aliveness.md](spec/aliveness.md) | 稼働中 |
-| 生活カレンダー（Living Schedule）— 週次バッチ・占有圧・配達値・③突発・対面中の時計・寝起き | [schedule.md](spec/schedule.md) | 稼働中 |
+| 生活カレンダー（Living Schedule）— 週次バッチ・占有圧・配達値・突発イベント・対面中の時計・寝起き | [schedule.md](spec/schedule.md) | 稼働中 |
 | 予報パネル — 決定ログ・heartbeat・無風外挿・配達シミュレータ | [forecast_panel.md](spec/forecast_panel.md) | 稼働中 |
 | なりゆき（ambience）— 退席判定・背景（場所）切替・疲労離席 | [ambience.md](spec/ambience.md) | 稼働中 |
 | 発話予約（speak_later）— キャラ発の時限発話 | [speak_later.md](spec/speak_later.md) | 稼働中 |

@@ -1,20 +1,20 @@
 """玉突き裁定 — 轢かれた予定を本人が裁く（Phase 6・§6）。
 
-③が既存予定を轢いた場合、(a)消す (b)ずらす (c)削る を **機械で決めない**。
-世界突発イベントのシーン終了後に、本人へ問い合わせる（Chotgor 思想: 記憶も選択も本人）。
+突発イベントが既存予定を轢いた場合、(a)消す (b)ずらす (c)削る を **機械で決めない**。
+突発イベントのシーン終了後に、本人へ問い合わせる（Chotgor 思想: 記憶も選択も本人）。
 この問い合わせで **内圧の確認も同時に行う**。
 
-    ③発火 → GM 具体化・シーン進行 → シーン終了
+    突発イベントの発火 → GM 具体化・シーン進行 → シーン終了
          → 本人へ問い合わせ（ask_character_with_tools・WM込み）:
              「突発でこの予定が潰れた。どうする? そして今どんな気分?」
          → 本人の裁定:
              ・諦める      → 潰れた予定を見送り（entry を cancelled に）
-             ・ずらす/短縮  → ④として実現層を書き換え（旧を cancelled・新を adhoc insert）
+             ・ずらす/短縮  → 自主リスケとして実現層を書き換え（旧を cancelled・新を adhoc insert）
              ・不満        → 見送った予定が不満圧へ転化（intent を作って soured・記憶へ刻む）
 
 既存の意図経済に乗る（新機構なし・§6）: 轢かれた予定は満たされなかった意図。本人が
 不満を言語化すれば、その intent を soured にして不満の言葉を記憶へ刻む（pickup と同型）。
-そしてこの問い合わせ自体が④を生む（③に轢かれた反動＝③→④の因果）。
+そしてこの問い合わせ自体が自主リスケを生む（突発イベントに轢かれた反動＝突発イベント→自主リスケの因果）。
 """
 
 import logging
@@ -35,7 +35,7 @@ _DISSATISFIED_RE = re.compile(r"\[DISSATISFIED:\s*([0-9a-fA-F-]+)\s*\|\s*([^\]]+
 
 
 def _find_disrupted_entries(sqlite, character_id: str, event_entry) -> list:
-    """③イベントに轢かれた予定（重なる低占有圧の固定予定）を集める。
+    """突発イベントに轢かれた予定（重なる低占有圧の固定予定）を集める。
 
     対象は event と時間帯が重なる planned・template 由来のエントリのうち、占有圧が
     event 未満で、offline（就寝）でないもの。就寝は「裁定してずらす」対象にしないため除外
@@ -135,7 +135,7 @@ def _parse_ruling(text: str, valid_ids: set) -> dict:
 
 
 async def run_collision_ruling(state, char, event_entry, now: datetime | None = None) -> dict:
-    """③に轢かれた予定を本人に裁定させる（シーン終了後の1回・§6）。
+    """突発イベントに轢かれた予定を本人に裁定させる（シーン終了後の1回・§6）。
 
     Args:
         state: FastAPI の app.state（sqlite / memory_manager / working_memory_manager）。
@@ -188,7 +188,7 @@ async def run_collision_ruling(state, char, event_entry, now: datetime | None = 
         span = _parse_time_range(item["range"], base)
         if span is None:
             continue
-        # 旧を見送り、新しい時間帯へ ④（本人由来 adhoc）として insert する
+        # 旧を見送り、新しい時間帯へ 自主リスケ（本人由来 adhoc）として insert する
         sqlite.set_schedule_entry_status(old.id, "cancelled")
         sqlite.create_schedule_entry(
             character_id=char.id,

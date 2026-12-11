@@ -724,14 +724,14 @@ class ScheduleEntry(Base):
     """生活カレンダー（Living Schedule）の実現層 — 1回性の予定インスタンス。
 
     生活カレンダー設計（docs/spec/schedule.md §2）の中核テーブル。
-    4系統（世界固定 / はる固定 / 世界突発 / はるイベント）すべてを、発生源を問わず
+    4系統（ユーザ設定予定 / 自主設定予定 / 突発イベント / 自主リスケ）すべてを、発生源を問わず
     同一の「予定エントリ」としてこの1枚のカレンダーに載せる。「固定 vs 突発」は生成
     タイミング（origin）の違い、「世界 vs はる」は author（source）の違いにすぎず、
     availability を計算する側から見ればどれも「ある時間帯に、こういう状態」でしかない。
 
-    重なりは許容し、物理分割・削除はしない（③④は insert するだけ）。読み取り時に
+    重なりは許容し、物理分割・削除はしない（突発イベント・自主リスケは insert するだけ）。読み取り時に
     「その時刻を含む planned エントリのうち占有圧（occupancy）最大が勝つ」で解決する
-    （services/gate/availability.py）。轢かれた側の消す/ずらす/削るは、本人裁定（④）が
+    （services/gate/availability.py）。轢かれた側の消す/ずらす/削るは、本人裁定（自主リスケ）が
     status 変更・再 insert で表現する（§6）。
 
     timeline_events（起きたことの追記型正本）とは意味論が異なる（予定＝未来・可変・
@@ -750,7 +750,7 @@ class ScheduleEntry(Base):
     state = Column(String, nullable=False, default="active")
     source = Column(String, nullable=False, default="haru")     # author: world / haru
     origin = Column(String, nullable=False, default="template") # 固定由来 template / 随時挿入 adhoc
-    # 占有圧 0.0–1.0（§4）。③④が既存を轢く侵食力＝既存が耐える抵抗力の双方向スケール。
+    # 占有圧 0.0–1.0（§4）。突発イベント・自主リスケが既存を轢く侵食力＝既存が耐える抵抗力の双方向スケール。
     occupancy = Column(Float, nullable=False, default=0.5)
     # 返信率 0.0–1.0 の個別上書き（§5）。None = state プリセット既定を使う。
     reply_rate = Column(Float, nullable=True)
@@ -760,7 +760,7 @@ class ScheduleEntry(Base):
     # 玉突き裁定（§6）の監査用ステータス。planned / cancelled / done。
     status = Column(String, nullable=False, default="planned")
     label = Column(String, nullable=True)                       # 表示ラベル（[PLAN] のラベル）
-    # 型ごとの可変属性（③の種・具体化結果・intent 参照など）。
+    # 型ごとの可変属性（突発イベントの種・具体化結果・intent 参照など）。
     payload = Column(JSON, nullable=True)
     created_at = Column(DateTime, nullable=False, default=lambda: datetime.now())
     updated_at = Column(

@@ -1,9 +1,9 @@
 # うつつ（Usual Days）
 
-> 状態: 稼働中（残: 天気・ニュース連動、③突発カテゴリの平日／休日バケツ。下記「制約・将来枠」）
+> 状態: 稼働中（残: 天気・ニュース連動、突発イベントのシードの平日／休日バケツ。下記「制約・将来枠」）
 > 最終更新: 2026-12-10（テンプレ整形・棚卸し反映。ARCHITECTURE「うつつ」節の内容を本書へ取り込み正本化）
 > 主なコード: `backend/services/scenario_chat/usual_days.py`, `backend/services/scenario_chat/external_scenes.py`, `backend/services/scenario_chat/loop_strategies.py`, `backend/services/scenario_chat/pc_runner.py`, `backend/services/scenario_chat/scene_close.py`, `backend/main.py`（`_usual_days_tick` / `_run_due_usual_scenes` / `_run_pending_push_resumes`）, `backend/character_actions/messenger.py`（`reach_out`）, `backend/api/ui/characters.py`（`_persist_usual_world`）, `backend/templates/character_edit.html`
-> 関連: [ARCHITECTURE.md](ARCHITECTURE.md)（処理フローの要約）, [schedule.md](schedule.md)（②導出シーン・③突発・対面の聖域化）, [aliveness.md](aliveness.md)（封筒・意図・行動権）, [scenario_history_budget.md](scenario_history_budget.md)（GM の履歴窓・あらすじ上限）, [memory_recall_algorithm.md](memory_recall_algorithm.md)（想起クエリの末尾切り）, [character_resident_rules.md](character_resident_rules.md)
+> 関連: [ARCHITECTURE.md](ARCHITECTURE.md)（処理フローの要約）, [schedule.md](schedule.md)（予定から選んだシーン・突発イベント・対面の聖域化）, [aliveness.md](aliveness.md)（封筒・意図・行動権）, [scenario_history_budget.md](scenario_history_budget.md)（GM の履歴窓・あらすじ上限）, [memory_recall_algorithm.md](memory_recall_algorithm.md)（想起クエリの末尾切り）, [character_resident_rules.md](character_resident_rules.md)
 
 命名: 英語=Usual Days ／ 日本語=うつつ（メインキャラ本人と相談して決定）。
 
@@ -33,8 +33,8 @@
   |---|---|
   | `enabled` | うつつの有効化 |
   | `slots` | 起動時刻（"HH:MM" の配列）。**生活カレンダー無効キャラのみ**使う |
-  | `scenes_per_day` | 1日のシーン回数。生活カレンダー有効キャラの②導出の枠数（未設定 0 → `main._DEFAULT_SCENES_PER_DAY`（= 3））と、PC 統合履歴の窓の起点（§6） |
-  | `event_categories` / `event_probability` | **③週次突発イベントの配置専用**（`schedule/events.py`。生活カレンダー有効キャラのみ読まれる）。シーンの口火には使わない。UI 表記は「突発イベントのシード」「突発イベント発生率」（1日あたり） |
+  | `scenes_per_day` | 1日のシーン回数。生活カレンダー有効キャラのシーン選出の枠数（未設定 0 → `main._DEFAULT_SCENES_PER_DAY`（= 3））と、PC 統合履歴の窓の起点（§6） |
+  | `event_categories` / `event_probability` | **突発イベントの配置専用**（`schedule/events.py`。生活カレンダー有効キャラのみ読まれる）。シーンの口火には使わない。UI 表記は「突発イベントのシード」「突発イベント発生率」（1日あたり） |
   | `max_responses_per_scene` | 1シーンの LLM 呼出回数（GM＋PC）の上限。既定 `_DEFAULT_USUAL_MAX_RESPONSES`（= 8）。旧キー `max_turns_per_scene` は読み出し時にフォールバック |
   | `gm_preset_id` / `pc_preset_id` / `synopsis_preset_id` | GM・主人公 PC・あらすじ蒸留のプリセット |
 
@@ -57,9 +57,9 @@
 
 - **シーンの起動時刻**は2系統:
   - 生活カレンダー無効キャラ: `usual_config.slots` の時刻。冪等キー `usual_days_last_run_{owner_id}_{slot}`
-  - 生活カレンダー有効キャラ: 当日の②固定予定（＋①世界固定）から `scenes_per_day` 件を決定論選出
+  - 生活カレンダー有効キャラ: 当日の自主設定予定（＋ユーザ設定予定）から `scenes_per_day` 件を決定論選出
     （`schedule/scene_selection.py`）。選出は当日1回だけ行い `usual_scene_selection_{character_id}_{日付}` に
-    固定する（③突発や玉突きで入力集合が変わっても選び直さない）。冪等キーは
+    固定する（突発イベントや玉突きで入力集合が変わっても選び直さない）。冪等キーは
     `usual_days_entry_run_{entry_id}`。予定ラベルは GM へ「場面のきっかけ」の framing として渡る
     （詳細は [schedule.md](schedule.md)）
   - 冪等キーの値は当日日付。**「実行を試みた」時点で立てる**（設定不備でも毎分叩かない）。
@@ -70,17 +70,17 @@
   - 日次上限到達（下記）
 - **シーンの排他（1キャラ同時1シーン・先勝ち）**: `run_usual_days_scene` の冒頭で
   `is_usual_scene_running` を見て、進行中なら何も走らせず `"skipped": "already_running"` を返す。
-  呼び出し元は4系統（`_run_due_usual_scenes`・`_run_pending_push_resumes`・③突発
+  呼び出し元は4系統（`_run_due_usual_scenes`・`_run_pending_push_resumes`・突発イベント
   `schedule/events._run_event_scene`・行動権の臨時うつつ `actions/runner._execute_scene`）で、毎分ティッカーを
   またぐと並行しうるため、関数内の1箇所で塞ぐ。check と `mark_usual_scene_running(True)` の間に `await` を
   挟まないので単一イベントループ上で原子的。粒度はシーン単位で、シーン内の GM／PC ターン進行は
   ガードを通らない。マーカーは `finally` で解除し、TTL `_USUAL_RUNNING_TTL_MINUTES` でクラッシュ時も自然失効。
   進行中は 1on1 の availability ゲートが `unavailable("usual_scene")` を返す。
 - **日次上限** `usual_days_daily_cap`（settings、既定 24）は全キャラ共通の1日あたりシーン数で、
-  カウンタ `usual_days_scene_count_{日付}` を**スロット起動・③突発・行動権の臨時うつつ・push 再開が共有**する。
+  カウンタ `usual_days_scene_count_{日付}` を**スロット起動・突発イベント・行動権の臨時うつつ・push 再開が共有**する。
   数えるのは実際に走ったシーンだけ（スキップは消費しない）。
 - 起動時、GM の初回レスポンスへ `usual_elapsed_note`（「前回の場面から約N時間が経過した」）と
-  ②導出なら題材の framing を `extra_first_gm_ooc` として添える。
+  予定から選んだシーンなら題材の framing を `extra_first_gm_ooc` として添える。
 - 決定ログ（`scheduler_decisions`、feature=`usual_days`）に fired / skipped / error を理由付きで残す。
 
 ### 3. 1シーンの進行と停止
@@ -262,11 +262,11 @@
     書いた瞬間に「この中から選ぶリスト」になり、かえって多様性が縮む
   - **題材リストを `usual_config` の設定値＋UI で持つ** — 抽選なのでカタログ圧は出ないが、語彙が抽象語で
     キャラ固有性を持たないため、設定項目と UI を増やす利得がない（2026-08-01 裁定）
-  - **`event_probability` を上げて口火のヒット率を稼ぐ** — 同じ値を③週次突発イベントの配置
+  - **`event_probability` を上げて口火のヒット率を稼ぐ** — 同じ値を突発イベントの配置
     （`place_weekly_hidden_events`）も読むため突発が同時に増える
   - **強度を下げる指示文を GM へ常設**（「難度を本人がちょうど解ける所に調整するな」「称揚を常態化するな」等）—
     禁止の積み上げは多様性を殺す懸念が強い。**保留**。種で多様性を確保した後も称揚の常態化が残れば再評価
-  - **③突発の圧ガイドの緩和**（「本人の予定を潰すなら 強〜激強」）— 週0〜3回で体感への寄与が小さく見送り
+  - **突発イベントの圧ガイドの緩和**（「本人の予定を潰すなら 強〜激強」）— 週0〜3回で体感への寄与が小さく見送り
     （休日の仕事突発は「制約・将来枠」の宿題）
 - 初版の事故（同日）: 種「ムカつく×雰囲気」に対し GM（Gemini 3.1 Flash Lite）が、見知らぬ初老の男が表札を
   確かめて本人の部屋を訪ねてくる場面を作った。シーンは4レスポンスで `[SCENE_CLOSE]` し停止機構は正常、
@@ -314,7 +314,7 @@
 
 - **コスト**: 無人で積み上がる。claude_cli はキャッシュが効かず毎回フル課金。ガードは日次上限と1シーン上限のみ。
 - **天気／ニュース連動（未実装）**: `web_search`（Tavily）で実世界の天気・話題を取得し、口火の種に足す（「今日は実際に雨」）。
-- **③突発カテゴリの平日／休日バケツ（未実装・宿題）**: 「休日に仕事の突発が来る」問題が残る（7/25 土・7/26 日に連発）。
+- **突発イベントのシードの平日／休日バケツ（未実装・宿題）**: 「休日に仕事の突発が来る」問題が残る（7/25 土・7/26 日に連発）。
   `_usual_event_categories` は dict（バケツ）を受け付ける形になっているが、現状は全 value を平坦化するだけで
   バケツ選択が未実装。
 - **B-3 シーン要約**: 保留（上記）。統合履歴の窓から漏れる沈黙事故が観測されたら検討する。
@@ -324,7 +324,7 @@
 ### 既知の不整合（2026-12-10 棚卸し・未対応）
 詳細は `docs/history/spec_audit_2026-12-10.md` を参照。
 
-- **A-3** reach_out 後のポーズ待機中に③突発・臨時うつつが起動しうる（待機判定は `_run_due_usual_scenes` にしか無い）。
+- **A-3** reach_out 後のポーズ待機中に突発イベント・臨時うつつが起動しうる（待機判定は `_run_due_usual_scenes` にしか無い）。
   起動すると最初の PC 発言後に止まり、あらすじ蒸留・封筒・意図拾い上げが飛ぶ（推定・15分窓）
 - **A-27** `_USUAL_USER_ABSENT_PREFIX` が 2026-06-28（`ab7b400`）以降 GM に届かない残骸になっている。
   `_build_usual_pc_assignments` の docstring（「pc_summary に不在の PC として並ぶ」）と `service.py` のコメントも古い
@@ -335,7 +335,7 @@
 - **A-4** GM プロンプトの矛盾: `_USUAL_GM_STANDING`「時間飛ばし・回想・先回りは禁止」に対し、うつつは auto_advance が常時有効で、
   末尾 GM 時の「数刻後・翌朝・回想 OK」「時間飛ばし自由」も入る（`engine.py` / `prompt_builder.py`）。また「SCENE_CLOSE は
   途中に書いても無視される」と GM に告げているが、`_has_scene_close` は生出力全体を検索する（主人公が一度発話済みなら閉じる）
-- **A-20** 「突発イベントのシード」「突発イベント発生率」はうつつ詳細設定に並ぶが、③突発イベントの配置専用で、
+- **A-20** 「突発イベントのシード」「突発イベント発生率」はうつつ詳細設定に並ぶが、突発イベントの配置専用で、
   生活カレンダー無効キャラでは読むコードが無い（ヘルプの「1シーンあたり」誤記は 2026-12-12 に解消）
 - **A-24** 「GM はキャラの内面（記憶・WM・予定）を覗かない」に対し、生活カレンダー経路は固定予定のラベルを場面の
   きっかけとして GM へ渡す（schedule.md §8 の設計どおり。どちらを正とするか未整理）
@@ -363,7 +363,7 @@
 - 2026-07-22 `time_grid` をキャラ編集 UI ごと撤去（`0bcec1b`）
 - 2026-07-27 シーン起動の排他（1キャラ同時1シーン・先勝ち）（`28a364f`）
 - 2026-08-01 口火を形容詞×名詞の種に置換。旧 `_USUAL_LIGHT_OPENING` / `roll_usual_event` / `_format_usual_event_hint` を削除し、
-  `event_categories` / `event_probability` は③週次突発専用に（`820b59a`）。同日、種に「事件を立ち上げない」枠を追加（`5ab4c24`）
+  `event_categories` / `event_probability` は週次の突発イベント専用に（`820b59a`）。同日、種に「事件を立ち上げない」枠を追加（`5ab4c24`）
 - 2026-08-10 キャラ編集画面の章立て整理でうつつは Chapter 5 に（`cdd68a0`）
 - 2026-12-10 テンプレ整形。ARCHITECTURE「うつつ」節にしか無かった現仕様（不在ユーザ・reach_out・統合履歴・起動条件・日次上限の共有など）を本書へ取り込み、計画書の Phase 分け・未確定事項を本節へ畳んだ
 - 2026-12-11 統合履歴の窓の起点で、SCENE_CLOSE を行単位でなく閉じたシーン（同じ `raw_response` の連続行）単位で数えるように。非活性の枝・抑止された早すぎる閉幕を除き、表記揺れも拾う。キャラの実データで N=3 の起点が最新シーン内から3シーン前へ戻ることを確認

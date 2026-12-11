@@ -871,10 +871,10 @@ class TestSceneSeedRoll:
 
 
 class TestSuddenEventConfig:
-    """③週次突発が読む event_categories / event_probability のパースを検証する。
+    """週次の突発イベントが読む event_categories / event_probability のパースを検証する。
 
     v1.3 でシーンの口火は種システム（TestSceneSeedRoll）へ移り、この 2 つの設定値は
-    ③週次突発（schedule/events.py の突発イベントの配置）専用になった。dict 形式
+    突発イベントの配置（schedule/events.py）専用になった。dict 形式
     （時間帯/曜日/季節バケツ）を受け付ける建付けは将来の分岐用に維持している。
     """
 
@@ -1415,9 +1415,9 @@ class TestUsualScheduler:
 
 
 class TestScheduleSceneDescriptorPinning:
-    """②導出の選出を当日固定する機構（schedule.md §8）を検証する。
+    """シーン選出を当日固定する機構（schedule.md §8）を検証する。
 
-    背景 — `select_daily_scenes` は「同じ入力集合に対して」決定論であり、③突発の
+    背景 — `select_daily_scenes` は「同じ入力集合に対して」決定論であり、突発イベントの
     insert や玉突きの cancel で集合が動くと選び直しが起きる。その結果、それまで
     選ばれていなかった**過去の枠が新規当選し、fire_at が既に過去なので即発火**する。
     2026-07-26 には `scenes_per_day=3` に対して当日 5 枠が消費された。
@@ -1467,7 +1467,7 @@ class TestScheduleSceneDescriptorPinning:
         assert isinstance(pinned, list) and len(pinned) == 2
 
     def test_new_entry_does_not_reshuffle_selection(self, sqlite_store):
-        """固定後にエントリが増えても（③突発の insert）、選出が入れ替わらないこと。
+        """固定後にエントリが増えても（突発イベントの insert）、選出が入れ替わらないこと。
 
         固定が無いと集合の変化で選び直しが起き、未実行の過去枠が新規当選して
         即発火する。ここでは記述子の顔ぶれが初回と同一であることを確認する。
@@ -1475,7 +1475,7 @@ class TestScheduleSceneDescriptorPinning:
         owner, cfg, now = self._world(sqlite_store, [1, 3, 5, 7], scenes_per_day=2)
         first = mainmod._schedule_scene_descriptors(sqlite_store, owner, cfg, now)
 
-        # ③突発が占有圧の高い予定を割り込ませる（従来ならここで選出が動いた）
+        # 突発イベントが占有圧の高い予定を割り込ませる（従来ならここで選出が動いた）
         today = now.date()
         sqlite_store.create_schedule_entry(
             character_id=owner.id,

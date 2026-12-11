@@ -424,14 +424,14 @@ def _slot_scene_descriptors(now: datetime, owner_id, cfg: dict) -> list[dict]:
 def _schedule_scene_descriptors(
     sqlite, owner_char, cfg: dict, now: datetime
 ) -> list[dict]:
-    """②導出（実現層エントリ）からの到来済みシーン記述子を返す（生活カレンダー有効キャラ）。
+    """シーン選出（実現層エントリ）からの到来済みシーン記述子を返す（生活カレンダー有効キャラ）。
 
     その日の planned エントリから select_daily_scenes で決定論選出し、起動時刻が到来した
     ものだけを記述子化する。冪等キーはエントリ単位（entry_id）。題材（ラベル）を GM への
     framing OOC として topic_ooc に載せる（§8）。
 
     選出は**当日1回だけ**行い、結果（entry_id リスト）を settings に固定する。
-    select_daily_scenes は「同じ入力集合に対して」決定論なので、③突発の insert や
+    select_daily_scenes は「同じ入力集合に対して」決定論なので、突発イベントの insert や
     玉突きの cancel で集合が変わると選び直しが起き、それまで選ばれていなかった過去の
     枠が新規当選して即発火する（2026-07-26 に scenes_per_day=3 に対し5枠が走った）。
 
@@ -500,7 +500,7 @@ async def _run_due_usual_scenes(app: FastAPI) -> None:
 
     2系統のシーン起動タイミングを持つ（Phase 4・§8）:
         - 生活カレンダー無効: 従来どおり ``usual_config.slots`` の時刻で起動。
-        - 生活カレンダー有効: ②はる固定（＋①世界固定）エントリから決定論選出して起動。
+        - 生活カレンダー有効: 自主設定予定（＋ユーザ設定予定）エントリから決定論選出して起動。
           手動 slots に依らず「はるが自分で決めた予定」がそのままシーンになる。
 
     共通:
@@ -508,7 +508,7 @@ async def _run_due_usual_scenes(app: FastAPI) -> None:
         - 冪等キーに当日日付を立てて二重起動を防ぐ（対面スキップ時も立てる＝通過分は捨てる）。
         - 日次コストガード ``usual_days_daily_cap``（既定 24）を超えたら以降は当日スキップ。
         - セッションは永続1本（ensure_usual_session が find-or-create）。
-        - GM へ前回シーンからの経過時間メモ＋（②導出なら）題材の framing を添える。
+        - GM へ前回シーンからの経過時間メモ＋（予定から選んだシーンなら）題材の framing を添える。
     """
     from backend.services.scenario_chat.service import (
         ensure_usual_session,
@@ -542,7 +542,7 @@ async def _run_due_usual_scenes(app: FastAPI) -> None:
             if read_push_pause(sqlite, owner_id) is not None:
                 _log.info("うつつ: push待機中のため新規シーンを起動しない owner=%s", owner_id)
                 continue
-        # 生活カレンダー有効キャラは②導出、無効キャラは従来 slots でシーンを起動する。
+        # 生活カレンダー有効キャラはシーン選出、無効キャラは従来 slots でシーンを起動する。
         living_enabled = bool(
             owner_char and int(getattr(owner_char, "living_schedule_enabled", 0) or 0)
         )
@@ -589,7 +589,7 @@ async def _run_due_usual_scenes(app: FastAPI) -> None:
                 )
                 continue
             elapsed_note = usual_elapsed_note(sqlite, session.id, now)
-            # 経過時間メモ＋題材 framing（②導出時のみ非空）を結合して GM へ渡す。
+            # 経過時間メモ＋題材 framing（予定から選んだシーンのみ非空）を結合して GM へ渡す。
             extra_ooc = "\n\n".join(p for p in (elapsed_note, topic_ooc) if p)
             _log.info(
                 "うつつ: シーン起動 owner=%s slot=%s session=%s living=%s",
@@ -605,7 +605,7 @@ async def _run_due_usual_scenes(app: FastAPI) -> None:
                     slot=slot,
                 )
                 if result.get("skipped"):
-                    # 別系統（③突発・行動権など）のシーンが進行中だった。先勝ちで捨てる
+                    # 別系統（突発イベント・行動権など）のシーンが進行中だった。先勝ちで捨てる
                     # （冪等キーは既に立っているので当日この枠は再評価されない）。
                     _log.info(
                         "うつつ: 別シーン進行中につきスキップ owner=%s slot=%s", owner_id, slot,
@@ -809,7 +809,7 @@ async def _escrow_delivery_tick(app: FastAPI) -> None:
 
 
 async def _weekly_schedule_tick(app: FastAPI) -> None:
-    """生活カレンダーの週次バッチ①②（schedule.md §3 / Phase 3）。
+    """生活カレンダーの週次バッチ（schedule.md §3 / Phase 3）。
 
     生活カレンダー有効キャラを走査し、未生成の週があればバッチを実行する。
     日曜夜（weekly_schedule_time・既定 20:00）に翌週分、コールドスタート
@@ -850,7 +850,7 @@ async def _reaction_delivery_tick(app: FastAPI) -> None:
 
 
 async def _sudden_event_tick(app: FastAPI) -> None:
-    """生活カレンダーの③世界突発イベントの発火（schedule.md §5 / Phase 5）。
+    """生活カレンダーの突発イベントの発火（schedule.md §5 / Phase 5）。
 
     生活カレンダー有効キャラの未発火の突発イベント（週次バッチで確率配置済み）を走査し、
     発火時刻が到来したものを GM 具体化 → 轢き判定 → insert → シーン → 玉突き裁定の順で

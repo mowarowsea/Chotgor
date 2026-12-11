@@ -631,7 +631,7 @@ def _build_face_to_face_block(
 
 
 def _build_schedule_block(schedule_lines: list[str] | None) -> str:
-    """予定コンテキストブロック（生活カレンダー・要件③）を返す。
+    """予定コンテキストブロック（生活カレンダー・要件「予定の通知」）を返す。
 
     services/schedule/awareness.build_schedule_lines の結果（現在の予定・次の予定・
     意志上書きの超過状況の淡白な行リスト）をそのまま並べる。時刻ブロックと同じく

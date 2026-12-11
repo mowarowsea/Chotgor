@@ -4,10 +4,10 @@ schedule_entries テーブル（実現層・1回性の予定インスタンス�
 ステータス更新・削除を担う層（docs/spec/schedule.md §2）。
 
 設計上の要点:
-    - エントリは重なりを許容し、物理分割・削除はしない。③④は insert するだけで、
+    - エントリは重なりを許容し、物理分割・削除はしない。突発イベント・自主リスケは insert するだけで、
       重なりの解決（占有圧最大が勝つ）は読み取り側（services/gate/availability.py）が行う。
     - 玉突き裁定（§6）で「諦める／ずらす」が起きたら status を planned→cancelled/done に
-      変え、必要なら別エントリを再 insert する（本人の④として表現）。
+      変え、必要なら別エントリを再 insert する（本人の自主リスケとして表現）。
     - 週次バッチ（Phase 3）の再生成は「対象週の template エントリを削除して入れ直す」
       流儀を取れるよう、削除は id 指定と (character_id, 期間, origin) 指定の両方を用意する。
 """
@@ -201,7 +201,7 @@ class ScheduleStoreMixin:
             since: この時刻以降に開始するエントリに限定（start_at >= since）。
             until: この時刻より前に開始するエントリに限定（start_at < until）。
             origins: origin フィルタ（["template"] 等）。
-            statuses: status フィルタ（["pending"] 等。③突発イベントの再配置で未発火のみ消す用途）。
+            statuses: status フィルタ（["pending"] 等。突発イベントの再配置で未発火のみ消す用途）。
 
         Returns:
             削除した件数。

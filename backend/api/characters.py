@@ -254,11 +254,11 @@ async def run_pressure_interview(request: Request, character_id: str):
 
 @router.post("/{character_id}/weekly_schedule/rebuild")
 async def rebuild_weekly_schedule(request: Request, character_id: str, week: str = "current"):
-    """生活カレンダーの週次バッチ（①GM→②本人）を手動で回し直す。
+    """生活カレンダーの週次バッチ（ユーザ設定予定（GM）→自主設定予定（本人））を手動で回し直す。
 
     生活時間割（テンプレ層・例外日）を直した直後に、その週の実現層を作り直すための口。
     バッチ本体が「対象週の template を消して入れ直す」冪等設計なので再実行がそのまま
-    成立する（③④の adhoc エントリは温存される）。自動実行との二重生成を避けるため、
+    成立する（突発イベント・自主リスケの adhoc エントリは温存される）。自動実行との二重生成を避けるため、
     冪等キー `weekly_schedule_done_{id}` も対象週まで進める。
 
     Args:

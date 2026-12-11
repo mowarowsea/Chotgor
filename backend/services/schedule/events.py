@@ -1,7 +1,7 @@
-"""③世界突発イベント — 確率配置と発火時 GM 具体化（Phase 5・§3/§4/§5）。
+"""突発イベント — 確率配置と発火時 GM 具体化（Phase 5・§3/§4/§5）。
 
-生成順序（②→③）により秘匿の仕掛けが不要になる（②生成時点で③はまだ存在しない・§3）。
-③の流れは2段:
+生成順序（自主設定予定→突発イベント）により秘匿の仕掛けが不要になる（自主設定予定生成時点で突発イベントはまだ存在しない・§3）。
+突発イベントの流れは2段:
 
     1. **確率配置**（週次バッチ内・LLM 不使用・決定論乱数）:
        突発イベントのシード（種＋発生確率）から、決定論乱数で発火時刻を決めて配置する。
@@ -37,8 +37,8 @@ _EVENT_HOUR_MAX = 21
 # 発火の猶予（時）。プロセス停止等で時刻を過ぎた未発火の突発イベントは、これを超えて古ければ
 # 「通過分は捨てる」で発火せず done にする（生活は流れる・§7 と同じ思想）。
 _EVENT_FIRE_GRACE_HOURS = 6
-# ③発火の日次上限（GM 具体化＋玉突き裁定の LLM 呼び出しを抑える・§8）。
-# 超過分は捨てる（通過分は捨てる思想）。0 は「③突発を止める」有効設定。
+# 突発イベントの発火の日次上限（GM 具体化＋玉突き裁定の LLM 呼び出しを抑える・§8）。
+# 超過分は捨てる（通過分は捨てる思想）。0 は「突発イベントを止める」有効設定。
 _DEFAULT_SUDDEN_EVENT_CAP = 3
 
 
@@ -48,7 +48,7 @@ def _living_enabled(char) -> bool:
 
 
 def place_weekly_hidden_events(sqlite, char, week_start: date) -> int:
-    """③の未発火の突発イベントを対象週へ決定論配置する（週次バッチから呼ぶ・LLM 不使用）。
+    """未発火の突発イベントを対象週へ決定論配置する（週次バッチから呼ぶ・LLM 不使用）。
 
     偶発イベントカテゴリ（usual_config.event_categories）と発生率（event_probability）を
     使い、各曜日ごとに1回抽選して発生日を決め、日中のランダム時刻に未発火の突発イベントを置く。
@@ -94,7 +94,7 @@ def place_weekly_hidden_events(sqlite, char, week_start: date) -> int:
         minute = rng.choice((0, 15, 30, 45))
         fire_at = span_start + timedelta(days=day_idx, hours=hour, minutes=minute)
         # 未発火の突発イベント: status="pending" なので get_active_schedule_entries には出ず、
-        # availability も②の生成も侵さない。拘束時間・状態・占有圧は発火時に GM が定義する。
+        # availability も自主設定予定の生成も侵さない。拘束時間・状態・占有圧は発火時に GM が定義する。
         sqlite.create_schedule_entry(
             character_id=char.id,
             start_at=fire_at,
@@ -109,7 +109,7 @@ def place_weekly_hidden_events(sqlite, char, week_start: date) -> int:
         )
         placed += 1
     if placed:
-        logger.info("③突発イベントを配置 char=%s week=%s 件数=%d", char.name, wkey, placed)
+        logger.info("突発イベントを配置 char=%s week=%s 件数=%d", char.name, wkey, placed)
     return placed
 
 
@@ -140,7 +140,7 @@ def max_overlapping_occupancy(
 # ---------------------------------------------------------------------------
 
 async def run_pending_sudden_events(state, now: datetime | None = None) -> None:
-    """発火時刻が到来した③の未発火の突発イベントを発火させる（毎分のスケジューラから呼ぶ）。
+    """発火時刻が到来した未発火の突発イベントを発火させる（毎分のスケジューラから呼ぶ）。
 
     生活カレンダー有効キャラの未発火の突発イベントを走査し、発火時刻を過ぎたものを1件ずつ
     処理する。冪等のため発火を試みる前に status を done にする（失敗しても再発火しない
@@ -163,7 +163,7 @@ async def run_pending_sudden_events(state, now: datetime | None = None) -> None:
     for char in sqlite.list_characters():
         if not _living_enabled(char):
             continue
-        # 聖域化（§7）: 対面中は③の発火を保留する。未発火の突発イベントには触れず（done にせず）スキップし、
+        # 聖域化（§7）: 対面中は突発イベントの発火を保留する。未発火の突発イベントには触れず（done にせず）スキップし、
         # 対面が終わってから後続の tick で発火させる（溜まった突発をまとめて反映）。
         if int(getattr(char, "face_to_face_mode", 0) or 0):
             continue
@@ -184,7 +184,7 @@ async def run_pending_sudden_events(state, now: datetime | None = None) -> None:
             # 猶予を超えて古い未発火の突発イベントは発火せず捨てる（通過分は捨てる・§7）
             if now - seed.start_at > timedelta(hours=_EVENT_FIRE_GRACE_HOURS):
                 logger.info(
-                    "③発火: 猶予超過につき突発イベントを捨てる char=%s label=%s start=%s",
+                    "突発イベントの発火: 猶予超過につき突発イベントを捨てる char=%s label=%s start=%s",
                     char.name, seed.label, seed.start_at,
                 )
                 sqlite.record_scheduler_decision(
@@ -197,7 +197,7 @@ async def run_pending_sudden_events(state, now: datetime | None = None) -> None:
             # 日次上限（§8）: 超過分は捨てる（done 済みなので再発火しない）
             if fired_today >= cap:
                 logger.warning(
-                    "③発火: 日次上限 %d 到達につき捨てる char=%s label=%s",
+                    "突発イベントの発火: 日次上限 %d 到達につき捨てる char=%s label=%s",
                     cap, char.name, seed.label,
                 )
                 sqlite.record_scheduler_decision(
@@ -212,7 +212,7 @@ async def run_pending_sudden_events(state, now: datetime | None = None) -> None:
                 await _fire_sudden_event(state, char, seed, now)
             except Exception:
                 logger.exception(
-                    "③発火に失敗 char=%s seed=%s", char.name, seed.id,
+                    "突発イベントの発火に失敗 char=%s seed=%s", char.name, seed.id,
                 )
                 sqlite.record_scheduler_decision(
                     "sudden_event", "error", character_id=char.id,
@@ -236,7 +236,7 @@ async def _fire_sudden_event(state, char, seed, now: datetime) -> None:
 
     text = await _ask_gm_to_concretize(state, char, category, seed.start_at)
     if not text:
-        logger.warning("③発火: GM 具体化が空 char=%s category=%s", char.name, category)
+        logger.warning("突発イベントの発火: GM 具体化が空 char=%s category=%s", char.name, category)
         sqlite.record_scheduler_decision(
             "sudden_event", "error", character_id=char.id,
             reason="GM 具体化が空", details={"seed_id": seed.id, "category": category},
@@ -245,7 +245,7 @@ async def _fire_sudden_event(state, char, seed, now: datetime) -> None:
     event = parse_event_line(text, seed.start_at.date())
     if event is None:
         logger.warning(
-            "③発火: [EVENT] 行が取れず発火中止 char=%s category=%s", char.name, category,
+            "突発イベントの発火: [EVENT] 行が取れず発火中止 char=%s category=%s", char.name, category,
         )
         sqlite.record_scheduler_decision(
             "sudden_event", "error", character_id=char.id,
@@ -260,7 +260,7 @@ async def _fire_sudden_event(state, char, seed, now: datetime) -> None:
     )
     if event.occupancy <= existing_max:
         logger.info(
-            "③発火: 轢けず流れる char=%s event=%s occ=%.2f<=既存%.2f",
+            "突発イベントの発火: 轢けず流れる char=%s event=%s occ=%.2f<=既存%.2f",
             char.name, event.label, event.occupancy, existing_max,
         )
         sqlite.record_scheduler_decision(
@@ -286,11 +286,11 @@ async def _fire_sudden_event(state, char, seed, now: datetime) -> None:
         payload={"kind": "sudden_event", "category": category, "seed_id": seed.id},
     )
     logger.info(
-        "③発火: 突発を insert char=%s event=%s occ=%.2f (>既存%.2f)",
+        "突発イベントの発火: 突発を insert char=%s event=%s occ=%.2f (>既存%.2f)",
         char.name, event.label, event.occupancy, existing_max,
     )
 
-    # シーン実行（③発火 = うつつシーン）。世界の突発が生活に割り込む場面を GM が回す。
+    # シーン実行（突発イベントの発火 = うつつシーン）。世界の突発が生活に割り込む場面を GM が回す。
     result = await _run_event_scene(state, char, event, category)
     skipped = bool(result is not None and result.get("skipped"))
     sqlite.record_scheduler_decision(
@@ -310,9 +310,9 @@ async def _fire_sudden_event(state, char, seed, now: datetime) -> None:
                  "entry_id": entry.id if entry is not None else None},
     )
 
-    # ②導出の二重体験化を防ぐ（plan §10）: この突発は今このシーンで体験済みなので、
+    # シーン選出の二重体験化を防ぐ（plan §10）: この突発は今このシーンで体験済みなので、
     # insert したエントリの当日冪等キーを立てて、うつつスケジューラが同じ出来事を
-    # もう一度シーンにしないようにする。スキップ時は立てない（②が後で拾ってよい）。
+    # もう一度シーンにしないようにする。スキップ時は立てない（シーン選出が後で拾ってよい）。
     if entry is not None and result is not None and not skipped:
         from backend.services.schedule.scene_selection import scene_run_key
         sqlite.set_setting(scene_run_key(entry.id), now.date().isoformat())
@@ -329,10 +329,10 @@ async def _fire_sudden_event(state, char, seed, now: datetime) -> None:
 async def _ask_gm_to_concretize(
     state, char, category: str, fire_at: datetime
 ) -> str | None:
-    """GM に③突発の具体化（[EVENT] 行）をリクエストする。
+    """GM に突発イベントの具体化（[EVENT] 行）をリクエストする。
 
     種（カテゴリ名）と発火日時だけを渡し、拘束時間・状態・占有圧・配達値を GM が定義する
-    （世界＝GM が外的フレームを与える思想）。プリセットは①週次バッチと共通の解決順。
+    （世界＝GM が外的フレームを与える思想）。プリセットは週次バッチと共通の解決順。
 
     Args:
         state: FastAPI の app.state。
@@ -346,7 +346,7 @@ async def _ask_gm_to_concretize(
     sqlite = state.sqlite
     preset = resolve_gm_preset(sqlite, char)
     if preset is None:
-        logger.warning("③発火: GM プリセット未解決 char=%s", char.name)
+        logger.warning("突発イベントの発火: GM プリセット未解決 char=%s", char.name)
         return None
 
     system_prompt = (
@@ -381,12 +381,12 @@ async def _ask_gm_to_concretize(
             system_prompt, [{"role": "user", "content": user_content}]
         )
     except Exception as e:
-        logger.warning("③発火: GM 具体化リクエスト失敗 char=%s error=%s", char.name, e)
+        logger.warning("突発イベントの発火: GM 具体化リクエスト失敗 char=%s error=%s", char.name, e)
         return None
 
 
 async def _run_event_scene(state, char, event, category: str) -> dict | None:
-    """③突発を題材にうつつシーンを1本走らせる（発火の体験化）。
+    """突発イベントを題材にうつつシーンを1本走らせる（発火の体験化）。
 
     日次コストガード（usual_days_scene_count）はうつつスケジューラと共有する。
     うつつ世界が未設定・上限到達なら None（シーンは走らせないが insert 済みの予定は残る）。
@@ -415,7 +415,7 @@ async def _run_event_scene(state, char, event, category: str) -> dict | None:
     count_key = f"usual_days_scene_count_{today_str}"
     ran_today = int(sqlite.get_setting(count_key, "0") or 0)
     if ran_today >= daily_cap:
-        logger.warning("③発火: 日次上限につきシーンは省略 char=%s", char.name)
+        logger.warning("突発イベントの発火: 日次上限につきシーンは省略 char=%s", char.name)
         return None
 
     session = ensure_usual_session(sqlite, scenario)
@@ -435,7 +435,7 @@ async def _run_event_scene(state, char, event, category: str) -> dict | None:
         slot=f"event:{category}",
     )
     # 排他で捨てられた場合は日次カウンタを消費しない（plan §10）。予定は insert 済みで
-    # 残るので、この突発は②導出のシーンとして後から体験される余地がある。
+    # 残るので、この突発はシーン選出のシーンとして後から体験される余地がある。
     if not result.get("skipped"):
         sqlite.set_setting(count_key, str(ran_today + 1))
     return result

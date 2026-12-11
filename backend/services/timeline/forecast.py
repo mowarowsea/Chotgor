@@ -224,7 +224,7 @@ def _calendar_scenes(
 ) -> list[dict]:
     """カレンダー期間内のうつつシーン起動予定を決定論計算する。
 
-    生活カレンダー有効キャラは②導出（select_daily_scenes — main.py のスケジューラと
+    生活カレンダー有効キャラはシーン選出（select_daily_scenes — main.py のスケジューラと
     同じ関数・同じシードなので、ここで出す時刻がそのまま実際の起動時刻になる）。
     無効キャラは従来 slots（HH:MM が毎日繰り返し）。
 

@@ -1,9 +1,9 @@
-"""予定コンテキスト（schedule awareness・要件③）のテスト。
+"""予定コンテキスト（schedule awareness・要件「予定の通知」）のテスト。
 
 検証対象:
     1. 生活カレンダー無効キャラは空リスト（ブロック自体が出ない）
     2. いまの予定: 占有圧最大の planned エントリが「開始からの経過」付きで出る
-    3. 本人上書き（④ self_override）中は「意志で上書き中」＋「本来の予定をX分超過中」
+    3. 本人上書き（自主リスケ・self_override）中は「意志で上書き中」＋「本来の予定をX分超過中」
        が出る（夜更かしの自覚材料）
     4. 次の予定: 固定予定（template）だけが出る。world/adhoc（未発火・発火済みの突発）は
        未来の予定として**絶対に出ない**（ランダムイベントのネタバレ防止・要件の絶対条件）
@@ -32,7 +32,7 @@ def _make_character(sqlite_store, living=1):
 
 
 def test_disabled_returns_empty(sqlite_store):
-    """生活カレンダー無効キャラは空リスト（③のブロックが出ない）。"""
+    """生活カレンダー無効キャラは空リスト（予定のブロックが出ない）。"""
     char_id = _make_character(sqlite_store, living=0)
     assert build_schedule_lines(sqlite_store, char_id, now=_NOW) == []
 
@@ -82,7 +82,7 @@ def test_next_entry_with_remaining(sqlite_store):
 
 
 def test_override_shows_overrun_of_beaten_plan(sqlite_store):
-    """本人上書き（④）中は「意志で上書き中」と「本来の予定をX分超過中」が出ること。"""
+    """本人上書き（自主リスケ）中は「意志で上書き中」と「本来の予定をX分超過中」が出ること。"""
     char_id = _make_character(sqlite_store)
     # 本来の就寝（30分前に始まっているが、上書きに轢かれている）
     sqlite_store.create_schedule_entry(
@@ -115,7 +115,7 @@ def test_override_shows_overrun_of_beaten_plan(sqlite_store):
 
 
 def test_hidden_and_world_events_never_shown_as_next(sqlite_store):
-    """③の未発火の突発イベント（pending）も発火済み world 突発（planned/adhoc）も「次の予定」に
+    """未発火の突発イベント（pending）も発火済み world 突発（planned/adhoc）も「次の予定」に
     出ないこと — ランダムイベントのネタバレ防止（要件の絶対条件）。"""
     char_id = _make_character(sqlite_store)
     # 未発火の突発イベント（pending）

@@ -1,6 +1,6 @@
 """うつつポーズ＆再開（reach_out → 15分待ち → GM 継続）のテスト。
 
-検証対象（2026-07-11 要件 ① のうつつ連携部分）:
+検証対象（2026-07-11 要件「プッシュ送信」のうつつ連携部分）:
     1. ScenarioRouter.stop_condition: push_paused フラグで ("push_pause") 停止する
     2. ToolExecutor 経由の reach_out ディスパッチ:
        - default_origin="usual" の executor から呼ぶと執行され、ポーズ要求キーが立つ
