@@ -183,6 +183,41 @@ class TestActionCycleDecisionLog:
         assert rows[0].details["candidates"][0]["intent_id"] == str(intent.id)
 
 
+class TestForecastHonorsSettled:
+    """予報の意図圧が、本番の行動権と同じく一区切り（intent.settled）を起点にすることを検証する。
+
+    一区切りを打つと意図圧は 0.3 からやり直しになり、閾値 0.7 までは 8 日かかる。
+    予報側がこれを無視すると、作られてから長い意図がカーブ上で 1.0 に張り付き、
+    ★（問い合わせ予報点）とカレンダーの fires が、本番では起きない問い合わせを予言してしまう
+    （2026-12-12 に実機で発覚）。診断ヘッダの action_urge_snapshot と値が一致することも確かめる。
+    """
+
+    def test_settled_intent_stays_quiet(self, sqlite_store):
+        from backend.repositories.sqlite.models import TimelineEvent
+
+        now = datetime(2026, 7, 10, 12, 0)
+        char_id, _ = _make_character(sqlite_store)
+        intent = _make_hot_intent(sqlite_store, char_id, now=now)
+        sqlite_store.settle_intent(intent.id)
+        # 一区切りを「1日前」に置く（実時刻で刻まれるので巻き戻す）
+        with sqlite_store.get_session() as s:
+            ev = s.query(TimelineEvent).filter(
+                TimelineEvent.intent_id == intent.id,
+                TimelineEvent.event_type == "intent.settled",
+            ).one()
+            ev.occurred_at = now - timedelta(days=1)
+            s.commit()
+
+        fc = build_forecast(sqlite_store, char_id, now=now, horizon_hours=24)
+
+        pf = fc["pressure_forecast"]
+        first = pf["intents"][0]["series"][0]
+        assert first == fc["diagnosis"]["urge"]["intents"][0]["pressure"]
+        assert first < 0.7
+        assert pf["fire_points"] == []
+        assert not any(s["forecast"] == "fires" for s in fc["calendar"]["action_slots"])
+
+
 class TestSchedulerHeartbeatInvariant:
     """Tier 1 scheduler_heartbeat（無人ループの停止検知）を検証するテストクラス。
 

@@ -299,6 +299,7 @@ def _action_slots(
     Returns:
         [{"slot_start", "eval_at", "forecast"}] の昇順リスト（過去分は forecast="past"）。
     """
+    settled_map = sqlite.latest_settled_map(char.id)
     slots: list[dict] = []
     for day in days:
         day_start = datetime(day.year, day.month, day.day)
@@ -315,7 +316,8 @@ def _action_slots(
                     forecast = "unavailable"
                 else:
                     hot = any(
-                        intent_pressure(it, now=eval_at) >= _URGE_THRESHOLD
+                        intent_pressure(it, now=eval_at, settled_at=settled_map.get(it.id))
+                        >= _URGE_THRESHOLD
                         for it in intents
                     )
                     forecast = "fires" if hot else "quiet"
@@ -390,11 +392,14 @@ def _pressure_forecast(
         t += timedelta(minutes=_PRESSURE_GRID_MINUTES)
 
     social, boredom, body = [], [], []
+    # 一区切り（settled）で起点が移るのは本番の行動権と同じ。渡し忘れると予報だけ高く出る
+    settled_map = sqlite.latest_settled_map(char.id)
+
+    def _ip(it, t: datetime) -> float:
+        return intent_pressure(it, now=t, settled_at=settled_map.get(it.id))
+
     # 意図圧カーブは現在圧の高い順に上位のみ（グラフの可読性）
-    curve_intents = sorted(
-        intents,
-        key=lambda it: -intent_pressure(it, now=now),
-    )[:_MAX_INTENT_CURVES]
+    curve_intents = sorted(intents, key=lambda it: -_ip(it, now))[:_MAX_INTENT_CURVES]
     intent_series: dict = {it.id: [] for it in curve_intents}
 
     for t in grid:
@@ -404,7 +409,7 @@ def _pressure_forecast(
         body.append(round(p["body"], 3))
         for it in curve_intents:
             intent_series[it.id].append(
-                round(intent_pressure(it, now=t), 3)
+                round(_ip(it, t), 3)
             )
 
     # 問い合わせ予報点: 未来の行動権評価時刻 × available × 閾値超え
@@ -425,7 +430,7 @@ def _pressure_forecast(
             continue
         hot = [
             it.description for it in intents
-            if intent_pressure(it, now=eval_at) >= _URGE_THRESHOLD
+            if _ip(it, eval_at) >= _URGE_THRESHOLD
         ]
         if hot:
             fire_points.append({"at": _iso(eval_at), "descriptions": hot})
