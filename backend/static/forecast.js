@@ -104,7 +104,7 @@
           bar.style.opacity = String(0.35 + 0.55 * (e.occupancy || 0));
         }
         if (e.status === "cancelled") bar.style.opacity = "0.15";
-        bar.title = (e.is_seed ? "③突発イベント: " : "") + (e.label || "(無題)") +
+        bar.title = (e.is_seed ? "突発イベント: " : "") + (e.label || "(無題)") +
           "\n" + fmt(s) + " – " + fmt(t) +
           "\nstate=" + e.state + " 占有圧=" + e.occupancy +
           " " + e.source + "/" + e.origin + " [" + e.status + "]";
