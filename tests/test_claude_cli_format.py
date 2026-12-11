@@ -1,3 +1,4 @@
+import pytest
 """Tests for claude_cli_provider._format_conversation — Issue #10 coverage."""
 
 import json
@@ -366,6 +367,25 @@ class TestMcpEnabledFlag:
         monkeypatch.setattr(ClaudeCliProvider, "_run_generate_raw", fake_raw)
         await ClaudeCliProvider(character_name="はる").generate("sys", [{"role": "user", "content": "hi"}])
         assert captured.get("mcp_enabled") is False
+
+    async def test_generate_raises_on_cli_error(self, monkeypatch):
+        """CLI がエラー終了したら generate() は LLMApiError を送出すること（空文字を返さない）。
+
+        エラー文字列を stream-json として解析すると空文字になり、呼び出し側が「空の応答」と
+        取り違える。Chronicle はそれを null（変更なし）と読み、当日の会話を読まないまま
+        処理済みにしていた（2026-12-10 実例）。
+        """
+        from backend.providers.base import LLMApiError
+        from backend.providers.claude_cli_provider import ClaudeCliProvider
+
+        async def fake_raw(self, system_prompt, messages, **kwargs):
+            return "[Error: Claude Code exited with code 1\nSTDERR: \nSTDOUT(末尾): {}]"
+
+        monkeypatch.setattr(ClaudeCliProvider, "_run_generate_raw", fake_raw)
+        with pytest.raises(LLMApiError):
+            await ClaudeCliProvider(character_name="はる").generate(
+                "sys", [{"role": "user", "content": "hi"}],
+            )
 
     async def test_generate_with_tools_keeps_mcp(self, monkeypatch):
         """generate_with_tools() は MCP を閉じないこと（mcp_enabled を落とさない）。"""

@@ -182,6 +182,26 @@ class TestTier1Patrol:
         summary = run_patrol_checks(sqlite_store)
         assert summary["night_batch_heartbeat"] == 0
 
+    def test_night_batch_heartbeat_forget_skip_is_not_a_stop(self, sqlite_store):
+        """Forget が候補ゼロで skip した記録（決定ログ）があれば、封筒が無くても発火しない。
+
+        はるのように削る候補が何日も出ないキャラで「Forget が止まっている」と誤検知していた（2026-12-12）。
+        skip 記録も封筒も無いときは従来どおり night.forget で発火する。
+        """
+        char_id, _ = _make_character(sqlite_store, ghost_model="p1")
+        sqlite_store.record_timeline_event(
+            character_id=char_id, event_type="night.chronicle", actor="character",
+        )
+        summary = run_patrol_checks(sqlite_store)
+        assert summary["night_batch_heartbeat"] == 1
+        assert sqlite_store.list_alarms(invariant_id="night_batch_heartbeat")[0].details["missing"] == "night.forget"
+
+        sqlite_store.record_scheduler_decision(
+            "forget", "skipped", character_id=char_id, reason="対象記憶なし",
+        )
+        summary = run_patrol_checks(sqlite_store)
+        assert summary["night_batch_heartbeat"] == 0
+
     def test_night_batch_heartbeat_ignores_no_ghost_model(self, sqlite_store):
         """ghost_model 未設定キャラは夜間バッチ対象外なので発火しない。"""
         _make_character(sqlite_store, ghost_model=None)

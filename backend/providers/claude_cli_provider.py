@@ -673,9 +673,11 @@ class ClaudeCliProvider(BaseLLMProvider):
                 out_msg = result.stdout.decode("utf-8", errors="replace")
                 # generate_with_tools が `raw.startswith("[Error:")` で LLMApiError へ
                 # 変換するため、プレフィクスを必ず `[Error:` に揃える。
+                # stdout の先頭は起動時の init 行（数 KB）で埋まり、失敗理由が載る result 行は
+                # 末尾に来る。先頭だけ残すと理由が読めないので末尾を残す。
                 err = (
                     f"[Error: Claude Code exited with code {result.returncode}\n"
-                    f"STDERR: {err_msg[:1000]}\nSTDOUT: {out_msg[:2000]}]"
+                    f"STDERR: {err_msg[-1000:]}\nSTDOUT(末尾): {out_msg[-3000:]}]"
                 )
                 self._log_error(err)
                 return err
@@ -713,7 +715,13 @@ class ClaudeCliProvider(BaseLLMProvider):
         よう、MCP を閉じて起動する（mcp_enabled=False）。
         ツールが要る問い合わせは ask_character_with_tools → generate_with_tools を使う。
         """
+        from backend.providers.base import LLMApiError
+
         raw = await self._run_generate_raw(system_prompt, messages, mcp_enabled=False)
+        # エラー文字列を _parse_stream_json に通すと空文字になり、呼び出し側が「空の応答」と
+        # 取り違える（Chronicle が null＝変更なしと読み、当日会話を処理済みにした実例 2026-12-10）。
+        if raw.startswith("[Error:"):
+            raise LLMApiError(raw)
         return _parse_stream_json(raw)
 
     async def generate_stream(self, system_prompt: str, messages: list[dict]):
@@ -813,9 +821,14 @@ class ClaudeCliProvider(BaseLLMProvider):
                 proc.wait()
                 if proc.returncode != 0:
                     err = proc.stderr.read().decode("utf-8", errors="replace")
+                    # stderr が空で終わることが多い。失敗理由は stdout 最後の result 行に載るので添える
+                    tail = raw_lines[-1][-1500:] if raw_lines else ""
                     safe_loop_call(
                         loop, queue.put_nowait,
-                        RuntimeError(f"Claude CLI exited with code {proc.returncode}: {err[:500]}")
+                        RuntimeError(
+                            f"Claude CLI exited with code {proc.returncode}: {err[-500:]}"
+                            + (f" / last_event: {tail}" if tail else "")
+                        )
                     )
             except FileNotFoundError:
                 safe_loop_call(

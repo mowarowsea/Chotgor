@@ -50,6 +50,7 @@
     | `escrow_delivery`（能動配達） | 実行・例外 | `services/gate/delivery.py` |
     | `speech_reservation`（発話予約） | 発火・見送り・スキップ・エラー | `services/gate/speech_reservation.py` |
     | `weekly_schedule`（週次バッチ） | 完了・例外・手動再生成 | `services/schedule/weekly_batch.py`, `api/characters.py` |
+    | `forget`（Forget） | 候補ゼロのスキップ（封筒が残らない夜の生存記録。計器 `night_batch_heartbeat` が読む） | `batch/forget_job.py` |
 
 - **heartbeat**: settings キー `scheduler_heartbeat_{name}` を、`main.py` の共通ループ
   （`_run_daily` / `_run_every_minute`）が1周ごとに上書きする（`_beat_scheduler`）。行が増えない生存確認で、
@@ -114,3 +115,4 @@
 - 2026-08-10 週次バッチの手動再生成を決定ログに記録
 - 2026-12-10 テンプレ整形・棚卸し反映（決定ログの記録点を現状へ更新、既知の不整合を列挙）
 - 2026-12-12 意図圧カーブ・★・行動権スロットの予報が一区切り（settled）を無視して本番より高く出ていたのを修正
+- 2026-12-12 Forget の候補ゼロスキップを決定ログに記録

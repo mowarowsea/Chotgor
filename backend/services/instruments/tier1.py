@@ -25,8 +25,9 @@ def _check_night_batch_heartbeat(sqlite) -> list[dict]:
     巡回（05:00）は Chronicle（03:00）・Forget（04:00）の後に走るため、
     正常なら当日 0 時以降に night.chronicle / night.forget 封筒が存在するはず。
     ghost_model 未設定キャラは夜間バッチの対象外なのでチェックしない。
-    Forget は候補ゼロで skip される日があるため、night.forget は「chronicle があるのに
-    forget が3日以上皆無」のときだけ発火する（誤検知の抑制）。
+    Forget は候補ゼロで skip される日があり、その夜は封筒が残らない。skip は決定ログ
+    （scheduler="forget", outcome="skipped"）に残るので、3日以内に封筒も skip 記録も
+    無いときだけ発火する。
 
     Returns:
         発火したアラームの details リスト（発火なしなら空）。
@@ -50,11 +51,17 @@ def _check_night_batch_heartbeat(sqlite) -> list[dict]:
         forgets = sqlite.list_timeline_events(
             char.id, since=three_days_ago, event_type_prefixes=["night.forget"], limit=1,
         )
-        if not forgets:
+        if forgets:
+            continue
+        skipped = sqlite.list_scheduler_decisions(
+            character_id=char.id, scheduler="forget", outcome="skipped",
+            since=three_days_ago, limit=1,
+        )
+        if not skipped:
             fired.append({
                 "character": char.name,
                 "missing": "night.forget",
-                "note": "3日以上 Forget 封筒が無い（候補ゼロ skip では説明できない停止疑い）",
+                "note": "3日以上 Forget 封筒も候補ゼロの記録も無い（Forget が止まっている疑い）",
             })
     return fired
 

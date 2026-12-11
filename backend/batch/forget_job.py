@@ -100,6 +100,11 @@ async def run_forget_process(
 
     if not candidates:
         logger.info("スキップ char=%s reason=対象記憶なし", char_label)
+        # 候補ゼロの夜は night.forget 封筒が残らない。「Forget は走った」ことを決定ログに残し、
+        # 計器 night_batch_heartbeat が停止と取り違えないようにする
+        sqlite.record_scheduler_decision(
+            "forget", "skipped", character_id=character_id, reason="対象記憶なし",
+        )
         return {"status": "skipped", "reason": "No forgotten candidates found"}
 
     # WM マネージャーを1つ生成し、システムプロンプトを 1on1 チャット基準に統一する

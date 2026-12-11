@@ -197,7 +197,7 @@ world_frame 注入の2箇所。
 |---|---|---|---|
 | `usual_scene_error` | 生活の中断 | `run_usual_days_scene` がエラーで終わった | 即時（`lib/instrument_recorder.fire_alarm`） |
 | `embedding_degraded` | 記憶の縮退 | `EmbeddingError` 発生（既存の縮退通知二系統に接続） | 即時 |
-| `night_batch_heartbeat` | 夜の営みの停止 | `ghost_model` 持ちキャラに当日0時以降の `night.chronicle` が無い。または chronicle はあるのに `night.forget` が3日以上皆無（Forget は候補ゼロで skip される日があるため） | 巡回 |
+| `night_batch_heartbeat` | 夜の営みの停止 | `ghost_model` 持ちキャラに当日0時以降の `night.chronicle` が無い。または chronicle はあるのに、3日以内に `night.forget` 封筒も Forget の候補ゼロ skip 記録（決定ログ `forget`/`skipped`）も無い | 巡回 |
 | `usual_slot_completion` | 生活の連続性 | うつつ有効かつ `usual_config.slots` が空でないシナリオの持ち主に、前日の `scene.closed` が1件も無い（個々のスロットには正当なスキップがあるため、日単位の粗い判定） | 巡回 |
 | `weekly_batch_heartbeat` | 生活が編まれていない | 生活カレンダー有効キャラに、当週（月曜起点）の template 由来 planned エントリが1件も無い | 巡回 |
 | `scheduler_heartbeat` | 無人ループの停止 | 監視対象スケジューラの heartbeat 鮮度が1時間超（一度も記録が無いキーは発火しない）。監視対象: action / usual_days / sudden_event / escrow_delivery / weekly_schedule / chronicle / forget / instruments | 巡回 |
@@ -821,3 +821,4 @@ settings キーは `spontaneous_initiative_daily_cap`（既定12）／カウン�
 - 2026-10-06 能動配達・発話予約をメイン行として logs 画面に残す（`489e603`）
 - 2026-12-10 テンプレ整形・棚卸し反映（Tier 1 の実条件と weekly_batch_heartbeat / scheduler_heartbeat / instrument_error・Tier 3 の judgement_patrol・メーター一覧・`intent.settled`・`born_from=collision`・封筒追記点の実態・疲労離席の実挙動を追記、既知の不整合を列挙）
 - 2026-12-11 対象がユーザの research を対人接触に数える挙動を、意図した仕様として設計判断へ記録
+- 2026-12-12 `night_batch_heartbeat` の night.forget 判定が Forget の候補ゼロ skip を停止と取り違えていたのを修正（決定ログの skip 記録を読む）
