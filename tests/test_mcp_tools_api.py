@@ -78,6 +78,8 @@ class TestListTools:
             "web_search",
             "take_leave",
             "read_dear_ghost",
+            "look",
+            "note",
         ]
 
     def test_each_tool_has_required_fields(self, client_local):

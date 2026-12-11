@@ -639,6 +639,8 @@ class InscribedMemoryManager:
                         os.remove(os.path.join(uploads_dir, att_id))
                     except FileNotFoundError:
                         pass
+            from backend.character_actions.surroundings import delete_character_files
+            delete_character_files(character_id)
         return result
 
     def list_inscribed_memories(
