@@ -336,7 +336,7 @@ class TestBuildForecast:
         assert a == b
 
     def test_living_schedule_calendar(self, sqlite_store):
-        """生活カレンダー有効キャラはエントリ・伏せ枠がカレンダーに載る。"""
+        """生活カレンダー有効キャラはエントリ・未発火の突発イベントがカレンダーに載る。"""
         char_id, _ = _make_character(
             sqlite_store, living_schedule_enabled=1,
         )
@@ -351,11 +351,11 @@ class TestBuildForecast:
             character_id=char_id,
             start_at=now.replace(hour=15), end_at=now.replace(hour=16),
             state="busy", source="world", origin="adhoc",
-            occupancy=0.6, status="pending", label="（伏せ）",
+            occupancy=0.6, status="pending", label="（未発火）",
             payload={"kind": "sudden_event_seed", "category": "偶発"},
         )
         fc = build_forecast(sqlite_store, char_id, now=now, horizon_hours=6)
         cal = fc["calendar"]
         labels = {e["label"]: e for e in cal["entries"]}
         assert labels["仕事"]["is_seed"] is False
-        assert labels["（伏せ）"]["is_seed"] is True  # 全開示 — 伏せ枠も見せる
+        assert labels["（未発火）"]["is_seed"] is True  # 全開示 — 未発火の突発イベントも見せる

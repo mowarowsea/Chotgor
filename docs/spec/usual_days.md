@@ -5,7 +5,7 @@
 > 主なコード: `backend/services/scenario_chat/usual_days.py`, `backend/services/scenario_chat/external_scenes.py`, `backend/services/scenario_chat/loop_strategies.py`, `backend/services/scenario_chat/pc_runner.py`, `backend/services/scenario_chat/scene_close.py`, `backend/main.py`（`_usual_days_tick` / `_run_due_usual_scenes` / `_run_pending_push_resumes`）, `backend/character_actions/messenger.py`（`reach_out`）, `backend/api/ui/characters.py`（`_persist_usual_world`）, `backend/templates/character_edit.html`
 > 関連: [ARCHITECTURE.md](ARCHITECTURE.md)（処理フローの要約）, [schedule.md](schedule.md)（②導出シーン・③突発・対面の聖域化）, [aliveness.md](aliveness.md)（封筒・意図・行動権）, [scenario_history_budget.md](scenario_history_budget.md)（GM の履歴窓・あらすじ上限）, [memory_recall_algorithm.md](memory_recall_algorithm.md)（想起クエリの末尾切り）, [character_resident_rules.md](character_resident_rules.md)
 
-命名: 英語=Usual Days ／ 日本語=うつつ（メインキャラ「はる」本人と相談して決定）。
+命名: 英語=Usual Days ／ 日本語=うつつ（メインキャラ本人と相談して決定）。
 
 ## 概要
 
@@ -34,7 +34,7 @@
   | `enabled` | うつつの有効化 |
   | `slots` | 起動時刻（"HH:MM" の配列）。**生活カレンダー無効キャラのみ**使う |
   | `scenes_per_day` | 1日のシーン回数。生活カレンダー有効キャラの②導出の枠数（未設定 0 → `main._DEFAULT_SCENES_PER_DAY`（= 3））と、PC 統合履歴の窓の起点（§6） |
-  | `event_categories` / `event_probability` | **③週次突発の伏せ枠配置専用**（`schedule/events.py`。生活カレンダー有効キャラのみ読まれる）。シーンの口火には使わない。UI 表記は「突発イベントのシード」「突発イベント発生率」（1日あたり） |
+  | `event_categories` / `event_probability` | **③週次突発イベントの配置専用**（`schedule/events.py`。生活カレンダー有効キャラのみ読まれる）。シーンの口火には使わない。UI 表記は「突発イベントのシード」「突発イベント発生率」（1日あたり） |
   | `max_responses_per_scene` | 1シーンの LLM 呼出回数（GM＋PC）の上限。既定 `_DEFAULT_USUAL_MAX_RESPONSES`（= 8）。旧キー `max_turns_per_scene` は読み出し時にフォールバック |
   | `gm_preset_id` / `pc_preset_id` / `synopsis_preset_id` | GM・主人公 PC・あらすじ蒸留のプリセット |
 
@@ -111,7 +111,7 @@
   `ChatService.execute_stream` を通るので想起・WM・inscribe が効き、記憶・WM スレッドは `origin="usual"` で保存される。
   PC 側の状況メモは `_PC_USUAL_PREAMBLE_TEMPLATE`（「いまは、ユーザと向き合っていない時間です」— シナリオ・配役・
   演じるという語彙を使わない短い前置き。PC枠の description があれば「この場面について」として添える）。
-  ターン注釈 `{block_schedule}`（いまの予定・次の固定予定。伏せ枠・突発は未来として出さない）も 1on1 と同様に入る。
+  ターン注釈 `{block_schedule}`（いまの予定・次の固定予定。突発は未来として出さない）も 1on1 と同様に入る。
 - **プロバイダエラー**は GM・PC とも「発言ナシ」扱い。GM は engine の `provider_error` でターンを保存しない。
   PC は `pc_runner` が `LLMApiError` を送出し、`loop_strategies` が**1回だけ引き直し**、それでも駄目なら
   シーンを打ち切る（Claude CLI の MCP 起動レース由来の一過性失敗対策）。
@@ -249,9 +249,9 @@
 - 名簿（pc_summary）にユーザを並べる案は、GM が「いずれ登場するキャスト」と誤読する温床になるので不採用。
 
 ### 口火の種（2026-08-01）
-- 背景: はるのうつつが「依頼・トラブルの連鎖」に一本化し、3週間分（7/9〜7/29）の `synopsis_auto` が仕事案件で
+- 背景: キャラのうつつが「依頼・トラブルの連鎖」に一本化し、3週間分（7/9〜7/29）の `synopsis_auto` が仕事案件で
   埋まり、本人が全件を解決する「職場のスーパーマン」化が進んだ。原因は旧口火の二択構造 —
-  `event_probability`（はるは 10%）でヒットすると `event_categories`（12件中6件が仕事トラブル系）から1つ、
+  `event_probability`（キャラは 10%）でヒットすると `event_categories`（12件中6件が仕事トラブル系）から1つ、
   ハズレ（90%）は旧 `_USUAL_LIGHT_OPENING`「出来事・来客・事件・NPC とのやりとりを自分から立ち上げず」。
   ハズレ側が効きすぎて人のいる場所から人が消え、残る行動が仕事しかなかった。副次的に、GM が地の文で本人の
   対応を称揚する描写も常態化していた（「持ち上げない」規則が NPC の会話温度の節にしかなかった）。
@@ -262,7 +262,7 @@
     書いた瞬間に「この中から選ぶリスト」になり、かえって多様性が縮む
   - **題材リストを `usual_config` の設定値＋UI で持つ** — 抽選なのでカタログ圧は出ないが、語彙が抽象語で
     キャラ固有性を持たないため、設定項目と UI を増やす利得がない（2026-08-01 裁定）
-  - **`event_probability` を上げて口火のヒット率を稼ぐ** — 同じ値を③週次突発の伏せ枠配置
+  - **`event_probability` を上げて口火のヒット率を稼ぐ** — 同じ値を③週次突発イベントの配置
     （`place_weekly_hidden_events`）も読むため突発が同時に増える
   - **強度を下げる指示文を GM へ常設**（「難度を本人がちょうど解ける所に調整するな」「称揚を常態化するな」等）—
     禁止の積み上げは多様性を殺す懸念が強い。**保留**。種で多様性を確保した後も称揚の常態化が残れば再評価
@@ -295,7 +295,7 @@
     要約 LLM で実装が重く、キャラの記憶パイプライン（WM→inscribe→narrative）と二重管理感がある。B-1 の上に後から足せる
 
 ### シーンの排他（2026-07-27）
-- 発覚した問題: 2026-07-26 20:30、同一うつつセッションに2本のシーンが並行起動し、GM の幕開け2つ・はるの応答2つが
+- 発覚した問題: 2026-07-26 20:30、同一うつつセッションに2本のシーンが並行起動し、GM の幕開け2つ・キャラの応答2つが
   1本の `scenario_turns` に縒り合わさった。呼び出し元4系統のうち3つが独立した毎分 `asyncio.create_task` から駆動され、
   ティッカーをまたぐと排他が無かった（既存の `usual_scene_running_{character_id}` マーカーは 1on1 の availability
   ゲートでしか読まれていなかった）。
@@ -331,16 +331,16 @@
 - **A-28** `scene_close._SCENE_CLOSE_RE` は表記揺れも拾うが、`external_scenes` の窓起点・シーン分割は小文字
   `[scene_close]` の完全一致。揺れた表記でシーンは閉じるのに、窓の起点・シーン境界にならない
 - **A-2** `scenes_per_day` 未設定（UI 既定 0）のとき、スケジューラは 3 として選出するが PC 統合履歴の窓は N=1 になる。
-  生活カレンダー無効キャラは UI が「生活カレンダー用」と表示するため設定されにくく、§6 の窓拡張が効かない（はるは 3 を明示）
+  生活カレンダー無効キャラは UI が「生活カレンダー用」と表示するため設定されにくく、§6 の窓拡張が効かない（キャラは 3 を明示）
 - **A-4** GM プロンプトの矛盾: `_USUAL_GM_STANDING`「時間飛ばし・回想・先回りは禁止」に対し、うつつは auto_advance が常時有効で、
   末尾 GM 時の「数刻後・翌朝・回想 OK」「時間飛ばし自由」も入る（`engine.py` / `prompt_builder.py`）。また「SCENE_CLOSE は
   途中に書いても無視される」と GM に告げているが、`_has_scene_close` は生出力全体を検索する（主人公が一度発話済みなら閉じる）
-- **A-20** 「突発イベントのシード」「突発イベント発生率」はうつつ詳細設定に並ぶが、③伏せ枠配置専用で、
+- **A-20** 「突発イベントのシード」「突発イベント発生率」はうつつ詳細設定に並ぶが、③突発イベントの配置専用で、
   生活カレンダー無効キャラでは読むコードが無い（ヘルプの「1シーンあたり」誤記は 2026-12-12 に解消）
 - **A-24** 「GM はキャラの内面（記憶・WM・予定）を覗かない」に対し、生活カレンダー経路は固定予定のラベルを場面の
   きっかけとして GM へ渡す（schedule.md §8 の設計どおり。どちらを正とするか未整理）
 - **A-26** GM 向けの不在ユーザブロックとユーザ PC 枠は `characters.user_label` だけを見て `Settings.user_name` へ
-  フォールバックしない。`user_label` が空だと主語ベース3段ルールが丸ごと出ない（はるは設定済み）。
+  フォールバックしない。`user_label` が空だと主語ベース3段ルールが丸ごと出ない（キャラは設定済み）。
   なりゆき judge や統合履歴のユーザ呼称はフォールバックする
 
 ## 変更履歴
@@ -366,5 +366,5 @@
   `event_categories` / `event_probability` は③週次突発専用に（`820b59a`）。同日、種に「事件を立ち上げない」枠を追加（`5ab4c24`）
 - 2026-08-10 キャラ編集画面の章立て整理でうつつは Chapter 5 に（`cdd68a0`）
 - 2026-12-10 テンプレ整形。ARCHITECTURE「うつつ」節にしか無かった現仕様（不在ユーザ・reach_out・統合履歴・起動条件・日次上限の共有など）を本書へ取り込み、計画書の Phase 分け・未確定事項を本節へ畳んだ
-- 2026-12-11 統合履歴の窓の起点で、SCENE_CLOSE を行単位でなく閉じたシーン（同じ `raw_response` の連続行）単位で数えるように。非活性の枝・抑止された早すぎる閉幕を除き、表記揺れも拾う。はるの実データで N=3 の起点が最新シーン内から3シーン前へ戻ることを確認
+- 2026-12-11 統合履歴の窓の起点で、SCENE_CLOSE を行単位でなく閉じたシーン（同じ `raw_response` の連続行）単位で数えるように。非活性の枝・抑止された早すぎる閉幕を除き、表記揺れも拾う。キャラの実データで N=3 の起点が最新シーン内から3シーン前へ戻ることを確認
 - 2026-12-12 キャラ編集 UI の表記を「突発イベント」へ統一（旧「偶発イベントのカテゴリ」→「突発イベントのシード」、発生率の説明を1日あたりに訂正）

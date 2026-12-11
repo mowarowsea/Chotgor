@@ -874,12 +874,12 @@ class TestSuddenEventConfig:
     """③週次突発が読む event_categories / event_probability のパースを検証する。
 
     v1.3 でシーンの口火は種システム（TestSceneSeedRoll）へ移り、この 2 つの設定値は
-    ③週次突発（schedule/events.py の伏せ枠配置）専用になった。dict 形式
+    ③週次突発（schedule/events.py の突発イベントの配置）専用になった。dict 形式
     （時間帯/曜日/季節バケツ）を受け付ける建付けは将来の分岐用に維持している。
     """
 
     def test_invalid_probability_falls_back_to_zero(self):
-        """不正値・未設定の発生率は 0.0（＝伏せ枠を置かない）に倒れること。"""
+        """不正値・未設定の発生率は 0.0（＝突発イベントを置かない）に倒れること。"""
         assert usual_days_mod._usual_event_probability({"event_probability": "abc"}) == 0.0
         assert usual_days_mod._usual_event_probability({}) == 0.0
         assert usual_days_mod._usual_event_probability(None) == 0.0

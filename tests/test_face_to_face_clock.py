@@ -19,7 +19,7 @@
     5. peek_at_schedule
        - at の緩いパース（"/"・"T"・秒付き・時刻なし・時だけ）、読めなければエラー文字列
        - at の時刻の予定＋前後2件、at 省略時は外の時刻を添える
-       - 外の時刻より未来の突発（world/adhoc）は出さない・発火前の伏せ枠（pending）も出さない
+       - 外の時刻より未来の突発（world/adhoc）は出さない・発火前の突発（pending）も出さない
        - 生活カレンダー無効キャラはエラー文字列
 """
 
@@ -289,16 +289,16 @@ def test_peek_without_at_shows_outside_clock(sqlite_store):
 
 
 def test_peek_hides_future_world_events(sqlite_store):
-    """外の時刻より未来の突発（world/adhoc）と伏せ枠（pending）は出ないこと（ネタバレ防止）。"""
+    """外の時刻より未来の突発（world/adhoc）と未発火の突発（pending）は出ないこと（ネタバレ防止）。"""
     char_id = _make_character(sqlite_store)
     _entry(sqlite_store, char_id, _NOW + timedelta(hours=2), _NOW + timedelta(hours=3),
            "急な呼び出し", origin="adhoc", source="world")
     _entry(sqlite_store, char_id, _NOW + timedelta(hours=4), _NOW + timedelta(hours=5),
-           "伏せ枠", origin="adhoc", source="world", status="pending")
+           "未発火の突発", origin="adhoc", source="world", status="pending")
     _entry(sqlite_store, char_id, _NOW + timedelta(hours=6), _NOW + timedelta(hours=7), "散歩")
     out = SchedulePeeker(char_id, sqlite_store).peek_at_schedule(now=_NOW)
     assert "急な呼び出し" not in out
-    assert "伏せ枠" not in out
+    assert "未発火の突発" not in out
     assert "散歩" in out
 
 

@@ -566,7 +566,7 @@ def build_forecast(
             "origin": getattr(e, "origin", "") or "",
             "source": getattr(e, "source", "") or "",
             "status": getattr(e, "status", "") or "",
-            # ③伏せ枠（発火前の種）は全開示方針でそのまま見せる
+            # 未発火の突発イベントは全開示方針でそのまま見せる
             "is_seed": (
                 (getattr(e, "payload", None) or {}).get("kind")
                 == "sudden_event_seed"

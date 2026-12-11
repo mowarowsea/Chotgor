@@ -10,7 +10,7 @@
       （GM の予定入力は別経路・weekly_batch の framing）。
 
 ネタバレ防止（要件の絶対条件）:
-    - ランダムイベントは通知してはならない。③伏せ枠（world/adhoc・status="pending"）は
+    - ランダムイベントは通知してはならない。③の未発火の突発イベント（world/adhoc・status="pending"）は
       status フィルタで、発火済みの world/adhoc 実イベントは「次の予定」の origin/source
       フィルタで構造的に除外する（未来の world イベントを先に知らせない）。
     - 「いまの予定」は例外的に origin を問わない — 現在進行中の出来事は本人が
@@ -126,7 +126,7 @@ def build_schedule_lines(
         2. 上書きの超過     — 現在が本人の意志上書き（④）中で、本来の予定を轢いている
                               場合、「本来の予定をX分超過中」を明示（夜更かしの自覚材料）。
         3. 次の予定         — 固定予定（template）のうち直近の未来。あと何分かを添える。
-                              world/adhoc（伏せ枠・突発）は含めない（ネタバレ防止）。
+                              world/adhoc（未発火・発火済みの突発）は含めない（ネタバレ防止）。
 
     Args:
         sqlite: SQLiteStore。

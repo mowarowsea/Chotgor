@@ -201,7 +201,7 @@ class ScheduleStoreMixin:
             since: この時刻以降に開始するエントリに限定（start_at >= since）。
             until: この時刻より前に開始するエントリに限定（start_at < until）。
             origins: origin フィルタ（["template"] 等）。
-            statuses: status フィルタ（["pending"] 等。③伏せ枠の再配置で未発火のみ消す用途）。
+            statuses: status フィルタ（["pending"] 等。③突発イベントの再配置で未発火のみ消す用途）。
 
         Returns:
             削除した件数。

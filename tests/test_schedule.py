@@ -986,7 +986,7 @@ class TestSceneSelection:
 
 
 # ---------------------------------------------------------------------------
-# Phase 5: ③突発（[EVENT] パーサ・伏せ枠配置・轢き判定・発火）
+# Phase 5: ③突発（[EVENT] パーサ・突発イベントの配置・轢き判定・発火）
 # ---------------------------------------------------------------------------
 
 class TestEventParser:
@@ -1027,7 +1027,7 @@ class TestEventParser:
 
 
 class TestHiddenEventPlacement:
-    """③伏せ枠の確率配置（place_weekly_hidden_events・§3）を検証する。"""
+    """③の未発火の突発イベントの確率配置（place_weekly_hidden_events・§3）を検証する。"""
 
     def _usual_scenario(self, sqlite_store, char, prob, cats):
         """イベント設定付きのうつつシナリオを作る。"""
@@ -1043,7 +1043,7 @@ class TestHiddenEventPlacement:
         )
 
     def test_places_pending_seeds_not_in_availability(self, sqlite_store):
-        """伏せ枠は status=pending で置かれ、availability（planned のみ）には出ない。"""
+        """未発火の突発イベントは status=pending で置かれ、availability（planned のみ）には出ない。"""
         char = _make_character(sqlite_store, living_schedule_enabled=1)
         self._usual_scenario(sqlite_store, char, prob=1.0, cats=["残業", "来客"])
         placed = place_weekly_hidden_events(sqlite_store, char, _WEEK)
@@ -1051,7 +1051,7 @@ class TestHiddenEventPlacement:
         # pending なので get_active には出ない（availability を侵さない）
         all_rows = sqlite_store.list_schedule_entries(char.id)
         assert all(r.status == "pending" and r.origin == "adhoc" for r in all_rows)
-        # 週内のどこかの伏せ枠時刻を取り、その時刻の get_active が空であることを確認
+        # 週内のどこかの突発イベント時刻を取り、その時刻の get_active が空であることを確認
         seed = all_rows[0]
         assert sqlite_store.get_active_schedule_entries(char.id, seed.start_at) == []
 
@@ -1067,7 +1067,7 @@ class TestHiddenEventPlacement:
         assert first == second
 
     def test_no_categories_places_nothing(self, sqlite_store):
-        """カテゴリ／確率が無ければ0件（伏せ枠を置かない）。"""
+        """カテゴリ／確率が無ければ0件（突発イベントを置かない）。"""
         char = _make_character(sqlite_store, living_schedule_enabled=1)
         self._usual_scenario(sqlite_store, char, prob=0.0, cats=[])
         assert place_weekly_hidden_events(sqlite_store, char, _WEEK) == 0
@@ -1126,7 +1126,7 @@ class TestFireSuddenEvent:
     """
 
     def _seed(self, sqlite_store, char, fire_at, category="残業"):
-        """未発火の伏せ枠を1件仕込む。"""
+        """未発火の突発イベントを1件仕込む。"""
         return sqlite_store.create_schedule_entry(
             character_id=char.id, start_at=fire_at,
             end_at=fire_at + timedelta(hours=1),
@@ -1183,12 +1183,12 @@ class TestFireSuddenEvent:
         await run_pending_sudden_events(_make_event_state(sqlite_store), fire)
         planned = sqlite_store.list_schedule_entries(char.id, statuses=["planned"])
         assert "雑談の誘い" not in {e.label for e in planned}
-        # 伏せ枠は発火試行済み（done）
+        # 未発火の突発イベントは発火試行済み（done）
         seeds = sqlite_store.list_schedule_entries(char.id, statuses=["pending"])
         assert seeds == []
 
     async def test_face_to_face_holds_seed(self, sqlite_store, monkeypatch):
-        """対面中は発火を保留（伏せ枠は pending のまま・done にしない）。"""
+        """対面中は発火を保留（未発火の突発イベントは pending のまま・done にしない）。"""
         char = _make_character(
             sqlite_store, living_schedule_enabled=1, face_to_face_mode=1,
         )
@@ -1215,7 +1215,7 @@ class TestFireSuddenEvent:
         assert sqlite_store.list_schedule_entries(char.id, statuses=["pending"]) == []
 
     async def test_grace_window_discards_stale(self, sqlite_store, monkeypatch):
-        """発火猶予を超えた古い伏せ枠は発火せず捨てる（生活は流れる）。"""
+        """発火猶予を超えた古い未発火の突発イベントは発火せず捨てる（生活は流れる）。"""
         char = _make_character(sqlite_store, living_schedule_enabled=1)
         fire = _MON.replace(hour=1)
         self._seed(sqlite_store, char, fire)

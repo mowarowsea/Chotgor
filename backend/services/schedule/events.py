@@ -1,13 +1,13 @@
-"""③世界突発イベント — 伏せ枠の確率配置と発火時 GM 具体化（Phase 5・§3/§4/§5）。
+"""③世界突発イベント — 確率配置と発火時 GM 具体化（Phase 5・§3/§4/§5）。
 
 生成順序（②→③）により秘匿の仕掛けが不要になる（②生成時点で③はまだ存在しない・§3）。
 ③の流れは2段:
 
-    1. **伏せ枠の確率配置**（週次バッチ内・LLM 不使用・決定論乱数）:
-       偶発イベントカテゴリ（種＋発生確率）から、決定論乱数で時間枠だけを伏せて配置する。
+    1. **確率配置**（週次バッチ内・LLM 不使用・決定論乱数）:
+       突発イベントのシード（種＋発生確率）から、決定論乱数で発火時刻を決めて配置する。
        status="pending" で置くため availability には出ない（発火するまで生活を侵さない）。
     2. **発火時 GM 具体化**（`run_pending_sudden_events`・LLM あり）:
-       伏せ枠の時刻が到来したら、GM が [EVENT] 行で拘束時間・状態・返信率・間隔を定義する。
+       未発火の突発イベントの時刻が到来したら、GM が [EVENT] 行で拘束時間・状態・返信率・間隔を定義する。
        その占有圧で轢き判定（§4）— 既存の重なる planned の占有圧最大を上回れば insert して
        シーンを走らせる。同値以下なら「本人の予定が僅差で守られる」＝発火せず流れる。
 
@@ -30,11 +30,11 @@ from backend.services.schedule.weekly_batch import (
 
 logger = logging.getLogger(__name__)
 
-# 伏せ枠を配置する時間帯（日中の発火時刻の範囲・時）。深夜就寝帯を避け、
+# 未発火の突発イベントを配置する時間帯（日中の発火時刻の範囲・時）。深夜就寝帯を避け、
 # 起きている時間に突発が飛び込む自然さを出す（就寝を轢く 激強 は GM が個別に定義しうる）。
 _EVENT_HOUR_MIN = 8
 _EVENT_HOUR_MAX = 21
-# 発火の猶予（時）。プロセス停止等で時刻を過ぎた伏せ枠は、これを超えて古ければ
+# 発火の猶予（時）。プロセス停止等で時刻を過ぎた未発火の突発イベントは、これを超えて古ければ
 # 「通過分は捨てる」で発火せず done にする（生活は流れる・§7 と同じ思想）。
 _EVENT_FIRE_GRACE_HOURS = 6
 # ③発火の日次上限（GM 具体化＋玉突き裁定の LLM 呼び出しを抑える・§8）。
@@ -48,11 +48,11 @@ def _living_enabled(char) -> bool:
 
 
 def place_weekly_hidden_events(sqlite, char, week_start: date) -> int:
-    """③の伏せ枠を対象週へ決定論配置する（週次バッチから呼ぶ・LLM 不使用）。
+    """③の未発火の突発イベントを対象週へ決定論配置する（週次バッチから呼ぶ・LLM 不使用）。
 
     偶発イベントカテゴリ（usual_config.event_categories）と発生率（event_probability）を
-    使い、各曜日ごとに1回抽選して発生日を決め、日中のランダム時刻に伏せ枠を置く。
-    冪等性のため、対象週の未発火（pending）adhoc 伏せ枠を先に消してから配置する
+    使い、各曜日ごとに1回抽選して発生日を決め、日中のランダム時刻に未発火の突発イベントを置く。
+    冪等性のため、対象週の未発火（pending）adhoc の突発イベントを先に消してから配置する
     （発火済み adhoc = 実イベントは温存）。乱数は決定論（seed=キャラ+週）。
 
     Args:
@@ -61,7 +61,7 @@ def place_weekly_hidden_events(sqlite, char, week_start: date) -> int:
         week_start: 対象週の月曜日の日付。
 
     Returns:
-        配置した伏せ枠の件数（カテゴリ・確率未設定なら 0）。
+        配置した突発イベントの件数（カテゴリ・確率未設定なら 0）。
     """
     scenario = _find_usual_scenario(sqlite, char.id)
     cfg = getattr(scenario, "usual_config", None) or {}
@@ -75,7 +75,7 @@ def place_weekly_hidden_events(sqlite, char, week_start: date) -> int:
     cats = _usual_event_categories(cfg)
     span_start = datetime.combine(week_start, datetime.min.time())
     span_end = span_start + timedelta(days=7)
-    # 再配置冪等: 未発火の伏せ枠だけ消す（発火済みの実イベントは残す）
+    # 再配置冪等: 未発火の突発イベントだけ消す（発火済みの実イベントは残す）
     sqlite.delete_schedule_entries(
         character_id=char.id, since=span_start, until=span_end,
         origins=["adhoc"], statuses=["pending"],
@@ -93,7 +93,7 @@ def place_weekly_hidden_events(sqlite, char, week_start: date) -> int:
         hour = rng.randint(_EVENT_HOUR_MIN, _EVENT_HOUR_MAX - 1)
         minute = rng.choice((0, 15, 30, 45))
         fire_at = span_start + timedelta(days=day_idx, hours=hour, minutes=minute)
-        # 伏せ枠: status="pending" なので get_active_schedule_entries には出ず、
+        # 未発火の突発イベント: status="pending" なので get_active_schedule_entries には出ず、
         # availability も②の生成も侵さない。拘束時間・状態・占有圧は発火時に GM が定義する。
         sqlite.create_schedule_entry(
             character_id=char.id,
@@ -109,7 +109,7 @@ def place_weekly_hidden_events(sqlite, char, week_start: date) -> int:
         )
         placed += 1
     if placed:
-        logger.info("③伏せ枠を配置 char=%s week=%s 件数=%d", char.name, wkey, placed)
+        logger.info("③突発イベントを配置 char=%s week=%s 件数=%d", char.name, wkey, placed)
     return placed
 
 
@@ -140,9 +140,9 @@ def max_overlapping_occupancy(
 # ---------------------------------------------------------------------------
 
 async def run_pending_sudden_events(state, now: datetime | None = None) -> None:
-    """発火時刻が到来した③伏せ枠を発火させる（毎分のスケジューラから呼ぶ）。
+    """発火時刻が到来した③の未発火の突発イベントを発火させる（毎分のスケジューラから呼ぶ）。
 
-    生活カレンダー有効キャラの未発火伏せ枠を走査し、発火時刻を過ぎたものを1件ずつ
+    生活カレンダー有効キャラの未発火の突発イベントを走査し、発火時刻を過ぎたものを1件ずつ
     処理する。冪等のため発火を試みる前に status を done にする（失敗しても再発火しない
     — 生活は流れる）。1件の失敗が他を止めないよう個別に握る。
 
@@ -163,13 +163,13 @@ async def run_pending_sudden_events(state, now: datetime | None = None) -> None:
     for char in sqlite.list_characters():
         if not _living_enabled(char):
             continue
-        # 聖域化（§7）: 対面中は③の発火を保留する。伏せ枠には触れず（done にせず）スキップし、
+        # 聖域化（§7）: 対面中は③の発火を保留する。未発火の突発イベントには触れず（done にせず）スキップし、
         # 対面が終わってから後続の tick で発火させる（溜まった突発をまとめて反映）。
         if int(getattr(char, "face_to_face_mode", 0) or 0):
             continue
-        # pending の adhoc 伏せ枠を拾い、発火時刻（start_at）が現在以前のものを処理する。
+        # pending の adhoc 突発イベントを拾い、発火時刻（start_at）が現在以前のものを処理する。
         # 期間 until フィルタは start_at < until の排他境界なので、ちょうど now に置かれた
-        # 伏せ枠を取りこぼさないよう Python 側で start_at <= now を判定する。
+        # 未発火の突発イベントを取りこぼさないよう Python 側で start_at <= now を判定する。
         seeds = sqlite.list_schedule_entries(
             char.id, statuses=["pending"], origins=["adhoc"],
         )
@@ -181,10 +181,10 @@ async def run_pending_sudden_events(state, now: datetime | None = None) -> None:
                 continue
             # 発火の冪等: 試みる前に done にする（LLM 失敗でも再発火しない）
             sqlite.set_schedule_entry_status(seed.id, "done")
-            # 猶予を超えて古い伏せ枠は発火せず捨てる（通過分は捨てる・§7）
+            # 猶予を超えて古い未発火の突発イベントは発火せず捨てる（通過分は捨てる・§7）
             if now - seed.start_at > timedelta(hours=_EVENT_FIRE_GRACE_HOURS):
                 logger.info(
-                    "③発火: 猶予超過につき伏せ枠を捨てる char=%s label=%s start=%s",
+                    "③発火: 猶予超過につき突発イベントを捨てる char=%s label=%s start=%s",
                     char.name, seed.label, seed.start_at,
                 )
                 sqlite.record_scheduler_decision(
@@ -222,12 +222,12 @@ async def run_pending_sudden_events(state, now: datetime | None = None) -> None:
 
 
 async def _fire_sudden_event(state, char, seed, now: datetime) -> None:
-    """1件の伏せ枠を発火させる — GM 具体化 → 轢き判定 → insert → シーン → 玉突き裁定。
+    """1件の未発火の突発イベントを発火させる — GM 具体化 → 轢き判定 → insert → シーン → 玉突き裁定。
 
     Args:
         state: FastAPI の app.state。
         char: 対象 Character ORM。
-        seed: 発火する伏せ枠 ScheduleEntry（既に status=done 済み）。
+        seed: 発火する未発火の突発イベント ScheduleEntry（既に status=done 済み）。
         now: 基準時刻。
     """
     sqlite = state.sqlite
@@ -338,7 +338,7 @@ async def _ask_gm_to_concretize(
         state: FastAPI の app.state。
         char: 対象 Character ORM。
         category: イベントカテゴリ（種）。
-        fire_at: 伏せ枠の発火時刻。
+        fire_at: 未発火の突発イベントの発火時刻。
 
     Returns:
         GM の出力テキスト。プリセット未解決・LLM 失敗時は None。

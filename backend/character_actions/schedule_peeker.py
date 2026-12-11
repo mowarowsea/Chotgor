@@ -10,7 +10,7 @@
 
 ネタバレ防止（awareness.py と同じ絶対条件）:
     外の時刻より未来のエントリは、固定予定（template）と本人の上書き（source=haru）だけを
-    見せる。伏せ枠（status=pending）は status フィルタで、発火前の突発は origin/source で除く。
+    見せる。未発火の突発イベント（status=pending）は status フィルタで、発火前の突発は origin/source で除く。
     外の時刻で既に始まっている出来事は本人が体験した現実なので origin を問わない。
 """
 

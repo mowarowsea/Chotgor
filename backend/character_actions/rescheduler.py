@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 # 本人上書きエントリの占有圧。固定予定（強0.75まで）に勝ち、激強(1.0)には轢かれる。
 _OVERRIDE_OCCUPANCY = 0.85
 
-# payload.kind の値（③伏せ枠等と区別するための種別マーカー。awareness の超過表示も参照する）
+# payload.kind の値（③突発イベント等と区別するための種別マーカー。awareness の超過表示も参照する）
 OVERRIDE_PAYLOAD_KIND = "self_override"
 
 # --- ツール呼び出し方式: パラメータスキーマ ---

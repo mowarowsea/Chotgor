@@ -44,7 +44,7 @@
 | 9 | **【2026-12-11 意図どおりと判断】** キャラ編集画面のチェックボックスから対面を ON にすると、起動ガードを通らない（busy や離席中でも始められる。就寝中でも眠りマーカーが立たない） | `api/ui/characters.py`、`character_edit.html` | 確実 |
 | 10 | 週の途中で週次スケジュールを手動再生成すると、すでに過ぎたうつつシーンや③突発が再発火しうる（当日エントリの ID が変わり、冪等キーが効かない） | `services/schedule/weekly_batch.py`、`main.py`、`schedule/events.py` | 推定 |
 | 11 | reach_out 後のポーズ待機（15分）中に、③突発や臨時うつつが起動しうる。起動すると、あらすじ蒸留・封筒・意図の拾い上げが飛ばされる | `schedule/events.py`、`actions/runner.py`（判定は `main.py` のうつつ経路だけ） | 推定 |
-| 12 | 実現しなかった③伏せ枠（猶予超過・上限・轢けず）が status=done のまま残り、peek_at_schedule などで「過去の予定」として種の名前が本人に見える | `schedule/events.py`、`schedule_peeker.py`、`awareness.py` | 推定・低 |
+| 12 | 実現しなかった③突発イベント（猶予超過・上限・轢けず）が status=done のまま残り、peek_at_schedule などで「過去の予定」として種の名前が本人に見える | `schedule/events.py`、`schedule_peeker.py`、`awareness.py` | 推定・低 |
 | 13 | 眠ったまま対面している間は、離席（take_leave・疲労離席）が効かない | `api/chat.py` | 推定・低 |
 | 14 | シナリオで PC 発話が末尾にあるときに引き直すと、新しい応答が兄弟枝にならず、元の応答が孤児の非活性行になる（ensemble_pc の user→GM→PC の流れ） | `frontend/src/hooks/useScenarioChat.ts`、`api/scenario_chat/stream.py` | 推定 |
 | 15 | 1on1 で過去ターンから引き直すと、以前に退避した古い候補が ◀ ▶ に再登場する | `api/chat.py`、`stores/chat_store.py` | 推定 |

@@ -852,7 +852,7 @@ async def _reaction_delivery_tick(app: FastAPI) -> None:
 async def _sudden_event_tick(app: FastAPI) -> None:
     """生活カレンダーの③世界突発イベントの発火（schedule.md §5 / Phase 5）。
 
-    生活カレンダー有効キャラの未発火伏せ枠（週次バッチで確率配置済み）を走査し、
+    生活カレンダー有効キャラの未発火の突発イベント（週次バッチで確率配置済み）を走査し、
     発火時刻が到来したものを GM 具体化 → 轢き判定 → insert → シーン → 玉突き裁定の順で
     処理する。判定・ガードの詳細は services/schedule/events.py 参照。
     """

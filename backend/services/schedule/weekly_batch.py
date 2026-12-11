@@ -200,14 +200,14 @@ async def run_weekly_schedule_batch(state, char, week_start: date) -> dict:
                 label=e.label,
                 payload={"week": wkey, "generated_by": mode},
             )
-    # ③世界突発の伏せ枠を確率配置する（②→③の順序で秘匿の仕掛けが不要・§3）。
+    # ③世界突発イベントを確率配置する（②→③の順序で秘匿の仕掛けが不要・§3）。
     # 発火時 GM 具体化・轢き判定は events.run_pending_sudden_events が担う（Phase 5）。
     # 循環 import（events → weekly_batch）を起動時に作らないため遅延 import。
     from backend.services.schedule.events import place_weekly_hidden_events
 
     events_placed = place_weekly_hidden_events(sqlite, char, week_start)
     logger.info(
-        "週次バッチ完了 char=%s week=%s world=%d(%s) haru=%d(%s) 旧template削除=%d 伏せ枠=%d",
+        "週次バッチ完了 char=%s week=%s world=%d(%s) haru=%d(%s) 旧template削除=%d 突発イベント=%d",
         char.name, wkey, len(world_entries), world_mode,
         len(haru_entries), haru_mode, deleted, events_placed,
     )

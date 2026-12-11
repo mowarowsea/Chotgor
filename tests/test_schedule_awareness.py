@@ -5,7 +5,7 @@
     2. いまの予定: 占有圧最大の planned エントリが「開始からの経過」付きで出る
     3. 本人上書き（④ self_override）中は「意志で上書き中」＋「本来の予定をX分超過中」
        が出る（夜更かしの自覚材料）
-    4. 次の予定: 固定予定（template）だけが出る。world/adhoc（伏せ枠・発火済み突発）は
+    4. 次の予定: 固定予定（template）だけが出る。world/adhoc（未発火・発火済みの突発）は
        未来の予定として**絶対に出ない**（ランダムイベントのネタバレ防止・要件の絶対条件）
     5. 素材が無ければ空リスト（ヘッダだけのブロックを作らない）
     6. 発話予約（speak_later）の相乗り: pending の間だけ「本人の段取り」行が載り、
@@ -115,10 +115,10 @@ def test_override_shows_overrun_of_beaten_plan(sqlite_store):
 
 
 def test_hidden_and_world_events_never_shown_as_next(sqlite_store):
-    """③伏せ枠（pending）も発火済み world 突発（planned/adhoc）も「次の予定」に
+    """③の未発火の突発イベント（pending）も発火済み world 突発（planned/adhoc）も「次の予定」に
     出ないこと — ランダムイベントのネタバレ防止（要件の絶対条件）。"""
     char_id = _make_character(sqlite_store)
-    # 伏せ枠（未発火・pending）
+    # 未発火の突発イベント（pending）
     sqlite_store.create_schedule_entry(
         character_id=char_id,
         start_at=_NOW + timedelta(hours=1),
