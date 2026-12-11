@@ -1,11 +1,11 @@
 /**
  * シナリオチャットの NPC 表示部品 — 円形アバターと NPC 詳細ダイアログ。
  */
-import { useEffect } from "react";
 
 import type { ScenarioNpc } from "../../api";
 import { charHue } from "../ChatBubbles";
 import { avatarInitial } from "./helpers";
+import { Overlay } from "../Overlay";
 
 /**
  * アバター画像 or プレースホルダーを表示する小さな円形要素。
@@ -79,23 +79,9 @@ export function NpcDetailDialog({
   npc: ScenarioNpc | null;
   onClose: () => void;
 }) {
-  // Esc で閉じる挙動。1on1 等の他のダイアログと操作感を合わせる。
-  useEffect(() => {
-    if (!npc) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [npc, onClose]);
-
   if (!npc) return null;
   return (
-    <div
-      className="fixed inset-0 z-[100] flex items-center justify-center px-4 py-8"
-      style={{ background: "var(--ch-overlay)" }}
-      onClick={onClose}
-    >
+    <Overlay onClose={onClose} className="px-4 py-8">
       <div
         className="bg-ch-bg rounded-xl w-full max-w-md overflow-y-auto"
         style={{
@@ -149,6 +135,6 @@ export function NpcDetailDialog({
           )}
         </div>
       </div>
-    </div>
+    </Overlay>
   );
 }

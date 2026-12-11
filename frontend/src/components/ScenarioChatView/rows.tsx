@@ -190,7 +190,7 @@ function GMBubbleRowImpl({
             <NarratorMark />
           </div>
           {editPencil && (
-            <div className="absolute bottom-0 left-1/2 -translate-x-1/2 z-10 rounded bg-ch-bg/80">
+            <div className="absolute bottom-0 left-1/2 -translate-x-1/2 z-raised rounded bg-ch-bg/80">
               {editPencil}
             </div>
           )}

@@ -94,7 +94,7 @@ export function ReactionPickerButton({
       </button>
       {open && (
         <div
-          className="absolute left-0 bottom-full mb-1 z-20 flex gap-0.5 rounded-lg border bg-ch-s1 p-1 shadow-lg"
+          className="absolute left-0 bottom-full mb-1 z-popover flex gap-0.5 rounded-lg border bg-ch-s1 p-1 shadow-lg"
           style={{ borderColor: "var(--ch-sep)" }}
         >
           {palette.map((emoji) => (

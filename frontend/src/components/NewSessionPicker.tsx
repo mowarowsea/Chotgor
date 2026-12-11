@@ -4,7 +4,6 @@
  * セッション種別（1on1 / グループ / シナリオ）をタブで選び、種別ごとの設定を入力して作成する。
  */
 import { useEffect, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
 import type {
   Character,
   Model,
@@ -21,6 +20,7 @@ import {
   fetchScenarioTemplates,
 } from "../api";
 import { CharacterAvatar } from "./ChatBubbles";
+import { Overlay } from "./Overlay";
 
 /** セッション種別。 */
 type SessionType = "1on1" | "scenario";
@@ -187,15 +187,6 @@ export default function NewSessionPicker({
     }
   }, [type]);
 
-  // Esc キーで閉じる。
-  useEffect(() => {
-    const fn = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", fn);
-    return () => document.removeEventListener("keydown", fn);
-  }, [onClose]);
-
   /** 選択中シナリオの pc_slots からドラフトを生成する（既存入力は破棄）。 */
   useEffect(() => {
     const scenario = templates.find((t) => t.id === scId);
@@ -270,15 +261,9 @@ export default function NewSessionPicker({
     );
   };
 
-  // モーダルは createPortal で document.body 直下へ出す。
-  // サイドバー（transform を持つ）の内側でレンダリングすると position:fixed が
-  // サイドバー基準になり、画面中央ではなくサイドバー幅に固定されてしまうため。
-  return createPortal(
-    <div
-      onClick={onClose}
-      className="fixed inset-0 z-[100] flex items-center justify-center p-4"
-      style={{ background: "var(--ch-overlay)" }}
-    >
+  // サイドバー（transform を持つ）の内側から開くので、Overlay で body 直下へ出す。
+  return (
+    <Overlay onClose={onClose} className="p-4">
       <div
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-[440px] bg-ch-bg rounded-xl flex flex-col overflow-hidden"
@@ -672,7 +657,6 @@ export default function NewSessionPicker({
           </button>
         </div>
       </div>
-    </div>,
-    document.body,
+    </Overlay>
   );
 }

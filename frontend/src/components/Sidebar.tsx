@@ -152,7 +152,7 @@ export default function Sidebar({
     <aside
       className={`
         flex flex-col bg-ch-s1 h-full w-52 shrink-0
-        fixed left-0 top-0 z-30
+        fixed left-0 top-0 z-drawer
         sm:relative sm:z-auto
         transition-transform duration-200 ease-in-out
         ${isOpen ? "translate-x-0" : "-translate-x-full sm:hidden"}

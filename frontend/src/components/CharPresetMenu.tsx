@@ -80,7 +80,7 @@ export default function CharPresetMenu({ models, currentModelId, onApply, onClos
   return (
     <div
       ref={ref}
-      className="absolute left-0 top-[calc(100%+6px)] z-50 bg-ch-bg rounded-xl p-3"
+      className="absolute left-0 top-[calc(100%+6px)] z-popover bg-ch-bg rounded-xl p-3"
       style={{ border: "1px solid var(--ch-sep2)", boxShadow: "var(--ch-shadow)", width: 232 }}
     >
       {/* キャラクター選択 */}

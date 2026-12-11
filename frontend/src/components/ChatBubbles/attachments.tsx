@@ -2,9 +2,9 @@
  * 添付表示 — 画像のサムネイルグリッド／フルサイズモーダル、音声プレイヤー、テキストのファイル名チップ。
  */
 import { useState } from "react";
-import { createPortal } from "react-dom";
 import type { Attachment } from "../../api";
 import { attachmentKind } from "../../lib/attachments";
+import { Overlay } from "../Overlay";
 
 /** 添付の配信URL。実体は uploads_dir に置かれ、Content-Type は DB の mime_type。 */
 function attachmentUrl(id: string): string {
@@ -89,16 +89,11 @@ export function AttachmentGrid({ attachments }: { attachments: Attachment[] }) {
 /**
  * 画像フルサイズ表示モーダル。
  *
- * document.body 直下へ portal で出す。バブルの行は content-visibility: auto（ペイント封じ込め）で、
- * その内側に置くと fixed が行の箱に閉じ込められて見切れるため。
+ * バブルの行は content-visibility: auto（ペイント封じ込め）なので、Overlay で body 直下へ出す。
  */
 export function ImageModal({ src, onClose }: { src: string; onClose: () => void }) {
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center"
-      style={{ backdropFilter: "blur(12px)" }}
-      onClick={onClose}
-    >
+  return (
+    <Overlay onClose={onClose} className="" style={{ background: "rgb(0 0 0 / 0.9)", backdropFilter: "blur(12px)" }}>
       <button
         onClick={onClose}
         className="absolute top-5 right-5 text-ch-t2 hover:text-ch-t1 text-xl leading-none"
@@ -112,7 +107,6 @@ export function ImageModal({ src, onClose }: { src: string; onClose: () => void 
         style={{ boxShadow: "0 0 60px rgba(0,0,0,0.8)" }}
         onClick={(e) => e.stopPropagation()}
       />
-    </div>,
-    document.body,
+    </Overlay>
   );
 }

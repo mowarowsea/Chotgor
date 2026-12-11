@@ -10,8 +10,8 @@
  * （未確認の自動あらすじ更新バッジは、モデルチップ側に表示する）
  */
 import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
 import type { ScenarioPreset, ScenarioSynopsis } from "../api";
+import { Overlay } from "./Overlay";
 
 /** 表示中のタブ。 */
 type Tab = "model" | "synopsis";
@@ -123,15 +123,6 @@ export default function ScenarioSettingsModal({
     setSelGmId(currentGmPresetId);
   }, [currentGmPresetId]);
 
-  // Esc キーで閉じる。
-  useEffect(() => {
-    const fn = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", fn);
-    return () => document.removeEventListener("keydown", fn);
-  }, [onClose]);
-
   /** 「適用」ボタン: GM プリセットが変わっていれば親に通知して、モーダルを閉じる。 */
   const applyPresets = () => {
     if (selGmId && selGmId !== currentGmPresetId) {
@@ -162,12 +153,8 @@ export default function ScenarioSettingsModal({
     }
   };
 
-  return createPortal(
-    <div
-      onClick={onClose}
-      className="fixed inset-0 z-[100] flex items-center justify-center p-4"
-      style={{ background: "var(--ch-overlay)" }}
-    >
+  return (
+    <Overlay onClose={onClose} className="p-4">
       <div
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-[560px] bg-ch-bg rounded-xl flex flex-col overflow-hidden"
@@ -321,7 +308,6 @@ export default function ScenarioSettingsModal({
           )}
         </div>
       </div>
-    </div>,
-    document.body,
+    </Overlay>
   );
 }

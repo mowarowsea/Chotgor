@@ -10,8 +10,8 @@
  * 「作成」押下後は裏で蒸留が走り、ユーザはそのままチャットを続けられる。
  */
 import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
 import type { ScenarioPreset } from "../api";
+import { Overlay } from "./Overlay";
 
 interface Props {
   /** 選択候補となる LLM プリセット一覧（fetchScenarioPresets の結果）。 */
@@ -39,26 +39,13 @@ export default function SynopsisCreateModal({
     setSelectedId(currentSynopsisPresetId);
   }, [currentSynopsisPresetId]);
 
-  // Esc キーでキャンセル（バナーへ降格）。
-  useEffect(() => {
-    const fn = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onCancel();
-    };
-    document.addEventListener("keydown", fn);
-    return () => document.removeEventListener("keydown", fn);
-  }, [onCancel]);
-
   const create = () => {
     if (!selectedId) return;
     onCreate(selectedId);
   };
 
-  return createPortal(
-    <div
-      onClick={onCancel}
-      className="fixed inset-0 z-[100] flex items-center justify-center p-4"
-      style={{ background: "var(--ch-overlay)" }}
-    >
+  return (
+    <Overlay onClose={onCancel} className="p-4">
       <div
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-[480px] bg-ch-bg rounded-xl flex flex-col overflow-hidden"
@@ -155,7 +142,6 @@ export default function SynopsisCreateModal({
           </div>
         </div>
       </div>
-    </div>,
-    document.body,
+    </Overlay>
   );
 }

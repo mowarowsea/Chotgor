@@ -53,7 +53,7 @@ function CodeBlock({
 
   return (
     <div className="relative group/code my-2 max-w-full overflow-x-auto">
-      <div className="absolute top-2 right-2 flex items-center gap-1.5 z-10">
+      <div className="absolute top-2 right-2 flex items-center gap-1.5 z-raised">
         {language && (
           <span className="text-2xs text-ch-t3 font-mono select-none">{language}</span>
         )}

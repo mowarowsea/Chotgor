@@ -154,6 +154,7 @@
 | [ARCHITECTURE.md](spec/ARCHITECTURE.md) | システム地図。プロセス構成・ディレクトリ責務・主要フロー・API ルーティング |
 | [character_resident_rules.md](spec/character_resident_rules.md) | キャラクター向け仕様。本人が編集できる領域・記憶・想起・Forget・Chronicle・ツール・めぐり |
 | [memory_recall_algorithm.md](spec/memory_recall_algorithm.md) | 記憶想起アルゴリズム（想起クエリ・ハイブリッドスコア・減衰・注入量の規定） |
+| [frontend_layers.md](spec/frontend_layers.md) | フロントの重なり順（z-index のレイヤ名）と、画面全体を覆う表示の出し方（Overlay） |
 
 ### 機能仕様書（spec/）
 

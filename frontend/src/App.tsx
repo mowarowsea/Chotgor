@@ -628,7 +628,7 @@ export default function App() {
       {/* モバイル時: サイドバー背後のオーバーレイ。タップで閉じる。 */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 z-20 bg-black/60 sm:hidden"
+          className="fixed inset-0 z-drawer-backdrop bg-black/60 sm:hidden"
           onClick={() => setSidebarOpen(false)}
         />
       )}
@@ -649,7 +649,7 @@ export default function App() {
       <main className="relative flex-1 flex flex-col h-full overflow-hidden min-w-0">
         {/* 浮遊ヘッダー: 常時表示・背景は透過。コンテンツはこの下をスクロールする。
             バー自体は pointer-events-none で、操作可能なピルだけ pointer-events-auto。 */}
-        <div className="absolute top-0 left-0 right-0 z-20 pointer-events-none">
+        <div className="absolute top-0 left-0 right-0 z-sticky pointer-events-none">
           <div
             className={`flex items-center gap-2 px-3 py-2.5 transition-all duration-300 ${
               headerVisible ? "opacity-100 translate-y-0 visible" : "opacity-0 -translate-y-3 invisible"

@@ -3,10 +3,10 @@
  * MessageActionBar のログ折りたたみから使用する（CHOTGOR_DEBUG=1 時）。
  */
 import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
 
 import { fetchRawLog } from "../../api";
 import type { LogTag, LogToolCall } from "../../api";
+import { Overlay } from "../Overlay";
 
 /** タグ種別 cls → Tailwindクラスのマッピング。 */
 export const TAG_COLORS: Record<string, string> = {
@@ -296,12 +296,8 @@ export function RawLogModal({ messageId, filename, onClose }: { messageId: strin
       .finally(() => setLoading(false));
   }, [messageId, filename]);
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[10000] flex items-center justify-center p-4"
-      style={{ background: "var(--ch-overlay)", backdropFilter: "blur(4px)" }}
-      onClick={onClose}
-    >
+  return (
+    <Overlay onClose={onClose} className="p-4" style={{ backdropFilter: "blur(4px)" }}>
       <div
         className="bg-ch-bg rounded-xl w-full max-w-[90vw] max-h-[90vh] flex flex-col overflow-hidden"
         style={{ border: "1px solid var(--ch-sep2)", boxShadow: "var(--ch-shadow)" }}
@@ -321,7 +317,6 @@ export function RawLogModal({ messageId, filename, onClose }: { messageId: strin
           )}
         </div>
       </div>
-    </div>,
-    document.body
+    </Overlay>
   );
 }

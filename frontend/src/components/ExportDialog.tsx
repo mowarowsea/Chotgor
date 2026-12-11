@@ -11,6 +11,7 @@ import {
   DEFAULT_CHARACTER_TEMPLATE,
   DEFAULT_USER_TEMPLATE,
 } from "../hooks/useExportFormat";
+import { Overlay } from "./Overlay";
 
 interface Props {
   messages: ChatMessage[];
@@ -97,11 +98,7 @@ export default function ExportDialog({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[100] flex items-center justify-center p-4"
-      style={{ background: "var(--ch-overlay)" }}
-      onClick={onClose}
-    >
+    <Overlay onClose={onClose} className="p-4">
       <div
         className="bg-ch-bg rounded-xl w-full max-w-lg max-h-[90vh] flex flex-col"
         style={{ border: "1px solid var(--ch-sep2)", boxShadow: "var(--ch-shadow)" }}
@@ -278,7 +275,7 @@ export default function ExportDialog({
           </button>
         </div>
       </div>
-    </div>
+    </Overlay>
   );
 }
 

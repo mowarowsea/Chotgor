@@ -35,6 +35,17 @@ module.exports = {
         xl: "var(--r-lg)",
         "2xl": "var(--r-lg)",
       },
+      /* 重なり順のレイヤ定義（docs/spec/frontend_layers.md）。数字の z-10 等は使わず、この名前で指定する。
+         raised=部品内で少し持ち上げる / sticky=浮遊ヘッダ / popover=メニュー・パレット /
+         drawer-backdrop・drawer=モバイルのサイドバー / modal=画面全体を覆う表示（Overlay 部品が使う） */
+      zIndex: {
+        raised: "10",
+        sticky: "20",
+        popover: "30",
+        "drawer-backdrop": "40",
+        drawer: "50",
+        modal: "100",
+      },
       colors: {
         /* Chotgor デザインシステム：ジェード緑のテーマ色（色は自作サービス共通の theme.css から）。
            実体は index.css の CSS 変数で、ライト/ダークは <html data-dark> で切り替わる。 */
