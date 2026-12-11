@@ -1,13 +1,18 @@
 """部屋と体の書き留め — look / note ツールの実装。
 
 docs/spec/look_note.md。キャラ本人が、自分の部屋・相手の部屋・自分の体について
-変わらない事実を書き留め、読み返す。保存は data/character_files/{character_id}/{target}.txt。
+変わらない事実を書き留め、読み返す。
+
+置き場は保存口（CharacterFileStore）の向こうに隔離している。look / note / キャラ削除は
+保存口だけを呼ぶので、Google Drive 等へ移すときは保存口の実装を差し替えればよい（set_store）。
+既定はローカルの data/character_files/{character_id}/{name}.txt。
 """
 
 import logging
 import os
 import shutil
 from pathlib import Path
+from typing import Protocol
 
 logger = logging.getLogger(__name__)
 
@@ -22,13 +27,67 @@ _TARGET_LABELS = {
 }
 
 
+class CharacterFileStore(Protocol):
+    """キャラ単位のテキストの保存口。name はキャラ内で一意な名前（拡張子なし）。"""
+
+    def read(self, character_id: str, name: str) -> str | None:
+        """無ければ None。読めないときは OSError を投げる。"""
+        ...
+
+    def write(self, character_id: str, name: str, text: str) -> None:
+        """全文を置き換える。書けないときは OSError を投げる。"""
+        ...
+
+    def delete_all(self, character_id: str) -> None:
+        """そのキャラの分をすべて消す（無ければ何もしない）。"""
+        ...
+
+
 def character_files_dir() -> Path:
-    """置き場のルート。テストは環境変数 CHARACTER_FILES_DIR で差し替える。"""
+    """ローカル保存のルート。テストは環境変数 CHARACTER_FILES_DIR で差し替える。"""
     return Path(os.getenv("CHARACTER_FILES_DIR", str(_PROJECT_ROOT / "data" / "character_files")))
 
 
-def _path(character_id: str, target: str) -> Path:
-    return character_files_dir() / character_id / f"{target}.txt"
+class LocalCharacterFileStore:
+    """data/character_files/{character_id}/{name}.txt に置く既定の実装。
+
+    ルートは呼び出しのたびに解決する（環境変数の差し替えをテストで効かせるため）。
+    """
+
+    def _path(self, character_id: str, name: str) -> Path:
+        return character_files_dir() / character_id / f"{name}.txt"
+
+    def read(self, character_id: str, name: str) -> str | None:
+        try:
+            return self._path(character_id, name).read_text(encoding="utf-8")
+        except FileNotFoundError:
+            return None
+
+    def write(self, character_id: str, name: str, text: str) -> None:
+        # 一時ファイル→置き換えで、書き込み途中に止まっても半端なファイルを残さない
+        path = self._path(character_id, name)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".txt.tmp")
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, path)
+
+    def delete_all(self, character_id: str) -> None:
+        if not character_id:
+            return
+        shutil.rmtree(character_files_dir() / character_id, ignore_errors=True)
+
+
+_store: CharacterFileStore = LocalCharacterFileStore()
+
+
+def get_store() -> CharacterFileStore:
+    return _store
+
+
+def set_store(store: CharacterFileStore) -> None:
+    """保存口を差し替える（別の置き場へ移すとき・テスト用）。"""
+    global _store
+    _store = store
 
 
 _TARGET_SCHEMA = {
@@ -74,13 +133,11 @@ def look(character_id: str, target: str) -> str:
         return f"[look error: target は {' / '.join(TARGETS)} のどれか]"
     label = _TARGET_LABELS[target]
     try:
-        text = _path(character_id, target).read_text(encoding="utf-8")
-    except FileNotFoundError:
-        return f"{label}について、まだ何も書き留めていない。"
+        text = get_store().read(character_id, target)
     except OSError as e:
         logger.exception("look 読み込み失敗 char=%s target=%s", character_id, target)
         return f"[look error: 開けませんでした ({e})]"
-    if not text.strip():
+    if not text or not text.strip():
         return f"{label}について、まだ何も書き留めていない。"
     return f"【{label}】\n{text}"
 
@@ -88,12 +145,8 @@ def look(character_id: str, target: str) -> str:
 def note(character_id: str, target: str, content: str) -> str:
     if target not in TARGETS:
         return f"[note error: target は {' / '.join(TARGETS)} のどれか]"
-    path = _path(character_id, target)
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".txt.tmp")
-        tmp.write_text(content, encoding="utf-8")
-        os.replace(tmp, path)
+        get_store().write(character_id, target, content)
     except OSError as e:
         logger.exception("note 書き込み失敗 char=%s target=%s", character_id, target)
         return f"[note error: 書き込めませんでした ({e})]"
@@ -104,7 +157,5 @@ def note(character_id: str, target: str, content: str) -> str:
 
 
 def delete_character_files(character_id: str) -> None:
-    """キャラ削除時に置き場ごと消す（無ければ何もしない）。"""
-    if not character_id:
-        return
-    shutil.rmtree(character_files_dir() / character_id, ignore_errors=True)
+    """キャラ削除時にそのキャラの分を消す。"""
+    get_store().delete_all(character_id)

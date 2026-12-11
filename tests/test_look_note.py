@@ -78,3 +78,38 @@ class TestExecutorAndDeletion:
     def test_delete_missing_is_noop(self):
         delete_character_files("nobody")
         delete_character_files("")
+
+
+class TestSwappableStore:
+    """保存口（CharacterFileStore）を差し替えられることを検証する。
+
+    look / note / キャラ削除は保存口だけを通るので、別の置き場の実装（ここではメモリ上の辞書）に
+    差し替えると、ローカルのファイルには一切触らずに同じ振る舞いになる。
+    """
+
+    def test_memory_store(self, files_dir):
+        class MemoryStore:
+            def __init__(self):
+                self.data = {}
+
+            def read(self, cid, name):
+                return self.data.get((cid, name))
+
+            def write(self, cid, name, text):
+                self.data[(cid, name)] = text
+
+            def delete_all(self, cid):
+                self.data = {k: v for k, v in self.data.items() if k[0] != cid}
+
+        original = surroundings.get_store()
+        mem = MemoryStore()
+        surroundings.set_store(mem)
+        try:
+            note("c1", "my_room", "ソファ")
+            assert "ソファ" in look("c1", "my_room")
+            assert mem.data == {("c1", "my_room"): "ソファ"}
+            delete_character_files("c1")
+            assert mem.data == {}
+            assert not any(files_dir.rglob("*"))
+        finally:
+            surroundings.set_store(original)
