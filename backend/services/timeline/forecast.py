@@ -70,7 +70,7 @@ _CAP_DEFS = [
     ("行動問い合わせ", "action_inquiry_count_", "action_inquiry_daily_cap", 6),
     ("行動実行", "action_exec_count_", "action_exec_daily_cap", 3),
     ("うつつシーン", "usual_days_scene_count_", "usual_days_daily_cap", 24),
-    ("③突発発火", "sudden_event_fire_count_", "sudden_event_daily_cap", 3),
+    ("③突発イベント", "sudden_event_fire_count_", "sudden_event_daily_cap", 3),
     ("自発リクエスト", COUNT_KEY_PREFIX, CAP_SETTING_KEY, DEFAULT_DAILY_CAP),
 ]
 

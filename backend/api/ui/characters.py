@@ -410,7 +410,7 @@ def _parse_usual_form(
     slots_raw = (form.get("usual_slots") or "").replace("\n", ",")
     slots = [s.strip() for s in slots_raw.split(",") if s.strip()]
 
-    # 偶発イベントカテゴリ: 1 行 1 カテゴリ
+    # 突発イベントのシード: 1 行 1 件
     cats = [c.strip() for c in (form.get("usual_event_categories") or "").splitlines() if c.strip()]
 
     def _num(key: str, default):

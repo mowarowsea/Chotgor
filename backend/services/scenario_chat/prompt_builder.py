@@ -190,7 +190,7 @@ def build_gm_system_prompt(
         appendix_parts.append("# PC配役（プレイヤーキャラクター）\n" + pc_summary.strip())
     if dice_pool and "{dice_pool}" not in template_to_use and dice_pool.strip() not in prompt_with_tags_replaced:
         appendix_parts.append(dice_pool.strip())
-    # うつつの偶発イベント指示・ソフト収束ヒント（OOC）。常に末尾へ append する
+    # うつつの口火の種・ソフト収束ヒント（OOC）。常に末尾へ append する
     # （プレースホルダは設けず、毎レスポンス動的に変わる指示として渡す）。
     if gm_ooc_appendix and gm_ooc_appendix.strip():
         appendix_parts.append(gm_ooc_appendix.strip())

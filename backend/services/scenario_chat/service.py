@@ -449,7 +449,7 @@ async def _run_gm_turn(
     2-tuple にしている（将来 metadata を後付けする余地）。
 
     time_context / gm_ooc_appendix はうつつ（Usual Days）専用の GM プロンプト追記
-    （時間文脈・偶発イベント指示・ソフト収束ヒント）。通常モードでは空文字列。
+    （時間文脈・口火の種・ソフト収束ヒント）。通常モードでは空文字列。
 
     gm_meta は出力用の dict（``saved_turn_ids`` と同じ out-param の流儀）。GM が
     `@<PC名>:` でターンを明け渡した場合に ``{"yielded_to": PC名}`` が書き込まれる。

@@ -95,7 +95,7 @@ _SEED_NOUNS: tuple[str, ...] = (
 
 
 def _usual_event_probability(usual_config: dict | None) -> float:
-    """usual_config から偶発イベント発生率（event_probability）を安全に取り出す。
+    """usual_config から突発イベント発生率（event_probability）を安全に取り出す。
 
     v1.3 以降、この値の読み手は ③週次突発（``schedule/events.py`` の伏せ枠配置）だけ。
     シーンの口火は :func:`roll_scene_seed` の種システムに移った（plan §11）。
