@@ -38,7 +38,7 @@ from backend.services.schedule import (
 )
 from backend.services.schedule import weekly_batch as weekly_batch_module
 from backend.services.schedule.weekly_batch import (
-    _generate_haru_layer,
+    _generate_character_layer,
     _generate_world_layer,
     run_pending_weekly_batches,
     run_weekly_schedule_batch,
@@ -75,6 +75,26 @@ class TestScheduleStore:
         assert len(active) == 1 and active[0].label == "仕事"
         # 時間帯の外は取れない
         assert sqlite_store.get_active_schedule_entries(char.id, _MON.replace(hour=20)) == []
+
+    def test_migrate_source_haru_to_character(self, sqlite_store):
+        """旧値 source="haru" の行がマイグレーションで "character" に改まり、world は触られない。
+
+        キャラ名を値にしていた旧データを、どのキャラでも通る値へそろえる移行（冪等）。
+        """
+        char = _make_character(sqlite_store)
+        span = dict(start_at=_MON.replace(hour=9), end_at=_MON.replace(hour=10))
+        old = sqlite_store.create_schedule_entry(character_id=char.id, source="world", **span)
+        mine = sqlite_store.create_schedule_entry(character_id=char.id, **span)
+        with sqlite_store.engine.begin() as conn:
+            conn.exec_driver_sql(
+                "UPDATE schedule_entries SET source = 'haru' WHERE id = ?", (mine.id,)
+            )
+        sqlite_store._migrate_rename_schedule_source_character()
+        sqlite_store._migrate_rename_schedule_source_character()  # 2回目も壊れない
+        with sqlite_store.engine.begin() as conn:
+            rows = dict(conn.exec_driver_sql("SELECT id, source FROM schedule_entries").fetchall())
+        assert rows[mine.id] == "character"
+        assert rows[old.id] == "world"
 
     def test_get_active_only_planned(self, sqlite_store):
         """cancelled/done のエントリは get_active に出ない（planned のみ）。"""
@@ -618,10 +638,10 @@ class TestHaruLayerFallback:
         monkeypatch.setattr(
             weekly_batch_module, "_ask_character_for_week_plan", _async_return(_HARU_TEXT),
         )
-        entries, mode = await _generate_haru_layer(
+        entries, mode = await _generate_character_layer(
             _make_state(sqlite_store), char, _WEEK, [],
         )
-        assert mode == "haru" and len(entries) == 2
+        assert mode == "character" and len(entries) == 2
 
     async def test_failure_without_prev_week_adopts_world_only(self, sqlite_store, monkeypatch):
         """本人失敗（None）かつ前週の自主設定予定なしなら空リスト＝ユーザ設定予定をそのまま採用（自主設定予定なしの週）。"""
@@ -629,7 +649,7 @@ class TestHaruLayerFallback:
         monkeypatch.setattr(
             weekly_batch_module, "_ask_character_for_week_plan", _async_return(None),
         )
-        entries, mode = await _generate_haru_layer(
+        entries, mode = await _generate_character_layer(
             _make_state(sqlite_store), char, _WEEK, [],
         )
         assert mode == "none" and entries == []
@@ -659,14 +679,14 @@ class TestRunWeeklyScheduleBatch:
             weekly_batch_module, "_ask_character_for_week_plan", _async_return(_HARU_TEXT),
         )
         result = await run_weekly_schedule_batch(_make_state(sqlite_store), char, _WEEK)
-        assert result["world"] == 2 and result["haru"] == 2
-        assert result["world_mode"] == "gm" and result["haru_mode"] == "haru"
+        assert result["world"] == 2 and result["character"] == 2
+        assert result["world_mode"] == "gm" and result["character_mode"] == "character"
 
         entries = sqlite_store.list_schedule_entries(char.id)
         labels = {e.label for e in entries}
         assert "旧予定" not in labels          # template は入れ替え
         assert "突発仕事" in labels             # adhoc は温存
-        assert {e.source for e in entries if e.origin == "template"} == {"world", "haru"}
+        assert {e.source for e in entries if e.origin == "template"} == {"world", "character"}
         # 保存されたエントリで availability が引ける（月曜 10:00 は仕事中 = active）
         a = check_availability(char, datetime(2026, 7, 6, 10, 0), sqlite=sqlite_store)
         assert a.state == "active" and a.reason == "仕事"
@@ -769,7 +789,7 @@ class TestManualRebuildEndpoint:
 
         async def _fake(state, char, week_start):
             calls.append(week_start)
-            return {"world": 2, "haru": 1, "world_mode": "gm", "haru_mode": "haru",
+            return {"world": 2, "character": 1, "world_mode": "gm", "character_mode": "character",
                     "events": 0}
 
         monkeypatch.setattr(schedule_pkg, "run_weekly_schedule_batch", _fake)

@@ -7,7 +7,7 @@
         → 実現層に world/template エントリとして確定
     自主設定予定（本人問い合わせ・ask_character_with_tools・WM込み）
         入力: ユーザ設定予定を見せる ＋ はる自身のプライベート
-        → 実現層に haru/template エントリとして確定
+        → 実現層に character/template エントリとして確定
 
 自主設定予定がユーザ設定予定を織り込んで確定するので両者はぶつからない（占有圧によるユーザ設定予定と自主設定予定の間の競合解決は不要）。
 突発イベント（確率配置）は Phase 5 で本バッチに追加される。
@@ -166,7 +166,7 @@ async def run_weekly_schedule_batch(state, char, week_start: date) -> dict:
         week_start: 対象週の月曜日の日付。
 
     Returns:
-        {"world": 件数, "haru": 件数, "world_mode": 生成経路, "haru_mode": 生成経路}。
+        {"world": 件数, "character": 件数, "world_mode": 生成経路, "character_mode": 生成経路}。
     """
     sqlite = state.sqlite
     # バッチ（キャラ×週）単位で debug log の ID を切る（chronicle/forget と同じパターン）
@@ -176,7 +176,7 @@ async def run_weekly_schedule_batch(state, char, week_start: date) -> dict:
     wkey = week_key(week_start)
 
     world_entries, world_mode = await _generate_world_layer(state, char, week_start)
-    haru_entries, haru_mode = await _generate_haru_layer(
+    character_entries, character_mode = await _generate_character_layer(
         state, char, week_start, world_entries
     )
 
@@ -186,7 +186,7 @@ async def run_weekly_schedule_batch(state, char, week_start: date) -> dict:
     )
     for source, entries, mode in (
         ("world", world_entries, world_mode),
-        ("haru", haru_entries, haru_mode),
+        ("character", character_entries, character_mode),
     ):
         for e in entries:
             sqlite.create_schedule_entry(
@@ -207,13 +207,13 @@ async def run_weekly_schedule_batch(state, char, week_start: date) -> dict:
 
     events_placed = place_weekly_hidden_events(sqlite, char, week_start)
     logger.info(
-        "週次バッチ完了 char=%s week=%s world=%d(%s) haru=%d(%s) 旧template削除=%d 突発イベント=%d",
+        "週次バッチ完了 char=%s week=%s world=%d(%s) character=%d(%s) 旧template削除=%d 突発イベント=%d",
         char.name, wkey, len(world_entries), world_mode,
-        len(haru_entries), haru_mode, deleted, events_placed,
+        len(character_entries), character_mode, deleted, events_placed,
     )
     return {
-        "world": len(world_entries), "haru": len(haru_entries),
-        "world_mode": world_mode, "haru_mode": haru_mode,
+        "world": len(world_entries), "character": len(character_entries),
+        "world_mode": world_mode, "character_mode": character_mode,
         "events": events_placed,
     }
 
@@ -388,7 +388,7 @@ def _usual_synopsis_text(sqlite, scenario) -> str:
 # 自主設定予定（本人問い合わせ）
 # ---------------------------------------------------------------------------
 
-async def _generate_haru_layer(
+async def _generate_character_layer(
     state, char, week_start: date, world_entries: list[PlanEntry]
 ) -> tuple[list[PlanEntry], str]:
     """自主設定予定を生成する（本人問い合わせ → 前週の自主設定予定 → 自主設定予定なし）。
@@ -398,7 +398,7 @@ async def _generate_haru_layer(
     （§8 — シーン導出は Phase 4）。
 
     Returns:
-        (エントリ群, 生成経路)。経路は "haru" / "prev_week" / "none"。
+        (エントリ群, 生成経路)。経路は "character" / "prev_week" / "none"。
         "none" はユーザ設定予定をそのまま採用する週（自主設定予定なし — フォールバック最終段）。
     """
     sqlite = state.sqlite
@@ -406,12 +406,12 @@ async def _generate_haru_layer(
     if response:
         entries = parse_plan_lines(response, week_start)
         if layer_has_offline(entries):
-            return entries, "haru"
+            return entries, "character"
         logger.warning(
             "週次バッチ（自主設定予定）: offline（就寝）が取れず層失敗 char=%s 有効行=%d",
             char.name, len(entries),
         )
-    prev = _previous_week_entries(sqlite, char.id, week_start, source="haru")
+    prev = _previous_week_entries(sqlite, char.id, week_start, source="character")
     if layer_has_offline(prev):
         return prev, "prev_week"
     return [], "none"  # ユーザ設定予定をそのまま採用（自主設定予定なしの週）
@@ -475,7 +475,7 @@ def _previous_week_entries(
         sqlite: SQLiteStore。
         character_id: 対象キャラクター ID。
         week_start: 対象週（フォールバック先ではなく生成したい週）の月曜日。
-        source: 写す層（"world" = ユーザ設定予定 / "haru" = 自主設定予定）。
+        source: 写す層（"world" = ユーザ設定予定 / "character" = 自主設定予定）。
 
     Returns:
         対象週の時刻へシフト済みの PlanEntry リスト。

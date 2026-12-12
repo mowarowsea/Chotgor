@@ -198,7 +198,7 @@
 | `surroundings.py` | `look` / `note` — 自分の部屋・相手の部屋・自分の体の書き留め（`data/character_files/`・全上書き。[look_note.md](look_note.md)） |
 | `guide_reader.py` | `read_dear_ghost` — キャラ向けガイド `docs/explain/DEAR_GHOST.md` を章・節単位で読む（読み取り専用。section 省略で目次） |
 | `messenger.py` | `reach_out`（うつつ・現実へのプッシュ送信＋visit=対面ON＋うつつポーズ要求）／ `visit_user`（1on1・対面モードON）。push 実体は `services/actions/runner.execute_push` を共有。日次予算は `spontaneous_initiative_daily_cap`（キャラ自発のリクエストのみ消費。預かり配達はユーザ起点なので消費しない）を発話予約と共有 |
-| `rescheduler.py` | `override_schedule`（当日予定の一時上書き）。state=OnTime/haru/adhoc/occupancy0.85 のエントリを insert するだけ（占有圧最大が勝つ読み取り解決）。`parse_until_time` は 24時超え表記対応・常に24h以内 |
+| `rescheduler.py` | `override_schedule`（当日予定の一時上書き）。state=OnTime/character/adhoc/occupancy0.85 のエントリを insert するだけ（占有圧最大が勝つ読み取り解決）。`parse_until_time` は 24時超え表記対応・常に24h以内 |
 | `schedule_peeker.py` | `peek_at_schedule`（予定の pull 窓・読み取りのみ）。`at` の時刻の予定＋前後2件、省略時は外の時刻。外の時刻より未来は template／本人上書きのみ（突発は出さない）。対面中の二つの時計は schedule.md §7.6 |
 | `waker.py` | `wake_up`（対面中に眠っている間だけ）。眠りマーカーを外して起床マーカーを立て、寝起きの手助け文を返す。眠り判定・マーカー・ターン注釈 `{block_sleep}` の素材は `services/gate/face_to_face_sleep.py`（schedule.md §7.7） |
 | `later_speaker.py` | `speak_later`（キャラ発の時限発話の仕掛け）。時刻＋用件メモを speech_reservations へ pending insert（本文は発火時に本人が生成）。未来 availability は無風仮定で仕掛け時にエラー判定・72h horizon・同一セッションの pending は superseded に倒して置き直し。発火は `services/gate/speech_reservation.py` |

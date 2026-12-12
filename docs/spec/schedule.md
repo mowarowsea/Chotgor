@@ -47,7 +47,7 @@
 schedule_entries（実現層・1回性のインスタンス。重なり許容 — 解決は読み取り時）
   start_at / end_at : 開始〜終了
   state             : OnTime / active / busy / offline（配達プリセット §5）
-  source            : world / haru        （author）
+  source            : world / character   （author）
   origin            : template / adhoc     （週次バッチ由来か随時挿入か）
   occupancy         : 占有圧 0.0–1.0        （§4）
   reply_rate        : 返信率 0.0–1.0        （§5。NULL ならプリセット既定）
@@ -127,7 +127,7 @@ schedule_entries（実現層・1回性のインスタンス。重なり許容 �
        → 実現層に world/template エントリとして確定
   自主設定予定  … 本人問い合わせ（ask_character_with_tools・WM込み）
        入力: ユーザ設定予定を見せる ＋ キャラ自身のプライベート
-       → 実現層に haru/template エントリとして確定（＝予定であり、うつつの題材でもある）
+       → 実現層に character/template エントリとして確定（＝予定であり、うつつの題材でもある）
   保存: 対象週の template を削除してからユーザ設定予定・自主設定予定を入れ直す（adhoc＝突発イベント・自主リスケは温存）
   突発イベント … 未発火の突発イベントの確率配置（LLM 不使用・§6）
 ```
@@ -318,7 +318,7 @@ feature=`collision_ruling`）、**内圧の確認も同時に行う**。
 | タグ | 効果 |
 |---|---|
 | `[GIVE_UP: id]`（諦める） | 轢かれたエントリを `cancelled`（意図は作らない） |
-| `[RESCHEDULE: id \| HH:MM-HH:MM]`（ずらす／短縮） | 旧エントリを `cancelled`、同じ日の新しい時間帯へ `haru/adhoc/planned`（`payload.kind="reschedule"`・state と占有圧は旧のまま）で insert ＝自主リスケ |
+| `[RESCHEDULE: id \| HH:MM-HH:MM]`（ずらす／短縮） | 旧エントリを `cancelled`、同じ日の新しい時間帯へ `character/adhoc/planned`（`payload.kind="reschedule"`・state と占有圧は旧のまま）で insert ＝自主リスケ |
 | `[DISSATISFIED: id \| 言葉]`（不満） | 「{予定}をしたかった」の意図を `born_from="collision"` で作成し、即 `soured` へ遷移（言葉を凍結）。不満の言葉を記憶へ刻む |
 
 不満は既存の意図経済（[aliveness.md](aliveness.md) §4 intents・§5.3 不満化）にそのまま乗る（新機構なし）。
@@ -337,7 +337,7 @@ feature=`collision_ruling`）、**内圧の確認も同時に行う**。
 - **引数**: `until`（必須。"HH:MM"、24時超え表記可 — "25:30"＝翌1:30）、`reason`（任意。本人の言葉の
   まま予定表に残る）。`parse_until_time` が「now から見た次の該当時刻」に解決し、結果は常に
   `now < until <= now+24h` に収まる（24時間を超える上書きは構造的に作れない）。
-- **書き込み**: `[now, until)` に `state=OnTime`・`haru/adhoc`・占有圧 `_OVERRIDE_OCCUPANCY`（= 0.85）・
+- **書き込み**: `[now, until)` に `state=OnTime`・`character/adhoc`・占有圧 `_OVERRIDE_OCCUPANCY`（= 0.85）・
   `planned`・`label=理由（空なら「自分の意志で予定を変更」）`・`payload.kind="self_override"` を
   **insert するだけ**。既存エントリには触らない。ツール結果には、上書きで轢いた予定（重なる planned の
   うち占有圧が 0.85 未満のもの）のラベルを「本来の予定」として返す。
@@ -439,7 +439,7 @@ feature=`collision_ruling`）、**内圧の確認も同時に行う**。
   予定（占有圧最大）＋前後 `_NEIGHBOR_COUNT`（= 2）件ずつを返す（場の時計で予定を読む）。`at` を
   省くと外の時刻とその周りの予定を返す（外の時計を覗く窓）。前後は `_SEARCH_DAYS`（= 4）日の範囲で探す。
 - 対象は planned / done。ネタバレ防止は §9 と同じ — 外の時刻より未来のエントリは固定予定（template）と
-  本人由来（source=haru）だけを見せ、未発火の突発は出さない。外の時刻で既に始まっている
+  本人由来（source=character）だけを見せ、未発火の突発は出さない。外の時刻で既に始まっている
   出来事は origin を問わない。
 
 **対面の開始・終了は履歴から割り出す**（状態を持たない）。`chat_messages.face_to_face`（送信時の
@@ -807,3 +807,4 @@ feature=`collision_ruling`）、**内圧の確認も同時に行う**。
 - 2026-12-11 キャラ編集画面の対面チェックが起動ガードを通らないことを、意図した仕様として設計判断へ記録
 - 2026-12-11 対面中に自然に目覚めたら眠りマーカーを消すように（対面が翌晩まで続くと再び眠り扱いに戻っていた）
 - 2026-12-12 UI 表記を「突発イベント」へ統一（キャラ編集「突発イベントのシード」・発生率は1日あたりと明記、予報パネル・週次再生成の結果表示）
+- 2026-12-12 `schedule_entries.source` の値 `haru` を `character` へ改め、既存行もマイグレーションで移した。週次バッチの戻り値キーも `character` / `character_mode` に

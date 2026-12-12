@@ -9,7 +9,7 @@
     - 1on1・生活カレンダー有効キャラに常時露出（対面外でも使える。context_tools.py）。
 
 ネタバレ防止（awareness.py と同じ絶対条件）:
-    外の時刻より未来のエントリは、固定予定（template）と本人の上書き（source=haru）だけを
+    外の時刻より未来のエントリは、固定予定（template）と本人の上書き（source=character）だけを
     見せる。未発火の突発イベント（status=pending）は status フィルタで、発火前の突発は origin/source で除く。
     外の時刻で既に始まっている出来事は本人が体験した現実なので origin を問わない。
 """
@@ -110,7 +110,7 @@ class SchedulePeeker:
             return True
         return (
             getattr(entry, "origin", "") == "template"
-            or getattr(entry, "source", "") == "haru"
+            or getattr(entry, "source", "") == "character"
         )
 
     def peek_at_schedule(self, at: str = "", now: datetime | None = None) -> str:

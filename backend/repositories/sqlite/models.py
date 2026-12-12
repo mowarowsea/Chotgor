@@ -748,7 +748,7 @@ class ScheduleEntry(Base):
     # プリセットが (返信率, チェック間隔) の既定を決め、reply_rate / check_interval が
     # None ならこのプリセット既定を使う。
     state = Column(String, nullable=False, default="active")
-    source = Column(String, nullable=False, default="haru")     # author: world / haru
+    source = Column(String, nullable=False, default="character")     # author: world / character
     origin = Column(String, nullable=False, default="template") # 固定由来 template / 随時挿入 adhoc
     # 占有圧 0.0–1.0（§4）。突発イベント・自主リスケが既存を轢く侵食力＝既存が耐える抵抗力の双方向スケール。
     occupancy = Column(Float, nullable=False, default=0.5)

@@ -5,7 +5,7 @@
       （「今だけのブースト」）。「眠いけど続きが気になるからもう1時間起きてる」を
       本人の意志で現実（生活カレンダー）へ反映するためのツール。
     - 実装は生活カレンダーの流儀そのまま — 既存エントリは物理的に触らず、
-      state=OnTime の haru/adhoc エントリを **insert するだけ**。読み取り側
+      state=OnTime の character/adhoc エントリを **insert するだけ**。読み取り側
       （services/gate/availability.py）の「占有圧最大が勝つ」で上書きが表現される。
     - 歯止め（延長上限）は意図的に付けない。夜更かしの帰結は体調圧（疲労）が
       物理として返す — それも含めて本人の選択（Chotgor 思想・2026-07-11 裁定）。
@@ -167,7 +167,7 @@ class Rescheduler:
             start_at=now,
             end_at=until_at,
             state="OnTime",
-            source="haru",
+            source="character",
             origin="adhoc",
             occupancy=_OVERRIDE_OCCUPANCY,
             status="planned",

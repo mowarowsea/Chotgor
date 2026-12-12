@@ -1667,3 +1667,21 @@ class SQLiteMigrationsMixin:
                 conn.exec_driver_sql(
                     "ALTER TABLE chat_attachments ADD COLUMN filename TEXT"
                 )
+
+    def _migrate_rename_schedule_source_character(self) -> None:
+        """schedule_entries.source の値 `haru` を `character` へ改める（キャラ自身が入れた予定）。
+
+        キャラ名を値にしていたのを、どのキャラでも通る値にそろえる。冪等。
+        """
+        with self.engine.begin() as conn:
+            tables = {
+                r[0]
+                for r in conn.exec_driver_sql(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                ).fetchall()
+            }
+            if "schedule_entries" not in tables:
+                return
+            conn.exec_driver_sql(
+                "UPDATE schedule_entries SET source = 'character' WHERE source = 'haru'"
+            )

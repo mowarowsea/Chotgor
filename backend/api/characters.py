@@ -265,7 +265,7 @@ async def rebuild_weekly_schedule(request: Request, character_id: str, week: str
         week: "current"（今週・既定）か "next"（来週）。
 
     Returns:
-        生成件数と経路（{"world":n, "haru":n, "world_mode":..., "events":n}）＋対象週。
+        生成件数と経路（{"world":n, "character":n, "world_mode":..., "events":n}）＋対象週（ISO週と開始日）。
     """
     from datetime import date, timedelta
 
@@ -302,7 +302,7 @@ async def rebuild_weekly_schedule(request: Request, character_id: str, week: str
         "weekly_schedule", "fired", character_id=character_id,
         reason=f"手動再生成（{wkey}）", details={"week": wkey, "manual": True, **(summary or {})},
     )
-    return {"character_id": character_id, "week": wkey, **(summary or {})}
+    return {"character_id": character_id, "week": wkey, "week_start": target.isoformat(), **(summary or {})}
 
 
 @router.get("/{character_id}/pressures")

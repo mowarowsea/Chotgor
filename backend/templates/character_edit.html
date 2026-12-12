@@ -133,8 +133,7 @@
             <div class="ch-field">
                 <label class="ch-label" for="system_prompt_block1">キャラクター定義
                     <span class="ch-hint">このキャラクターは何者か</span>{{ ch_help(
-                        'キャラクター設定の中核。人格・背景・話し方・価値観などを書きます。'
-                        'システムプロンプトの Block 1 として、1on1・うつつ・全バッチ処理に共通で注入されます。'
+                        'キャラクターの中核'
                     ) }}
                 </label>
                 <textarea id="system_prompt_block1" name="system_prompt_block1"
@@ -237,9 +236,7 @@
         <details class="ch-section ch-section--collapsible">
             <summary class="ch-section__head">
                 <h3 class="ch-section-title">face-to-face <small>・ 対面モード</small>{{ ch_help(
-                    '<p>1on1チャットを「対面」として描くためのモード。ONのとき ChatView に背景画像が表示されます。</p>'
-                    '<p>対面中はキャラ本人にも「いま対面している」ことがシステムプロンプトで伝わり、'
-                    'うつつのスケジューラはこのキャラのスロットをスキップします。</p>'
+                    'OFFはチャットアプリで、ONで対面で話します'
                 ) }}</h3>
             </summary>
 
@@ -612,7 +609,7 @@
                 <label class="ch-switch-row" style="border:none;padding:0">
                     <span class="ch-switch-row__text">
                         <span class="ch-switch-row__label">うつつを有効にする</span>
-                        <span class="ch-switch-row__note">ONでスケジューラが各スロット時刻に1シーンずつ無人進行させる</span>
+                        <span class="ch-switch-row__note">あなた不在のキャラクターの生活シーン</span>
                     </span>
                     <span class="ch-toggle">
                         <input type="checkbox" name="usual_enabled" value="1"
@@ -663,7 +660,7 @@
 
             <div class="ch-field">
                 <label class="ch-label" for="usual_scenes_per_day">1日のシーン回数（生活カレンダー用）{{ ch_help(
-                    '生活カレンダー有効時、本人の固定予定からこの回数だけシーンを導出します。'
+                    '生活カレンダー有効時、その日の予定から、指定の回数だけうつつシーンを開始します。'
                     '<code>0</code> = 既定（3回）。'
                 ) }}
                 </label>
@@ -1223,8 +1220,8 @@
       if (!res.ok) {
         if (status) status.textContent = `失敗: ${data.detail || res.status}`;
       } else if (status) {
-        status.textContent = `完了 — ${data.week} 世界${data.world}件(${data.world_mode}) `
-          + `本人${data.haru}件(${data.haru_mode}) 突発イベント${data.events}件`;
+        status.textContent = `完了 — ${data.week_start}週 ユーザ設定予定 ${data.world}件 `
+          + `自主設定予定 ${data.character}件 突発イベント ${data.events}件`;
       }
     } catch (e) {
       if (status) status.textContent = `通信エラー: ${e.message}`;

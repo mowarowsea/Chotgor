@@ -159,7 +159,7 @@ class TestSpeakLaterValidation:
             start_at=target - timedelta(hours=1),
             end_at=target + timedelta(hours=1),
             state="offline",
-            source="haru",
+            source="character",
             origin="template",
             occupancy=0.5,
             label="遠出",

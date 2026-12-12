@@ -191,9 +191,7 @@
             <!-- キャラ自発リクエスト（Spontaneous Initiative）— めぐり §5.1 -->
             <div class="ch-field">
                 <label class="ch-label" for="spontaneous_initiative_daily_cap">キャラクター自発リクエスト（日次上限）{{ ch_help(
-                    '<p>あなたの発言を起点としない、キャラクター自身の LLM 呼び出し（うつつからの連絡・時限発話の発火）の 1 日あたり上限です。'
-                    '<code>0</code> にすると自発的な連絡を止めます。</p>'
-                    '<p>あなたが送ったメッセージへの返信（預かりの配達）はユーザ起点なので、この上限は消費しません。</p>'
+                    'ユーザの問いかけ、うつつシーン以外でキャラクターからあなたに話しかける回数の日次上限'
                 ) }}
                 </label>
                 <input type="number" id="spontaneous_initiative_daily_cap" name="spontaneous_initiative_daily_cap"
@@ -204,7 +202,7 @@
             <!-- Chronicle Time -->
             <div class="ch-field">
                 <label class="ch-label" for="chronicle_time">Chronicle Time{{ ch_help(
-                    '毎日この時刻に <code>self_history</code> / <code>relationship_state</code> を更新します。'
+                    '記憶の整理をする時間'
                 ) }}
                 </label>
                 <input type="time" id="chronicle_time" name="chronicle_time"
@@ -263,7 +261,7 @@
                 <label class="ch-label" for="embedding_provider">Embedding Provider</label>
                 <select id="embedding_provider" name="embedding_provider" class="ch-select"
                         onchange="updateEmbeddingUI(this.value)">
-                    <option value="default" {% if settings.get('embedding_provider', 'default') == 'default' %}selected{% endif %}>
+                    <option value="default" {% if settings.get('embedding_provider', 'infinity') == 'default' %}selected{% endif %}>
                         Default (LanceDB 組み込み / all-MiniLM-L6-v2)
                     </option>
                     <option value="google"
@@ -293,7 +291,7 @@
             </div>
 
             <div class="ch-field" id="embedding_model_group"
-                 style="{% if settings.get('embedding_provider', 'default') == 'default' %}display:none{% endif %}">
+                 style="{% if settings.get('embedding_provider', 'infinity') == 'default' %}display:none{% endif %}">
                 <label class="ch-label" for="embedding_model">Embedding Model ID
                     <span class="ch-hint" id="embedding_model_hint">モデルIDを入力するか一覧から選択</span>
                 </label>
@@ -306,7 +304,7 @@
                 <datalist id="embedding-models-list"></datalist>
             </div>
 
-            {% if settings.get('embedding_provider', 'default') != 'default' %}
+            {% if settings.get('embedding_provider', 'infinity') != 'default' %}
             <div class="ch-notice ch-notice--warn">
                 外部Embeddingモデルを使用中です。モデルを変更すると全キャラクターの記憶が再インデックスされます。
             </div>

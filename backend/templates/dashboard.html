@@ -215,7 +215,7 @@
    カード（data-usage-modal=...）クリック時に JS が当該 <template> の中身を
    ch-modal に流し込んで開く。Jinja でレンダリング済み HTML を保持しておく。 #}
 <template id="usage-modal-daily">
-    {{ period_table(daily, "日付", "まだ記録がありません。claude_cli / google プロバイダーで会話すると集計されます。") }}
+    {{ period_table(daily, "日付", "まだ記録がありません。") }}
 </template>
 <template id="usage-modal-weekly">
     {{ period_table(weekly, "週", "まだ記録がありません。") }}

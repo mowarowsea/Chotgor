@@ -58,7 +58,7 @@ def _is_self_override(entry) -> bool:
     """エントリが本人の意志上書き（override_schedule・自主リスケ）かを返す。"""
     payload = getattr(entry, "payload", None) or {}
     return (
-        getattr(entry, "source", "") == "haru"
+        getattr(entry, "source", "") == "character"
         and getattr(entry, "origin", "") == "adhoc"
         and isinstance(payload, dict)
         and payload.get("kind") == OVERRIDE_PAYLOAD_KIND

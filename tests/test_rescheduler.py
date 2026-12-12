@@ -78,7 +78,7 @@ def test_override_schedule_inserts_entry_and_reports_beaten(sqlite_store):
         start_at=now - timedelta(minutes=30),
         end_at=now + timedelta(hours=6),
         state="offline",
-        source="haru",
+        source="character",
         origin="template",
         occupancy=0.5,
         label="就寝",
@@ -95,7 +95,7 @@ def test_override_schedule_inserts_entry_and_reports_beaten(sqlite_store):
         if (getattr(e, "payload", None) or {}).get("kind") == OVERRIDE_PAYLOAD_KIND
     )
     assert override.state == "OnTime"
-    assert override.source == "haru"
+    assert override.source == "character"
     assert override.origin == "adhoc"
     assert override.occupancy > 0.5
     assert override.label == "話の続きが気になる"
@@ -114,7 +114,7 @@ def test_override_schedule_changes_availability(sqlite_store):
         start_at=now - timedelta(minutes=10),
         end_at=now + timedelta(hours=6),
         state="offline",
-        source="haru",
+        source="character",
         origin="template",
         occupancy=0.5,
         label="就寝",

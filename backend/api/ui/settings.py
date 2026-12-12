@@ -116,7 +116,7 @@ async def save_general_settings(request: Request):
 @router.post("/settings/embedding")
 async def save_embedding_settings(
     request: Request,
-    embedding_provider: str = Form("default"),
+    embedding_provider: str = Form("infinity"),
     embedding_model: str = Form(""),
     infinity_base_url: str = Form("http://localhost:7997"),
 ):
@@ -180,7 +180,7 @@ async def reindex_memories(request: Request):
     設定は変更せず、現在のDBに保存されているembedding設定をそのまま使用する。
     """
     store = request.app.state.sqlite
-    current_provider = store.get_setting("embedding_provider", "default")
+    current_provider = store.get_setting("embedding_provider", "infinity")
     current_model = store.get_setting("embedding_model", "")
     current_api_key = store.get_setting("google_api_key", "")
     current_infinity_url = store.get_setting("infinity_base_url", "http://localhost:7997")

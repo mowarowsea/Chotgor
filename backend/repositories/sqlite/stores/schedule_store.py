@@ -28,7 +28,7 @@ class ScheduleStoreMixin:
         start_at: datetime,
         end_at: datetime,
         state: str = "active",
-        source: str = "haru",
+        source: str = "character",
         origin: str = "template",
         occupancy: float = 0.5,
         reply_rate: float | None = None,
@@ -45,7 +45,7 @@ class ScheduleStoreMixin:
             start_at: 予定の開始時刻。
             end_at: 予定の終了時刻。
             state: 配達プリセット状態（OnTime / active / busy / offline）。
-            source: author（world / haru）。
+            source: author（world / character）。
             origin: 固定由来 template / 随時挿入 adhoc。
             occupancy: 占有圧 0.0–1.0（§4）。
             reply_rate: 返信率の個別上書き（None = state プリセット既定）。

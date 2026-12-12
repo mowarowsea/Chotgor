@@ -70,7 +70,7 @@ def _session(sqlite_store):
 
 
 def _entry(sqlite_store, char_id, start, end, label, *, origin="template",
-           source="haru", status="planned", state="active", occupancy=0.5, payload=None):
+           source="character", status="planned", state="active", occupancy=0.5, payload=None):
     sqlite_store.create_schedule_entry(
         character_id=char_id, start_at=start, end_at=end, state=state,
         source=source, origin=origin, occupancy=occupancy, status=status,
