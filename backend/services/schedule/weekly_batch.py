@@ -260,7 +260,7 @@ async def _ask_gm_for_world_plan(state, char, week_start: date) -> str | None:
 
     入力はテンプレ層シード（availability_schedule）＋先週うつつのあらすじ（§3 ユーザ設定予定の
     フィードバックは時間差 — 先週の結果を今週の入力として畳む）。プリセットは
-    うつつ世界の gm_preset_id を最優先し、無ければ本人の ghost_model で代用する。
+    うつつの gm_preset_id を最優先し、無ければ本人の ghost_model で代用する。
 
     Returns:
         GM の出力テキスト。プリセット未解決・LLM 失敗時は None（層フォールバックへ）。
@@ -337,7 +337,7 @@ def _find_usual_scenario(sqlite, character_id: str):
 def resolve_gm_preset(sqlite, char, scenario=None):
     """GM（人格なき環境）を動かすモデルプリセットを解決する。
 
-    優先順: うつつ世界の usual_config.gm_preset_id → 本人の ghost_model。週次バッチと
+    優先順: うつつの usual_config.gm_preset_id → 本人の ghost_model。週次バッチと
     突発イベントの具体化で共有する（どちらも「世界の側」を GM に喋らせるため）。
 
     Args:

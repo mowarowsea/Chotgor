@@ -51,7 +51,7 @@ async def new_character_form(request: Request):
             "action": "/ui/characters/new",
             "model_presets": model_presets,
             "provider_labels": PROVIDER_LABELS,
-            # 新規作成時はまだ うつつ 世界が存在しない（空の既定値でフォームを描画する）
+            # 新規作成時はまだうつつが存在しない（空の既定値でフォームを描画する）
             "usual_scenario": None,
             "usual_config": {},
             "default_scenes_per_day": DEFAULT_SCENES_PER_DAY,

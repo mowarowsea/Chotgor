@@ -796,7 +796,7 @@ class SQLiteMigrationsMixin:
     def _migrate_add_user_visibility_note(self) -> None:
         """`characters` に `user_visibility_note` 列を追加する。
 
-        うつつ世界の GM へ「キャラ本人がユーザを周囲にどう伝えているか」を流し込む素材。
+        うつつの GM へ「キャラ本人がユーザを周囲にどう伝えているか」を流し込む素材。
         空（既定）なら NPC はユーザを話題にしない（完全秘匿）。非空ならその文面が
         GM プロンプトの「不在の関係者」ブロックに素通しで載り、NPC の自発的言及の手がかりになる。
         既存 DB には列が無いため ALTER TABLE で追加する。冪等。
@@ -826,8 +826,8 @@ class SQLiteMigrationsMixin:
     def _migrate_add_usual_days(self) -> None:
         """うつつ（Usual Days）用カラムを `scenarios` に追加する。
 
-        - `scenarios.owner_character_id` (String, NULL可): うつつ世界の所有者キャラ ID。
-          NULL=汎用シナリオ、値あり=そのキャラのうつつ世界（汎用一覧から除外する判定キー）。
+        - `scenarios.owner_character_id` (String, NULL可): うつつの所有者キャラ ID。
+          NULL=汎用シナリオ、値あり=そのキャラのうつつ（汎用一覧から除外する判定キー）。
         - `scenarios.usual_config` (JSON, NULL可): うつつ運用設定（有効化トグル・スロット時刻・
           時間グリッド・偶発イベントカテゴリ・発生率・1シーン上限ターン・GM/PCプリセット）。
 

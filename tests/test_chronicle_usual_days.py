@@ -131,7 +131,7 @@ class TestGetUnchronicledUsualTurns:
         assert turn_ids[2] in ids
 
     def test_filters_by_character(self, sqlite_store):
-        """別キャラのうつつ世界のターンは返らないことを確認する。"""
+        """別キャラのうつつのターンは返らないことを確認する。"""
         haru_id, _, haru_turns, _ = _setup_usual_world(sqlite_store, char_name="はる", n_turns=2)
         _setup_usual_world(sqlite_store, char_name="なつ", n_turns=2)
 
@@ -140,7 +140,7 @@ class TestGetUnchronicledUsualTurns:
         assert {t.id for t in turns} == set(haru_turns)
 
     def test_empty_for_character_without_usual_world(self, sqlite_store):
-        """うつつ世界を持たないキャラには空リストを返すことを確認する。"""
+        """うつつを持たないキャラには空リストを返すことを確認する。"""
         no_world_id = str(uuid.uuid4())
         sqlite_store.create_character(no_world_id, "世界なし")
 

@@ -196,7 +196,7 @@ class Character(Base):
     user_label = Column(String, nullable=False, default="")
     user_position = Column(Text, nullable=False, default="")
     # キャラ本人が「周囲（NPC・知人）にユーザのことをどこまで・どんなふうに伝えているか」を
-    # 自分の言葉で書き下ろした自由記述。うつつ世界の GM システムプロンプトに
+    # 自分の言葉で書き下ろした自由記述。うつつの GM システムプロンプトに
     # 「不在の関係者」ブロックとして流し込まれ、NPC の自発的な言及度を本人の流儀で
     # コントロールする。空なら「完全に秘匿（NPC は触れない）」を意味する。
     # 想定運用: キャラ編集画面の「キャラに聞く」ボタンで本人に問い、返答を書き留める。

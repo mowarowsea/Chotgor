@@ -108,7 +108,7 @@ class ScenarioChatStoreMixin:
         """シナリオテンプレート一覧を更新日時の新しい順で返す。
 
         既定では汎用シナリオのみ（``owner_character_id IS NULL``）を返し、
-        うつつ（Usual Days）専用シナリオは除外する。うつつ世界は「キャラ固有の生活世界」で
+        うつつ（Usual Days）専用シナリオは除外する。うつつは「キャラ固有の生活世界」で
         汎用シナリオ一覧には並べない方針（1 キャラ 1 世界）。
         ``include_usual=True`` のときだけ、うつつ専用シナリオも含めて返す。
         """
@@ -141,7 +141,7 @@ class ScenarioChatStoreMixin:
     def list_usual_scenarios(self) -> list:
         """全うつつ（生活世界）シナリオを返す（``owner_character_id IS NOT NULL``）。
 
-        スケジューラ（_usual_days_scheduler）が有効なうつつ世界を走査するために使う。
+        スケジューラ（_usual_days_scheduler）が有効なうつつを走査するために使う。
         """
         with self.get_session() as session:
             from backend.repositories.sqlite.store import Scenario
@@ -830,12 +830,12 @@ class ScenarioChatStoreMixin:
         return filters
 
     def get_unchronicled_usual_turns_for_character(self, character_id: str) -> list:
-        """chronicle 用: 対象キャラのうつつ世界の未処理ターンを時系列で返す（スケジューラ用）。
+        """chronicle 用: 対象キャラのうつつの未処理ターンを時系列で返す（スケジューラ用）。
 
         ``owner_character_id`` 一致のうつつシナリオ → ``engine_type="usual_days"`` セッション群の
         ScenarioTurn のうち ``chronicled_at IS NULL`` を ``created_at`` 昇順で返す。
         ChatMessage 側の ``get_unchronicled_messages_for_character`` のうつつ版に相当する。
-        うつつ世界を持たないキャラは空リストになる。
+        うつつを持たないキャラは空リストになる。
 
         Args:
             character_id: キャラクターの UUID（うつつシナリオの owner_character_id）。

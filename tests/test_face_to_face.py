@@ -73,7 +73,7 @@ def _new_chat_message(
 
 
 def _make_usual_session(store, character_id="char-haru", session_id="usess"):
-    """テスト用に最低限のうつつ世界＋セッションを組む。"""
+    """テスト用に最低限のうつつ＋セッションを組む。"""
     store.create_character(character_id, "はる")
     store.create_model_preset("gm", "GM", "anthropic", "claude-x")
     scenario = _make_scenario(
@@ -349,7 +349,7 @@ class TestTextModeNotice:
 
 
 def _build_usual_world_for_face(store, character_id="char-haru"):
-    """対面スキップテスト用の最小うつつ世界を組む。"""
+    """対面スキップテスト用の最小うつつを組む。"""
     pid = "preset-usual"
     store.create_character(character_id, "はる")
     store.create_model_preset(pid, "うつつ用", "anthropic", "claude-x")

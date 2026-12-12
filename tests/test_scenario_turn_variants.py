@@ -410,7 +410,7 @@ class TestTimelineEnvelopes:
 
     @pytest.fixture
     def usual_session(self, sqlite_store):
-        """封筒が作られる条件（うつつ世界＝所有者キャラあり）のセッションを用意する。"""
+        """封筒が作られる条件（うつつ＝所有者キャラあり）のセッションを用意する。"""
         char_id = str(uuid.uuid4())
         sqlite_store.create_character(character_id=char_id, name="はる")
         scenario = _make_scenario(sqlite_store, owner_character_id=char_id)

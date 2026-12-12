@@ -326,7 +326,7 @@ async def _execute_scene(sqlite, char, settings, chat_service) -> dict:
         None,
     )
     if scenario is None:
-        return {"summary": "出かけようとしたが、行き先（うつつ世界）が設定されていない", "failed": True}
+        return {"summary": "出かけようとしたが、行き先（うつつ）が設定されていない", "failed": True}
 
     # 日次コストガード（うつつスケジューラと共有のカウンタ）
     today_str = datetime.now().date().isoformat()

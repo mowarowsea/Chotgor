@@ -209,7 +209,7 @@ def _simulate_delivery(sqlite, char, now: datetime) -> dict | None:
 
 
 def _usual_config_for(sqlite, character_id: str) -> dict | None:
-    """キャラのうつつ世界設定（enabled な usual_config）を返す。無ければ None。"""
+    """キャラのうつつ設定（enabled な usual_config）を返す。無ければ None。"""
     for scenario in sqlite.list_usual_scenarios():
         if getattr(scenario, "owner_character_id", None) != character_id:
             continue

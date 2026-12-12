@@ -157,7 +157,7 @@ class TestSceneTurnEnvelope:
         """うつつ（usual_days）シナリオ＋セッションを作るヘルパ。"""
         scen_id = str(uuid.uuid4())
         sqlite_store.create_scenario(
-            scenario_id=scen_id, title="うつつ世界",
+            scenario_id=scen_id, title="うつつ",
             owner_character_id=owner_id,
         )
         sess_id = str(uuid.uuid4())

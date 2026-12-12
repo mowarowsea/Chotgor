@@ -197,7 +197,7 @@ def scene_selection_key(character_id: str, day: date) -> str:
     """当日のシーン選出を固定する settings キー名を返す（値は entry_id の JSON 配列）。
 
     Args:
-        character_id: うつつ世界の所有者キャラ。
+        character_id: うつつの所有者キャラ。
         day: 対象日。
 
     Returns:

@@ -301,7 +301,7 @@ def _build_real_contact_block(sqlite, owner_char) -> str:
 
     Args:
         sqlite: SQLiteStore。
-        owner_char: うつつ世界の所有者 Character。
+        owner_char: うつつの所有者 Character。
 
     Returns:
         GM へ渡す OOC ブロック文字列。素材が無ければ空文字列。
@@ -696,7 +696,7 @@ def _attach_usual_user_assignment(sqlite, session, pc_slots) -> None:
 
 
 def ensure_usual_session(sqlite, scenario):
-    """うつつ世界の永続セッション（engine_type="usual_days"）を find-or-create して返す。
+    """うつつの永続セッション（engine_type="usual_days"）を find-or-create して返す。
 
     1 キャラ 1 世界・セッション永続1本の前提（plan §2）。既存の active な usual_days
     セッションがあればそれを返し、無ければ usual_config の GM/PC プリセットと owner キャラで

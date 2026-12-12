@@ -360,7 +360,7 @@ def mark_usual_scene_running(sqlite, character_id: str, running: bool) -> None:
 
     Args:
         sqlite: SQLiteStore。
-        character_id: うつつ世界の所有者キャラ。
+        character_id: うつつの所有者キャラ。
         running: True で開始マーク、False で解除。
     """
     key = f"usual_scene_running_{character_id}"
@@ -372,7 +372,7 @@ def is_usual_scene_running(sqlite, character_id: str, now: datetime | None = Non
 
     Args:
         sqlite: SQLiteStore。
-        character_id: うつつ世界の所有者キャラ。
+        character_id: うつつの所有者キャラ。
         now: 基準時刻。
 
     Returns:

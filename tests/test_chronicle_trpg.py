@@ -71,7 +71,7 @@ def _setup_trpg_session(
     sqlite_store.create_scenario(
         scenario_id=scenario_id,
         title=scenario_title,
-        # owner_character_id は None — 汎用 TRPG シナリオ（うつつ世界ではない）。
+        # owner_character_id は None — 汎用 TRPG シナリオ（うつつではない）。
         pc_slots=[
             {"slot_id": "pc1", "name": self_role_name, "description": "探索者。"},
             {"slot_id": "pc2", "name": user_role_name, "description": "探索者。"},

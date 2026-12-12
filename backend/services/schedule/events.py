@@ -389,7 +389,7 @@ async def _run_event_scene(state, char, event, category: str) -> dict | None:
     """突発イベントを題材にうつつシーンを1本走らせる（発火の体験化）。
 
     日次コストガード（usual_days_scene_count）はうつつスケジューラと共有する。
-    うつつ世界が未設定・上限到達なら None（シーンは走らせないが insert 済みの予定は残る）。
+    うつつが未設定・上限到達なら None（シーンは走らせないが insert 済みの予定は残る）。
 
     Args:
         state: FastAPI の app.state。
@@ -408,7 +408,7 @@ async def _run_event_scene(state, char, event, category: str) -> dict | None:
 
     scenario = _find_usual_scenario(sqlite, char.id)
     if scenario is None or not (getattr(scenario, "usual_config", None) or {}).get("enabled"):
-        return None  # うつつ世界が無い/無効 — 予定は残るが体験は生成しない
+        return None  # うつつが無い/無効 — 予定は残るが体験は生成しない
 
     today_str = datetime.now().date().isoformat()
     daily_cap = int(sqlite.get_setting("usual_days_daily_cap", "24") or 24)

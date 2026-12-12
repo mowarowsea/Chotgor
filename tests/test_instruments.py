@@ -66,7 +66,7 @@ def _make_old_message(sqlite_store, char_name):
 
 
 def _make_old_usual_turn(sqlite_store, char_id, is_active=1):
-    """指定キャラのうつつ世界に「4日前の未蒸留ターン」を1件作る。"""
+    """指定キャラのうつつに「4日前の未蒸留ターン」を1件作る。"""
     from backend.repositories.sqlite.models import ScenarioTurn
 
     scenario_id = str(uuid.uuid4())

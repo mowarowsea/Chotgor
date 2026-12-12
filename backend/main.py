@@ -400,7 +400,7 @@ def _slot_scene_descriptors(now: datetime, owner_id, cfg: dict) -> list[dict]:
 
     Args:
         now: 基準時刻。
-        owner_id: うつつ世界の所有者キャラ ID。
+        owner_id: うつつの所有者キャラ ID。
         cfg: usual_config。
 
     Returns:
@@ -435,7 +435,7 @@ def _schedule_scene_descriptors(
 
     Args:
         sqlite: SQLiteStore。
-        owner_char: うつつ世界の所有者 Character（living_schedule_enabled=1）。
+        owner_char: うつつの所有者 Character（living_schedule_enabled=1）。
         cfg: usual_config（scenes_per_day を読む）。
         now: 基準時刻。
 
@@ -503,7 +503,7 @@ async def _run_due_usual_scenes(app: FastAPI) -> None:
           手動 slots に依らず「はるが自分で決めた予定」がそのままシーンになる。
 
     共通:
-        - 有効（usual_config.enabled）なうつつ世界ごとに、今日すでに到来したシーンを処理。
+        - 有効（usual_config.enabled）なうつつごとに、今日すでに到来したシーンを処理。
         - 冪等キーに当日日付を立てて二重起動を防ぐ（対面スキップ時も立てる＝通過分は捨てる）。
         - 日次コストガード ``usual_days_daily_cap``（既定 24）を超えたら以降は当日スキップ。
         - セッションは永続1本（ensure_usual_session が find-or-create）。

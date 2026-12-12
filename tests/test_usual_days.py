@@ -110,7 +110,7 @@ class TestUsualScenarioListing:
 
         listed_ids = {s.id for s in sqlite_store.list_scenarios()}
         assert generic.id in listed_ids
-        # うつつ世界は汎用一覧に出ない
+        # うつつは汎用一覧に出ない
         assert all(s.owner_character_id is None for s in sqlite_store.list_scenarios())
 
     def test_list_scenarios_include_usual(self, sqlite_store):
@@ -122,7 +122,7 @@ class TestUsualScenarioListing:
         assert usual.id in listed_ids
 
     def test_get_usual_scenario_by_owner(self, sqlite_store):
-        """get_usual_scenario が指定キャラのうつつ世界を返すこと（無ければ None）。"""
+        """get_usual_scenario が指定キャラのうつつを返すこと（無ければ None）。"""
         usual = _make_scenario(
             sqlite_store, title="はるの日常", owner_character_id="char-haru"
         )
@@ -212,7 +212,7 @@ def _build_usual_session(
 ):
     """うつつ（engine_type="usual_days"）の最小セッションを組み立てて返す。
 
-    主人公キャラ 1 体・PC枠 1 つのうつつ世界を作る。``user_label`` を渡すと、
+    主人公キャラ 1 体・PC枠 1 つのうつつを作る。``user_label`` を渡すと、
     「不在のユーザPC」枠（slot_id="user"）とその割当（player_type="user"）も併せて作り、
     主人公キャラ本体にも user_label/user_position/user_visibility_note を設定する
     （_build_absent_user_block はキャラ本体のフィールドを source にするため）。
@@ -1017,7 +1017,7 @@ class TestGmPromptWiring:
 
 
 def _build_usual_world(store, slots, enabled=True, max_responses=4):
-    """セッション未作成のうつつ世界（キャラ＋プリセット＋うつつシナリオ）を組む。
+    """セッション未作成のうつつ（キャラ＋プリセット＋うつつシナリオ）を組む。
 
     ensure_usual_session に session を作らせる経路を試すため、ここでは session を作らない。
     Returns:
@@ -1088,7 +1088,7 @@ class TestEnsureUsualSession:
     def _make_world_with_presets(
         self, store, *, ghost_model=None, pc_preset_id=None,
     ):
-        """PC プリセット解決の検証用に、owner キャラ＋各プリセット＋うつつ世界を組む。
+        """PC プリセット解決の検証用に、owner キャラ＋各プリセット＋うつつを組む。
 
         gm/ghost/pc 各プリセットを実レコードとして作り、owner キャラの ghost_model と
         usual_config.pc_preset_id を引数で切り替えられるようにする。
@@ -1153,7 +1153,7 @@ class TestSyncUsualSessionPresets:
 
     def _build_world(self, store, *, gm_pid: str, pc_pid: str | None = None,
                      ghost_model: str | None = None, syn_pid: str | None = None):
-        """テスト用のうつつ世界＋セッションを組む。
+        """テスト用のうつつ＋セッションを組む。
 
         owner キャラ・GM/PC/Ghost の各プリセットレコードを作成し、usual_config を
         与えて ``ensure_usual_session`` で永続セッションを起こす。返り値は
@@ -1370,7 +1370,7 @@ class TestUsualScheduler:
         assert len(calls) == 1
 
     def test_disabled_world_does_not_fire(self, sqlite_store, monkeypatch):
-        """enabled=False のうつつ世界は発火しないこと。"""
+        """enabled=False のうつつは発火しないこと。"""
         _build_usual_world(sqlite_store, slots=["00:00"], enabled=False)
         calls: list[str] = []
 
@@ -1823,7 +1823,7 @@ class TestUsualVisibility:
             session_id="sess-normal", scenario_id=normal_scn.id, title="通常",
             gm_preset_id="p", synopsis_preset_id="p", engine_type="ensemble",
         )
-        # うつつ世界＋うつつセッション
+        # うつつ＋うつつセッション
         scenario = _build_usual_world(sqlite_store, slots=["10:00"])
         usual_session = svc.ensure_usual_session(sqlite_store, scenario)
 
