@@ -22,8 +22,10 @@ from backend.services.schedule.plan_parser import (
     parse_plan_lines,
 )
 from backend.services.schedule.scene_selection import (
+    DEFAULT_SCENES_PER_DAY,
     SceneSlot,
     format_scene_framing,
+    resolve_scenes_per_day,
     scene_run_key,
     scene_selection_key,
     scenes_from_entry_ids,
@@ -53,6 +55,8 @@ __all__ = [
     "parse_plan_lines",
     "place_weekly_hidden_events",
     "resolve_gm_preset",
+    "resolve_scenes_per_day",
+    "DEFAULT_SCENES_PER_DAY",
     "run_pending_sudden_events",
     "run_pending_weekly_batches",
     "run_weekly_schedule_batch",

@@ -316,10 +316,7 @@
 
             <div class="ch-field" style="margin-bottom:0">
                 <label class="ch-label" for="ghost_model">Ghost Model{{ ch_help(
-                    '<p>Chronicle（夜の棚卸し）・忘却など、会話の外で本人が記憶を扱うときに使うモデル。</p>'
-                    '<p>未設定だとそれらの処理の対象外になります。</p>'
-                    '<p>チャットで使うモデルはキャラ単位の設定を廃止しました。'
-                    '<a href="/ui/model-presets">models</a> に登録済みのモデルはすべて選べます。</p>'
+                    '最も「そのキャラらしいモデル」。システムがキャラに問い合わせるときにはこのモデルを用いる'
                 ) }}
                 </label>
                 <select id="ghost_model" name="ghost_model" class="ch-select">
@@ -477,9 +474,7 @@
                 <label class="ch-switch-row">
                     <span class="ch-switch-row__text">
                         <span class="ch-switch-row__label">生活カレンダーを有効化{{ ch_help(
-                            'ON = 実現層エントリ（週次バッチが生成）で応答性を駆動します。'
-                            'availability が二値から（占有圧・返信率・チェック間隔）へ一般化されます。'
-                            'OFF = 従来の二値 availability ＋ 手動 slots。'
+                            'ONで、週ごとの予定に沿って暮らす。OFFなら上の時間割だけで在席を決める'
                         ) }}</span>
                     </span>
                     <span class="ch-toggle">
@@ -661,12 +656,11 @@
             <div class="ch-field">
                 <label class="ch-label" for="usual_scenes_per_day">1日のシーン回数（生活カレンダー用）{{ ch_help(
                     '生活カレンダー有効時、その日の予定から、指定の回数だけうつつシーンを開始します。'
-                    '<code>0</code> = 既定（3回）。'
                 ) }}
                 </label>
                 <input type="number" id="usual_scenes_per_day" name="usual_scenes_per_day" class="ch-input"
-                    min="0" max="24" step="1"
-                    value="{{ usual_config.get('scenes_per_day', 0) }}">
+                    min="1" max="24" step="1"
+                    value="{{ usual_config.get('scenes_per_day') or default_scenes_per_day }}">
             </div>
 
             <div class="ch-field">

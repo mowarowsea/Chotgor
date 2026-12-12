@@ -1487,3 +1487,24 @@ class TestWeeklyBatchHeartbeat:
         """生活カレンダー無効キャラは対象外（発火しない）。"""
         _make_character(sqlite_store)  # living_schedule_enabled=0
         assert _check_weekly_batch_heartbeat(sqlite_store) == []
+
+
+class TestResolveScenesPerDay:
+    """resolve_scenes_per_day — 1日のシーン回数の解決。
+
+    シーン選出（main._run_due_usual_scenes・予報）と PC 統合履歴の窓の起点（pc_runner）が
+    同じ値を使うための共通関数。以前は窓の側だけ未設定を 1 と読み、選出（3）と食い違っていた。
+    """
+
+    def test_unset_and_zero_fall_back_to_default(self):
+        """未設定・0・None・空 dict はすべて既定 3。"""
+        from backend.services.schedule import DEFAULT_SCENES_PER_DAY, resolve_scenes_per_day
+        assert DEFAULT_SCENES_PER_DAY == 3
+        for cfg in (None, {}, {"scenes_per_day": 0}, {"scenes_per_day": None}, {"scenes_per_day": "x"}):
+            assert resolve_scenes_per_day(cfg) == 3
+
+    def test_explicit_value_is_kept(self):
+        """明示した回数はそのまま返る。"""
+        from backend.services.schedule import resolve_scenes_per_day
+        assert resolve_scenes_per_day({"scenes_per_day": 5}) == 5
+        assert resolve_scenes_per_day({"scenes_per_day": "2"}) == 2

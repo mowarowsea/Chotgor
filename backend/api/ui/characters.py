@@ -23,6 +23,7 @@ from backend.lib.log_context import current_log_target, new_message_id
 from backend.lib.optimistic_lock import character_fingerprint, verify
 from backend.providers.registry import PROVIDER_LABELS
 from backend.services.character_query import ask_character
+from backend.services.schedule.scene_selection import DEFAULT_SCENES_PER_DAY
 
 router = APIRouter(prefix="/ui", tags=["ui"])
 
@@ -53,6 +54,7 @@ async def new_character_form(request: Request):
             # 新規作成時はまだ うつつ 世界が存在しない（空の既定値でフォームを描画する）
             "usual_scenario": None,
             "usual_config": {},
+            "default_scenes_per_day": DEFAULT_SCENES_PER_DAY,
             # スウォッチUIの「使用中」表示用（色 → その色を選んでいるキャラ名）。
             "bubble_color_owners": _bubble_color_owners(
                 request.app.state.sqlite.list_characters()
@@ -130,6 +132,7 @@ async def edit_character_form(request: Request, character_id: str):
             "provider_labels": PROVIDER_LABELS,
             "usual_scenario": usual_scenario,
             "usual_config": usual_config,
+            "default_scenes_per_day": DEFAULT_SCENES_PER_DAY,
             # 楽観ロックの指紋（hidden で往復させ、他端末の変更の巻き戻しを検出する）
             "fingerprint": character_fingerprint(request.app.state.sqlite, character_id),
             # スウォッチUIの「使用中」表示用（色 → その色を選んでいるキャラ名）。
@@ -441,7 +444,7 @@ def _parse_usual_form(
         "enabled": bool(form.get("usual_enabled")),
         "slots": slots,
         # 生活カレンダー有効キャラの1日のシーン回数（Phase 4・§8）。手動 slots に依らず
-        # 自主設定予定からシーンを導出する際の枠数。0 は「未設定＝既定回数に委ねる」。
+        # その日の予定からシーンを選ぶ枠数。未入力・0 は既定回数（resolve_scenes_per_day）。
         "scenes_per_day": _num("usual_scenes_per_day", 0),
         "event_categories": cats,
         "event_probability": _num("usual_event_probability", 0.0),

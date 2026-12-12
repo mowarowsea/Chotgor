@@ -480,7 +480,7 @@ export default function NewSessionPicker({
                       {
                         key: "ensemble" as const,
                         label: "Standard",
-                        desc: "GMがNarrator+全NPCを演じる（既存）",
+                        desc: "GMがNarrator+全NPCを演じる",
                       },
                       {
                         key: "ensemble_pc" as const,

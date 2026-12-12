@@ -240,12 +240,12 @@ def _calendar_scenes(
     """
     if cfg is None:
         return []
-    from backend.services.schedule import select_daily_scenes
+    from backend.services.schedule import resolve_scenes_per_day, select_daily_scenes
 
     scenes: list[dict] = []
     living = bool(int(getattr(char, "living_schedule_enabled", 0) or 0))
     if living:
-        scenes_per_day = int(cfg.get("scenes_per_day") or 0) or 3
+        scenes_per_day = resolve_scenes_per_day(cfg)
         for day in days:
             for slot in select_daily_scenes(
                 entries, character_id=char.id, day=day,

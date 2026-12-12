@@ -21,6 +21,22 @@ from datetime import date, datetime, timedelta
 # 機械的なので、行動権・escrow と同じ思想で「いつ始めるか」だけを世界乱数で揺らす。
 _SCENE_JITTER_MAX_MINUTES = 45
 
+# 1日のシーン回数の既定値。未設定（0・欠落）のときに使う。
+DEFAULT_SCENES_PER_DAY = 3
+
+
+def resolve_scenes_per_day(cfg: dict | None) -> int:
+    """usual_config から1日のシーン回数を返す。未設定（0・欠落）なら既定値。
+
+    シーン選出と PC 統合履歴の窓の起点は必ずこの関数で同じ値を使う
+    （以前は窓の側だけ未設定を 1 と読み、選出と食い違っていた）。
+    """
+    try:
+        n = int((cfg or {}).get("scenes_per_day") or 0)
+    except (TypeError, ValueError):
+        n = 0
+    return n if n > 0 else DEFAULT_SCENES_PER_DAY
+
 
 @dataclass
 class SceneSlot:

@@ -33,7 +33,7 @@
   |---|---|
   | `enabled` | うつつの有効化 |
   | `slots` | 起動時刻（"HH:MM" の配列）。**生活カレンダー無効キャラのみ**使う |
-  | `scenes_per_day` | 1日のシーン回数。生活カレンダー有効キャラのシーン選出の枠数（未設定 0 → `main._DEFAULT_SCENES_PER_DAY`（= 3））と、PC 統合履歴の窓の起点（§6） |
+  | `scenes_per_day` | 1日のシーン回数。生活カレンダー有効キャラのシーン選出の枠数と、PC 統合履歴の窓の起点（§6）。未設定・0 はどちらも `resolve_scenes_per_day` で既定 3 として読む（`scene_selection.DEFAULT_SCENES_PER_DAY`）。編集画面は未設定なら 3 を表示し、最小 1 |
   | `event_categories` / `event_probability` | **突発イベントの配置専用**（`schedule/events.py`。生活カレンダー有効キャラのみ読まれる）。シーンの口火には使わない。UI 表記は「突発イベントのシード」「突発イベント発生率」（1日あたり） |
   | `max_responses_per_scene` | 1シーンの LLM 呼出回数（GM＋PC）の上限。既定 `_DEFAULT_USUAL_MAX_RESPONSES`（= 8）。旧キー `max_turns_per_scene` は読み出し時にフォールバック |
   | `gm_preset_id` / `pc_preset_id` / `synopsis_preset_id` | GM・主人公 PC・あらすじ蒸留のプリセット |
@@ -330,8 +330,6 @@
   `_build_usual_pc_assignments` の docstring（「pc_summary に不在の PC として並ぶ」）と `service.py` のコメントも古い
 - **A-28** `scene_close._SCENE_CLOSE_RE` は表記揺れも拾うが、`external_scenes` の窓起点・シーン分割は小文字
   `[scene_close]` の完全一致。揺れた表記でシーンは閉じるのに、窓の起点・シーン境界にならない
-- **A-2** `scenes_per_day` 未設定（UI 既定 0）のとき、スケジューラは 3 として選出するが PC 統合履歴の窓は N=1 になる。
-  生活カレンダー無効キャラは UI が「生活カレンダー用」と表示するため設定されにくく、§6 の窓拡張が効かない（キャラは 3 を明示）
 - **A-4** GM プロンプトの矛盾: `_USUAL_GM_STANDING`「時間飛ばし・回想・先回りは禁止」に対し、うつつは auto_advance が常時有効で、
   末尾 GM 時の「数刻後・翌朝・回想 OK」「時間飛ばし自由」も入る（`engine.py` / `prompt_builder.py`）。また「SCENE_CLOSE は
   途中に書いても無視される」と GM に告げているが、`_has_scene_close` は生出力全体を検索する（主人公が一度発話済みなら閉じる）
@@ -368,3 +366,4 @@
 - 2026-12-10 テンプレ整形。ARCHITECTURE「うつつ」節にしか無かった現仕様（不在ユーザ・reach_out・統合履歴・起動条件・日次上限の共有など）を本書へ取り込み、計画書の Phase 分け・未確定事項を本節へ畳んだ
 - 2026-12-11 統合履歴の窓の起点で、SCENE_CLOSE を行単位でなく閉じたシーン（同じ `raw_response` の連続行）単位で数えるように。非活性の枝・抑止された早すぎる閉幕を除き、表記揺れも拾う。キャラの実データで N=3 の起点が最新シーン内から3シーン前へ戻ることを確認
 - 2026-12-12 キャラ編集 UI の表記を「突発イベント」へ統一（旧「偶発イベントのカテゴリ」→「突発イベントのシード」、発生率の説明を1日あたりに訂正）
+- 2026-12-12 `scenes_per_day` 未設定時の既定 3 を、シーン選出と統合履歴の窓の起点で共通化（`resolve_scenes_per_day`。窓の側だけ N=1 になっていた既知の不整合 A-2 を解消）。編集画面は 0 を廃し最小 1・未設定なら 3 を表示

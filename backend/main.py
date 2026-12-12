@@ -390,8 +390,6 @@ def _parse_slot_time(now: datetime, slot: str) -> datetime | None:
     return now.replace(hour=h, minute=m, second=0, microsecond=0)
 
 
-# 生活カレンダー有効キャラで usual_scenes_per_day 未設定時の既定シーン回数（Phase 4・§8）
-_DEFAULT_SCENES_PER_DAY = 3
 
 
 def _slot_scene_descriptors(now: datetime, owner_id, cfg: dict) -> list[dict]:
@@ -448,6 +446,7 @@ def _schedule_scene_descriptors(
 
     from backend.services.schedule import (
         format_scene_framing,
+        resolve_scenes_per_day,
         scene_run_key,
         scene_selection_key,
         scenes_from_entry_ids,
@@ -455,7 +454,7 @@ def _schedule_scene_descriptors(
     )
 
     owner_id = owner_char.id
-    scenes_per_day = int(cfg.get("scenes_per_day") or 0) or _DEFAULT_SCENES_PER_DAY
+    scenes_per_day = resolve_scenes_per_day(cfg)
     day = now.date()
     day_start = datetime(day.year, day.month, day.day)
     day_end = day_start + timedelta(days=1)
