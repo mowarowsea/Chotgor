@@ -232,7 +232,7 @@ world_frame 注入の2箇所。
 
 日次でキャラ応答から `_SAMPLE_SIZE`（= 10）件をサンプリングし、判定LLMがルーブリック
 （OOC度・フォーマット清浄度・隠れエラー・指示逸脱）で採点する。逸脱があれば `judgement_patrol`
-アラーム＋該当応答への参照。判定プリセットは global_settings の `instruments_judge_preset_id`
+アラーム＋該当応答への参照。判定プリセットは global_settings の `instruments_judge_preset_id`（設定画面の「計器の判定モデル」）
 （未設定なら Tier 3 はスキップ。安いモデルから始める想定）。判定器は「人格なき環境」扱い
 （キャラ哲学と干渉しない）。キャラ本人の内省（修復装置）とは別物 — こちらはユーザの確信のための装置。
 
@@ -821,3 +821,4 @@ settings キーは `spontaneous_initiative_daily_cap`（既定12）／カウン�
 - 2026-12-10 テンプレ整形・棚卸し反映（Tier 1 の実条件と weekly_batch_heartbeat / scheduler_heartbeat / instrument_error・Tier 3 の judgement_patrol・メーター一覧・`intent.settled`・`born_from=collision`・封筒追記点の実態・疲労離席の実挙動を追記、既知の不整合を列挙）
 - 2026-12-11 対象がユーザの research を対人接触に数える挙動を、意図した仕様として設計判断へ記録
 - 2026-12-12 `night_batch_heartbeat` の night.forget 判定が Forget の候補ゼロ skip を停止と取り違えていたのを修正（決定ログの skip 記録を読む）
+- 2026-12-12 Tier 3 の判定プリセットを設定画面（詳細設定「計器の判定モデル」）から選べるように

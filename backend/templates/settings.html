@@ -172,7 +172,7 @@
 
             <hr class="ch-divider">
 
-            <!-- 詳細設定: コンテキストウィンドウ・自発リクエスト・Chronicle時刻・時間認識・翻訳モデル -->
+            <!-- 詳細設定: コンテキストウィンドウ・自発リクエスト・Chronicle時刻・時間認識・翻訳モデル・計器の判定モデル -->
             <details class="ch-section ch-section--collapsible">
             <summary class="ch-section__head"><h3 class="ch-section-title">詳細設定</h3></summary>
 
@@ -236,6 +236,23 @@
                     {% for preset in model_presets %}
                     <option value="{{ preset.id }}"
                             {% if settings.get('translation_preset_id') == preset.id %}selected{% endif %}>
+                        {{ preset.name }} ({{ preset.provider }}{% if preset.model_id %} / {{ preset.model_id }}{% endif %})
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <!-- 計器の判定モデル（Tier 3 判定巡回） -->
+            <div class="ch-field" style="margin-top:16px;margin-bottom:0">
+                <label class="ch-label" for="instruments_judge_preset_id">計器の判定モデル{{ ch_help(
+                    '計器の判定巡回（キャラの応答を抜き取って調べる）に使うモデル。未設定なら判定巡回をしない'
+                ) }}
+                </label>
+                <select id="instruments_judge_preset_id" name="instruments_judge_preset_id" class="ch-select">
+                    <option value="" {% if not settings.get('instruments_judge_preset_id') %}selected{% endif %}>（未設定）</option>
+                    {% for preset in model_presets %}
+                    <option value="{{ preset.id }}"
+                            {% if settings.get('instruments_judge_preset_id') == preset.id %}selected{% endif %}>
                         {{ preset.name }} ({{ preset.provider }}{% if preset.model_id %} / {{ preset.model_id }}{% endif %})
                     </option>
                     {% endfor %}

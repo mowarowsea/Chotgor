@@ -1035,6 +1035,7 @@ Ollama の思考を切る `ollama_no_think` はプリセットではなくグロ
 | `context_window_max_chronicled` | 1on1 で LLM へ渡す chronicle 済み発話の件数（0〜200、§3.1「履歴の長さ」） | `10` |
 | `spontaneous_initiative_daily_cap` | キャラ自発リクエスト（reach_out・行動権 push・発話予約）の日次上限（0〜200。0 で自発接触オフ） | `12`（`DEFAULT_DAILY_CAP`） |
 | `translation_preset_id` | 翻訳（§3.10）に使うプリセット | 空 |
+| `instruments_judge_preset_id` | 計器の判定モデル（Tier 3 判定巡回のプリセット）。空なら Tier 3 はスキップ | 空 |
 | `ollama_base_url` | Ollama の接続先 | `http://localhost:11434` |
 | `ollama_no_think` | Ollama で思考を切る | `false` |
 | `embedding_provider` / `embedding_model` / `infinity_base_url` | embedding の設定（embedding フォーム。保存すると全記憶を再インデックスする） | `infinity` / 空 / `http://localhost:7997` |
@@ -1048,7 +1049,6 @@ Ollama の思考を切る `ollama_no_think` はプリセットではなくグロ
 | `action_inquiry_daily_cap` / `action_exec_daily_cap` | 行動権の本人問い合わせ／実行の日次上限 | `6` / `3` |
 | `weekly_schedule_time` | 週次バッチ（日曜夜）の実行時刻 | `20:00` |
 | `instruments_patrol_time` | 計器巡回の実行時刻 | `05:00` |
-| `instruments_judge_preset_id` | Tier 3 判定巡回のプリセット。空なら Tier 3 はスキップ | 空 |
 | `scenario_chat_default_history_max_turns` / `scenario_chat_default_history_max_chars` | シナリオ GM の履歴窓の既定（§3.2。`history_max_turns` 未設定時・プリセットの `context_window_tokens` 未設定時） | `100` / `80000` |
 | `claude_model` | 起動時に環境変数 `CLAUDE_MODEL`（既定 `claude-sonnet-4-6`）から写される。現状読む処理は無い | — |
 
@@ -1095,7 +1095,6 @@ Ollama の思考を切る `ollama_no_think` はプリセットではなくグロ
 - **対面中の行動権**: 聖域化は「突発イベント・自主リスケ保留」だが、行動権（`_action_tick`）は対面を見ない。（キャラ編集画面の対面チェックが
   起動ガードを通らないのは意図どおり。[schedule.md](schedule.md) の設計判断）
 - **heartbeat 監視**: Tier 1 `scheduler_heartbeat` と予報の監視リストに `speech_reservation`・`debug_archive` が無い。
-- **Tier 3 判定巡回**: `instruments_judge_preset_id` を設定する UI が無く、事実上止まっている可能性がある。
 - **シナリオ履歴窓の既定値**: `scenario_chat_default_history_*` は設定 UI に無いが、コードコメント・シナリオ編集画面は「設定で変えられる」と書く。
 - **バッチ問い合わせと 1on1 の差分**: WM heat 想起のクエリ（1on1=直近数件の連結 / バッチ=呼び出し元のクエリそのまま）、記憶縮退告知が
   バッチでは出ない、`ask_character_with_tools` は長期記憶を想起しない。意図した差分か未確認。
