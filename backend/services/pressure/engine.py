@@ -92,6 +92,11 @@ _SPEECH_Q_MID = 0.75              # 穏やかな表現（MID プール）
 _SPEECH_Q_GOOD = 0.20             # 好調（GOOD プール）
 # ウォームアップ中・分位点が引けないときの絶対値（high, mid, good）
 _SPEECH_ABS_THRESHOLDS = (0.8, 0.6, 0.2)
+# 社会圧の発話閾値は分位点を使わず固定（high, mid, good）。値がすでに平常比で、
+# 「何日空いたら何を言うか」を日数で意味づけているため。分位点はその子の上位25%の日に
+# 必ず一行を出すので、2〜3日空くのが珍しくない子だと3日空きが毎回上位に入ってしまう。
+# good を 0.4 まで広げるのは、平常の約1.4倍以上の安らぎ（濃く話した翌朝など）を言葉にするため。
+_SOCIAL_SPEECH_THRESHOLDS = (0.8, 0.6, 0.4)
 
 # 圧力計算に読む封筒の窓（日）。社会圧の relief は tau 数日で消えるため十分な幅
 _EVENT_WINDOW_DAYS = 30
@@ -180,13 +185,27 @@ def _canonical_label_map(labels: set[str]) -> dict[str, str]:
     return mapping
 
 
-# 同日の接触が「濃い」ほど安らぎを底上げする頭打ち付きブースト。
-# 件数そのものを無制限に効かせるとメッセージスパムで安らぎが積み上がってしまうため、
-# _SOCIAL_RICHNESS_CAP_COUNT 件目以降は伸びを止める（会話量は反映するが青天井にはしない）。
-_SOCIAL_RICHNESS_GAIN = 0.15
-_SOCIAL_RICHNESS_CAP_COUNT = 6
+# 同日の接触が「濃い」ほど安らぎを底上げする: richness = 1 + GAIN × log(件数)。
+# 対数なので 6件と90件の日に差は出るが、メッセージスパムで安らぎが青天井には積み上がらない
+# （1件=1.0・6件≒1.45・50件≒1.98・90件≒2.12）。
+_SOCIAL_RICHNESS_GAIN = 0.25
 # 対面接触はテキストより厚く安らぐ（同じ回数でも質が違う）。
 _SOCIAL_FACE_MULT = 1.4
+# 安らぎ側の幅: 平常の HEADROOM 倍の安らぎで社会圧 0.0。
+_SOCIAL_HEADROOM = 3.0
+# 人恋しい側の幅（ratio の自然対数）。安らぎ側より広く取り、無接触の1日ごとに
+# 0.5 / (tau × LONELY_SPAN) ずつ上がる。tau=2.5 で +0.04/日 —
+# 「3〜4日ぶりの連絡で気づく(0.6)」「空白7日でしばらく連絡ないな(0.8未満)」の体感に合わせた値。
+_SOCIAL_LONELY_SPAN = 5.0
+# 平常の1日あたり安らぎを測る観測窓（日）と、信頼して測れる最小日数。
+_SOCIAL_BASELINE_WINDOW_DAYS = 30
+_SOCIAL_BASELINE_MIN_DAYS = 7
+# コールドスタート時の平常の1日あたり安らぎ（本命と2日に1件話す程度）。
+_SOCIAL_DEFAULT_DAILY_RELIEF = 0.5
+# 平常の下限。めったに人と会わない子で平常が極端に小さくならない安全弁（≒10日に1回の満額接触）。
+_SOCIAL_MIN_DAILY_RELIEF = 0.1
+# relief の下限。log(0) の発散を防ぐ（この値なら社会圧は上限クランプに届く）。
+_SOCIAL_MIN_RELIEF = 1e-6
 
 
 def compute_social(
@@ -197,33 +216,23 @@ def compute_social(
     self_name: str | None = None,
     top_weight: float | None = None,
 ) -> float:
-    """社会圧 — 「人と関わっていない」の物理量を計算する。
+    """社会圧 — 「人と関わっていない」の物理量を、キャラ自身の平常の安らぎとの比で測る。
 
-    対人イベントの安らぎ（relief）が時間とともに指数減衰し、
-    残りの安らぎが少ないほど圧が高い:
+        c(相手,日) = w_eff(相手) × richness(相手,日) × face_mult(相手,日)
+        relief     = Σ c × exp(-経過日数 / tau_days)
+        平常relief = 平常の1日あたり安らぎ × 1/(1-exp(-1/tau_days))
+        社会圧     = 0.5 - 0.5 × log(relief / 平常relief) / L
+                     L = log(_SOCIAL_HEADROOM)（安らぎ側）／ _SOCIAL_LONELY_SPAN（人恋しい側）
 
-        relief = Σ_(相手,日) w_eff(相手) × richness(相手,日) × face_mult(相手,日)
-                   × exp(-経過日数 / tau_days)
-        社会圧 = clamp(1 - relief, 0, 1)
-
-    同じ相手との同日の接触は日単位で集約するが、二値（会った/会っていない）には
-    しない。件数が多い日ほど richness が頭打ち付きで安らぎを底上げし
-    （_SOCIAL_RICHNESS_CAP_COUNT 件で頭打ち）、対面接触があった日は
-    _SOCIAL_FACE_MULT 倍テキストより厚く安らぐ。一言挨拶の日と、対面で
-    しっかり話した日を同じ扱いにしないための調整（メッセージ数を無制限に
-    効かせるわけではない）。
+    平常どおり会えている＝0.5。かつての `clamp(1 - relief)` は relief が 1 を超えた分を
+    捨てるため、よく話す子ほど 0 に張り付いた（キャラの実測で109日中108日が 0.000）。
+    平常比にすると、たくさん話す子ほど同じ空白で大きく振れる（慣れ）。人恋しい側の幅を
+    広く取るのは、空白2〜3日で強い一行が出ないようにするため（docs/spec/aliveness.md §4.1）。
 
     相手別重み: w_eff = 関係の重み^gamma ÷ (そのキャラの最も厚い関係の重み^gamma)、
-    gamma = 1 + 3×体質の鋭さ。鋭さ 0（誰でもいい派）なら軽い関係でもそのまま
-    安らぎになるが、鋭さ 1（特定の人じゃないと駄目派）では本命との差が開き、
-    軽い関係ではほとんど安らがなくなる。
-
-    **最も厚い関係で正規化する**のは、鋭さに「どれだけ安らぐか」の総量まで
-    削らせないため。冪乗の生値を使うと、鋭い体質のキャラは本命と会っていても
-    安らげない（実測: sharpness=0.9・本命の重み0.45 で 0.45^3.7 = 0.052 まで潰れ、
-    毎日会話していても社会圧が 0.6 台に張り付いた）。冪乗の生値は「関係の重みが
-    0.9 前後ある」ことを暗黙の前提にしていたが、WM スレッドの importance は
-    そのスケールで運用されていない。鋭さが決めるのは**誰と安らぐかの選択性**だけにする。
+    gamma = 1 + 3×体質の鋭さ。**最も厚い関係で正規化する**のは、鋭さに「どれだけ安らぐか」の
+    総量まで削らせないため（冪乗の生値だと sharpness=0.9・本命の重み0.45 で 0.052 まで潰れた）。
+    鋭さが決めるのは**誰と安らぐかの選択性**だけ。
 
     Args:
         events: タイムライン封筒（時系列昇順）。
@@ -262,6 +271,8 @@ def compute_social(
             bucket["at"] = ev.occurred_at
         if getattr(ev, "modality", None) == "face":
             bucket["face"] = True
+    if not contacts:
+        return 1.0
 
     # 最も厚い関係を分母に置く（鋭さは選択性だけを決め、総量は削らない）
     raw_weights = {
@@ -274,14 +285,48 @@ def compute_social(
         top = max(raw_weights.values(), default=0.0)
 
     relief = 0.0
-    for (partner, _date), info in contacts.items():
+    daily: dict = {}  # 日付 → その日に得た安らぎ（平常の算出用）
+    for (partner, day), info in contacts.items():
         w_eff = min(1.0, raw_weights[partner] / top) if top > 0 else 0.0
-        richness = 1.0 + _SOCIAL_RICHNESS_GAIN * (
-            min(info["count"], _SOCIAL_RICHNESS_CAP_COUNT) - 1
-        )
+        richness = 1.0 + _SOCIAL_RICHNESS_GAIN * math.log(info["count"])
         face_mult = _SOCIAL_FACE_MULT if info["face"] else 1.0
-        relief += w_eff * richness * face_mult * math.exp(-_days_between(now, info["at"]) / tau)
-    return max(0.0, min(1.0, 1.0 - relief))
+        c = w_eff * richness * face_mult
+        daily[day] = daily.get(day, 0.0) + c
+        relief += c * math.exp(-_days_between(now, info["at"]) / tau)
+
+    steady = 1.0 / (1.0 - math.exp(-1.0 / tau))
+    base = _baseline_daily_relief(events, daily, now) * steady
+    ratio = max(relief, _SOCIAL_MIN_RELIEF) / base
+    span = math.log(_SOCIAL_HEADROOM) if ratio >= 1.0 else _SOCIAL_LONELY_SPAN
+    return max(0.0, min(1.0, 0.5 - 0.5 * math.log(ratio) / span))
+
+
+def _baseline_daily_relief(events: list, daily: dict, now: datetime) -> float:
+    """平常の1日あたり安らぎを導く（社会圧の平常比の分母）。
+
+    当日を除く観測窓の安らぎの合計を、封筒の最古の日から昨日までの日数で割る。
+    分母は**接触の有無に関係なく封筒の日数**（接触ゼロの日も含める）— 接触のあった日だけで
+    割ると、たまにしか会わない子の平常が「会った日の濃さ」に跳ね上がるため。
+
+    Args:
+        events: タイムライン封筒（観測窓の起点を決めるため全種類を見る）。
+        daily: 日付 → その日に得た安らぎ。
+        now: 基準時刻。
+    """
+    today = now.date()
+    dates = [
+        ev.occurred_at.date() for ev in events
+        if ev.occurred_at.date() < today
+        and _days_between(now, ev.occurred_at) <= _SOCIAL_BASELINE_WINDOW_DAYS
+    ]
+    if not dates:
+        return _SOCIAL_DEFAULT_DAILY_RELIEF
+    oldest = min(dates)
+    span_days = (today - oldest).days
+    if span_days < _SOCIAL_BASELINE_MIN_DAYS:
+        return _SOCIAL_DEFAULT_DAILY_RELIEF
+    total = sum(v for d, v in daily.items() if oldest <= d < today)
+    return max(_SOCIAL_MIN_DAILY_RELIEF, total / span_days)
 
 
 def _event_kinds(events: list, canon: dict) -> set:
@@ -661,8 +706,10 @@ def compute_speech_thresholds(sqlite, character_id: str, now: datetime | None = 
         character_id: 対象キャラクター ID。
         now: 基準時刻。None なら現在時刻。
 
+    社会圧は対象外（固定閾値 `_SOCIAL_SPEECH_THRESHOLDS`）。
+
     Returns:
-        {"body"/"social"/"boredom": (high, mid, good)}。
+        {"body"/"boredom": (high, mid, good)}。
         キーが無い圧は絶対値閾値へフォールバックする（ウォームアップ中・分布が平坦・
         メーター読み出しに失敗したとき）。
     """
@@ -671,7 +718,7 @@ def compute_speech_thresholds(sqlite, character_id: str, now: datetime | None = 
     now = now or datetime.now()
     since = max(now - timedelta(days=_SPEECH_WINDOW_DAYS), _FORMULA_EPOCH)
     thresholds: dict = {}
-    for name in ("body", "social", "boredom"):
+    for name in ("body", "boredom"):  # 社会圧は固定閾値（_SOCIAL_SPEECH_THRESHOLDS）
         try:
             rows = sqlite.list_meter_snapshots(
                 meter_id=f"pressure_{name}", character_id=character_id, since=since,
@@ -718,6 +765,7 @@ def pressure_plain_lines(pressures: dict, thresholds: dict | None = None) -> lis
         pressures: compute_pressures の戻り値。
         thresholds: compute_speech_thresholds の戻り値。省略・キー欠落時はその圧に
             絶対値閾値を使う（ウォームアップ中・分布が平坦なときの縮退）。
+            社会圧はこの引数を見ず、常に固定閾値を使う。
 
     Returns:
         淡白な一行のリスト（全部ニュートラルなら空リスト）。
@@ -730,7 +778,10 @@ def pressure_plain_lines(pressures: dict, thresholds: dict | None = None) -> lis
     }
     lines: list[str] = []
     for name in ("body", "social", "boredom"):
-        th = thresholds.get(name, _SPEECH_ABS_THRESHOLDS)
+        if name == "social":
+            th = _SOCIAL_SPEECH_THRESHOLDS
+        else:
+            th = thresholds.get(name, _SPEECH_ABS_THRESHOLDS)
         line = _pick_line(pressures.get(name, 0.0), th, *pools[name])
         if line:
             lines.append(line)

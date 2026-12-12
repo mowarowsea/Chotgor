@@ -281,8 +281,8 @@ async def prepare_context(
         sqlite_store = getattr(memory_manager, "sqlite", None)
         if sqlite_store is not None and request.character_id:
             pressures = compute_pressures(sqlite_store, request.character_id)
-            # 発話閾値はキャラ自身の分布の分位点から取る（絶対値だと定式化を変える
-            # たびに言いすぎ／言わなすぎへ倒れる。§4.1「表現」）
+            # 体調圧・退屈圧の発話閾値はキャラ自身の分布の分位点から取る（絶対値だと
+            # 定式化を変えるたびに言いすぎ／言わなすぎへ倒れる）。社会圧は固定閾値（§4.1「表現」）
             thresholds = compute_speech_thresholds(sqlite_store, request.character_id)
             motive_lines = pressure_plain_lines(pressures, thresholds)
             # 意図は active 全件ではなく**意図圧の上位 N 件**だけ載せる（めぐり §5.3）。

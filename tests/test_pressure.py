@@ -99,8 +99,18 @@ class TestSocialPressure:
     """社会圧の計算を検証するテストクラス。
 
     接触なし→最大、直近接触→低下、経過で単調増加、体質の鋭さと関係の重みで
-    減衰量が変わること、同日の接触件数・対面かどうかが頭打ち付きで安らぎに
-    反映されることを確認する。
+    減衰量が変わること、同日の接触件数（対数）・対面かどうかが安らぎに反映される
+    ことを確認する。
+
+    社会圧は**キャラ自身の平常の安らぎとの比**で測る（平常=0.5）。かつての
+    `clamp(1 - relief)` は relief が1を超えた分を捨てるため、よく話す子ほど 0 に
+    張り付いた。平常比になったことで守るべき性質は次のとおり:
+
+    - 毎日同じように話していれば 0.5 前後（張り付かない）
+    - 普段どおりの状態から無接触が続くと日ごとに上がる。人恋しい側は緩やかで、
+      3〜4日で 0.6（穏やかな一行）・約10日で 0.8（強い一行）に届く
+    - たくさん話す子ほど平常が高く、同じ接触でも安らぎが相対的に小さい（慣れ）
+    - 封筒が7日分に満たない間はコールドスタートの平常で計算する
     """
 
     def test_no_contact_is_max(self):
@@ -118,19 +128,17 @@ class TestSocialPressure:
         assert fresh < stale < old
 
     def test_same_day_messages_give_diminishing_boost(self):
-        """同日の発言が多いほど安らぐが、頭打ちがありスパムで無限には積み上がらない。"""
+        """同日の発言が多いほど安らぐが、対数なのでスパムで無限には積み上がらない。"""
         profile = merge_profile(None)
         w = lambda p: 0.8  # noqa: E731
-        # 3日前の接触で見る。当日だと本命との接触は満額安らいで social=0 に飽和し、
-        # 件数の差が見えなくなるため（本命正規化の帰結）
         one = compute_social([_chat_event(3.0)], _NOW, profile, w)
-        few = compute_social([_chat_event(3.0) for _ in range(3)], _NOW, profile, w)
-        many = compute_social([_chat_event(3.0) for _ in range(10)], _NOW, profile, w)
-        capped = compute_social([_chat_event(3.0) for _ in range(6)], _NOW, profile, w)
-        # 発言が多い日ほど安らぎが増え、圧は下がる
-        assert many < few < one
-        # ただし上限件数（6件）を超えると頭打ちで同じ結果になる
-        assert abs(many - capped) < 1e-9
+        six = compute_social([_chat_event(3.0) for _ in range(6)], _NOW, profile, w)
+        sixty = compute_social([_chat_event(3.0) for _ in range(60)], _NOW, profile, w)
+        spam = compute_social([_chat_event(3.0) for _ in range(600)], _NOW, profile, w)
+        # 発言が多い日ほど安らぎが増え、圧は下がる（6件で頭打ちにはならない）
+        assert spam < sixty < six < one
+        # ただし3日前の1日分は、600件送っても平常以上には安らがない
+        assert spam > 0.5
 
     def test_face_to_face_relieves_more_than_text(self):
         """同じ回数の接触でも、対面がある日はテキストのみの日より安らぐ。"""
@@ -159,7 +167,7 @@ class TestSocialPressure:
         p_sharp = compute_social(events, _NOW, sharp, light, top_weight=0.9)
         # 誰でもいい派は通りすがりでも安らぐが、特定の人派はほぼ安らがない
         assert p_soft < p_sharp
-        assert p_sharp > 0.95
+        assert p_sharp > 0.9
 
     def test_heavy_relation_relieves_even_sharp(self):
         """鋭い体質でも、厚い関係（重み大）の接触は安らぎになる。"""
@@ -168,7 +176,63 @@ class TestSocialPressure:
         )]
         sharp = merge_profile({"social": {"sharpness": 1.0}})
         p = compute_social(events, _NOW, sharp, lambda p: 0.9)
-        assert p < 0.5
+        assert p < 0.6
+
+    @staticmethod
+    def _steady_events(days: int, per_day: int, until_days_ago: int = 0):
+        """毎日 per_day 件ずつユーザと話してきた封筒を作る（until_days_ago 日前まで）。"""
+        events = []
+        for d in range(days, until_days_ago - 1, -1):
+            events.extend(_events_on_day(d, per_day))
+        return events
+
+    def test_steady_contact_sits_near_middle(self):
+        """毎日同じように話していれば、0 に張り付かず平常付近（0.5前後）にいる。"""
+        profile = merge_profile(None)
+        p = compute_social(self._steady_events(29, 20), _NOW, profile, lambda p: 0.8)
+        assert 0.4 <= p <= 0.6
+
+    def test_silence_rises_gradually(self):
+        """普段どおりの状態から無接触が続くと、日ごとに緩やかに上がる。
+
+        合意した体感: 3〜4日ぶりの連絡で「そういえば」と気づく（0.6前後）、
+        空白1週間でも強い一行（0.8）にはまだ届かない、10日を超えると届く。
+        """
+        profile = merge_profile(None)
+        w = lambda p: 0.8  # noqa: E731
+
+        def after_gap(days):
+            return compute_social(
+                self._steady_events(29, 20, until_days_ago=days), _NOW, profile, w,
+            )
+
+        two, four, seven, twelve = after_gap(2), after_gap(4), after_gap(7), after_gap(12)
+        assert two < four < seven < twelve
+        assert two < 0.6
+        assert 0.6 <= four < 0.8
+        assert seven < 0.8
+        assert twelve >= 0.8
+
+    def test_heavy_talker_habituates(self):
+        """たくさん話す子ほど平常が高く、同じ接触でも安らぎが相対的に小さい（慣れ）。"""
+        profile = merge_profile(None)
+        w = lambda p: 0.8  # noqa: E731
+        # 直近3日は双方とも同じ（1日1件）。違うのはそれ以前の平常
+        recent = [ev for d in (2, 1, 0) for ev in _events_on_day(d, 1)]
+        light = self._steady_events(29, 1, until_days_ago=3) + recent
+        heavy = []
+        for d in range(29, 2, -1):
+            heavy.extend(_events_on_day(d, 1))
+            heavy.extend(_FakeEvent("chat.message", ev.occurred_at, actor="user", modality="face")
+                         for ev in _events_on_day(d, 50))
+        heavy += recent
+        assert compute_social(heavy, _NOW, profile, w) > compute_social(light, _NOW, profile, w)
+
+    def test_cold_start_uses_default_baseline(self):
+        """封筒が7日分に満たない新しいキャラでも、平常の既定値で計算できる。"""
+        profile = merge_profile(None)
+        p = compute_social([_chat_event(0.05)], _NOW, profile, lambda p: 0.8)
+        assert 0.0 < p < 0.6
 
 
 class TestPartnerIdentification:
@@ -230,7 +294,7 @@ class TestPartnerIdentification:
         weights = {"田中ひろこ": 0.9}
         sharp = merge_profile({"social": {"sharpness": 1.0}})
         p = compute_social(events, _NOW, sharp, lambda t: weights.get(t, 0.05))
-        assert p < 0.5
+        assert p < 0.6
 
 
 class TestBoredomPressure:
@@ -471,7 +535,7 @@ class TestPlainLines:
 
     def test_neutral_pressures_say_nothing(self):
         """全部ニュートラル（中間域）なら何も言わない（沈黙も情報）。"""
-        assert pressure_plain_lines({"social": 0.4, "boredom": 0.3, "body": 0.5}) == []
+        assert pressure_plain_lines({"social": 0.5, "boredom": 0.3, "body": 0.5}) == []
 
     def test_high_pressures_reported_plainly(self):
         """閾値超えの圧だけが淡白に言語化される。"""
@@ -479,6 +543,21 @@ class TestPlainLines:
         assert any(line in _BODY_HIGH_LINES for line in lines)
         assert any(line in _SOCIAL_MID_LINES for line in lines)
         assert not any(line in _BOREDOM_HIGH_LINES or line in _BOREDOM_MID_LINES for line in lines)
+
+    def test_social_uses_fixed_thresholds(self):
+        """社会圧は分位点を使わず固定閾値（0.8 / 0.6 / 0.4）で言う。
+
+        値がすでに平常比で、「何日空いたら何を言うか」を日数で意味づけているため。
+        分位点の閾値を渡しても社会圧には効かない。
+        """
+        quantile = {"social": (0.3, 0.2, 0.1)}
+        assert pressure_plain_lines({"social": 0.5, "boredom": 0.3, "body": 0.5}, quantile) == []
+        assert pressure_plain_lines(
+            {"social": 0.35, "boredom": 0.3, "body": 0.5}, quantile,
+        )[0] in _SOCIAL_GOOD_LINES
+        assert pressure_plain_lines(
+            {"social": 0.65, "boredom": 0.3, "body": 0.5}, quantile,
+        )[0] in _SOCIAL_MID_LINES
 
     def test_good_pressures_reported_plainly(self):
         """きわめて低圧（好調）のときも一行報告される。"""
@@ -506,12 +585,12 @@ class TestSpeechThresholds:
 
     @staticmethod
     def _neutral(**overrides):
-        """全圧を絶対値閾値の沈黙域(0.4)に置き、指定した圧だけ差し替えるヘルパ。
+        """全圧を沈黙域(0.5)に置き、指定した圧だけ差し替えるヘルパ。
 
         1つの圧だけを dict に入れると、残りの圧が 0.0 として「好調」と判定され、
         検証したい圧以外の一行が混ざる。
         """
-        p = {"body": 0.4, "social": 0.4, "boredom": 0.4}
+        p = {"body": 0.5, "social": 0.5, "boredom": 0.5}
         p.update(overrides)
         return p
 
@@ -552,17 +631,17 @@ class TestSpeechThresholds:
     def test_flat_extreme_distribution_still_speaks(self, sqlite_store):
         """端に張り付いた圧は、平坦でもその事実を言う。
 
-        毎日会えていて社会圧がゼロ、のような状態を黙らせると情報が落ちる。
+        ずっと体調が良くて体調圧がゼロ付近、のような状態を黙らせると情報が落ちる。
         平坦ガードが「黙る」ではなく「絶対値へ戻す」である理由。
         """
         char_id, _ = _make_character(sqlite_store)
         self._seed_meters(
-            sqlite_store, char_id, "pressure_social", [0.0 + (i % 3) * 0.005 for i in range(30)]
+            sqlite_store, char_id, "pressure_body", [0.0 + (i % 3) * 0.005 for i in range(30)]
         )
         th = compute_speech_thresholds(sqlite_store, char_id, now=self._NOW_AFTER_EPOCH)
-        assert "social" not in th
-        lines = pressure_plain_lines(self._neutral(social=0.0), th)
-        assert len(lines) == 1 and lines[0] in _SOCIAL_GOOD_LINES
+        assert "body" not in th
+        lines = pressure_plain_lines(self._neutral(body=0.0), th)
+        assert len(lines) == 1 and lines[0] in _BODY_GOOD_LINES
 
     def test_warmup_falls_back_to_absolute(self, sqlite_store):
         """履歴が足りない間は絶対値閾値へフォールバックする。"""
@@ -614,9 +693,15 @@ class TestComputePressuresIntegration:
         sqlite_store.create_chat_message(
             message_id=str(uuid.uuid4()), session_id=sid, role="user", content="やあ",
         )
-        p = compute_pressures(sqlite_store, char_id)
-        # 直近接触＋厚い関係 → 社会圧は大きく下がる
-        assert p["social"] < 0.6
+        thick_only = compute_pressures(sqlite_store, char_id)["social"]
+        assert thick_only < 1.0
+        # もっと厚い関係が別にあると、ユーザは最厚でなくなり同じ接触の安らぎが減る
+        sqlite_store.add_working_memory_thread(
+            thread_id=str(uuid.uuid4()), character_id=char_id,
+            type="relation", summary="別の人との関係", importance=1.0,
+            relation_target="別の人",
+        )
+        assert compute_pressures(sqlite_store, char_id)["social"] > thick_only
 
     def test_record_pressure_meters(self, sqlite_store):
         """日次スナップショットが3変数×キャラ数ぶん記録される。"""
