@@ -4,8 +4,9 @@
 LocalLauncher のハブ（`POST /api/hub/notify`）へ通知を渡す薄い層。
 
 届け先と見た目はハブが決める。スマホの ntfy のどのトピックへ送るか・PC にトーストを
-出すかは LocalLauncher の config.yaml（`chotgor-back` の `notify`）、頭に付く
-「Chotgor」とアイコンはハブが付ける。ここが渡すのは中身（誰がどこで発話したか）だけ。
+出すかは LocalLauncher の config.yaml（`chotgor-back` の `notify`）、アプリ名とアイコンは
+ハブが決める（スマホの専用トピックでは購読名「Chotgor」が名前の代わりになる）。
+ここが渡すのは中身（誰がどこで発話したか）だけ。
 
 設計方針:
 - **ベストエフォート**。通知の失敗はチャット本流を絶対に止めない（例外は握り潰す）。
@@ -66,7 +67,7 @@ def notify_character_spoke(character_name: str, *, source: str) -> None:
         return
     payload = {
         "source": SOURCE,
-        # 「Chotgor」はハブが頭に付ける（自分で書くと二重になる）
+        # 「Chotgor」は書かない。名前の出し方はハブが決める（書くとスマホで二重になる）
         "title": f"{character_name}が発話（{source}）",
         "emoji": "💬",
         # 押したらチャット画面を開く。ハブが名簿の公開 URL を基準に絶対 URL にする
