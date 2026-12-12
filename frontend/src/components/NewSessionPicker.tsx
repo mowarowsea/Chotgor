@@ -52,7 +52,7 @@ interface Props {
 }
 
 /** PC枠 1 件の編集用 state。シナリオ側の PcSlot 1 件に対し
- *  「ユーザ／AI キャラ」と AI キャラ詳細を持つ。 */
+ *  「ユーザ／キャラ」とキャラ詳細を持つ。 */
 interface PcAssignmentDraft {
   slotId: string;
   slotName: string;
@@ -195,7 +195,7 @@ export default function NewSessionPicker({
       slots.map((s, idx) => ({
         slotId: s.slot_id,
         slotName: s.name,
-        // 慣例として 1 枠目はユーザ、それ以外は AI キャラを既定にする
+        // 慣例として 1 枠目はユーザ、それ以外はキャラを既定にする
         playerType: idx === 0 ? "user" : "character",
         characterId: "",
         presetId: "",
@@ -203,7 +203,7 @@ export default function NewSessionPicker({
     );
   }, [scId, templates]);
 
-  /** PC枠割当てを API 形式に変換する。AI キャラ枠は character_id が必須。 */
+  /** PC枠割当てを API 形式に変換する。キャラ枠は character_id が必須。 */
   const validPcAssignments = useMemo<PcAssignment[]>(
     () =>
       scPcAssignments.map((pc) => {
@@ -220,7 +220,7 @@ export default function NewSessionPicker({
     [scPcAssignments],
   );
 
-  /** PC枠の充足判定: 全枠が割当て済みで、AI キャラ枠は character_id が埋まっていること。 */
+  /** PC枠の充足判定: 全枠が割当て済みで、キャラ枠は character_id が埋まっていること。 */
   const pcAssignmentsComplete =
     scPcAssignments.length > 0 &&
     scPcAssignments.every(
@@ -574,7 +574,7 @@ export default function NewSessionPicker({
                                   }
                                   className="accent-ch-accent"
                                 />
-                                AI キャラが演じる
+                                キャラが演じる
                               </label>
                             </div>
                             {pc.playerType === "character" && (

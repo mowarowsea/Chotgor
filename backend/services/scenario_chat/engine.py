@@ -41,7 +41,7 @@ DEFAULT_DICE_POOL_SPEC: dict[str, int] = {"d6": 10}
 
 # GM（語り手／世界）側として扱う話者タイプ。これら以外（pc / user / character 等）の
 # 発話は「プレイヤーの入力」として GM への応答対象になる
-# （GM から見れば、はる等の AI キャラの発話もユーザ発話も等しく『プレイヤーの入力』）。
+# （GM から見れば、はる等のキャラの発話もユーザ発話も等しく『プレイヤーの入力』）。
 _GM_SPEAKER_TYPES = {"narrator", "npc"}
 
 
@@ -281,7 +281,7 @@ class EnsembleEngine:
             settings: グローバル設定辞書（API キー等）。
             gm_preset_id: GM が使う LLM プリセット ID（ScenarioSession.gm_preset_id）。
             auto_advance: True なら「ユーザは無言で続きを促す」モード。ただし履歴末尾に
-                          非GM発話（はる等の AI キャラ／ユーザ）が残っていれば、それを
+                          非GM発話（はる等のキャラ／ユーザ）が残っていれば、それを
                           今回のリクエスト本文へ昇格して GM に応答させる（無言扱いを解除）。
                           末尾の実発話が GM の場合のみ、無言で続きを促す OOC を注入する。
             synopsis_auto: セッションの自動あらすじ（メイン）。GM への system prompt に挿入される。
@@ -309,7 +309,7 @@ class EnsembleEngine:
         sliced = slice_history(history, max_turns=max_turns, max_chars=max_chars)
 
         # 1b. GM への「今回のリクエスト本文」を決める。
-        #   原則として、直前の非GM発話（はる等の AI キャラ／ユーザ）を入力とする。
+        #   原則として、直前の非GM発話（はる等のキャラ／ユーザ）を入力とする。
         #   GM から見れば、ユーザ発話も非GMキャラの発話も等しく「プレイヤーの入力」であり、
         #   GM はそれに応答する側（=キャラもユーザも区別なく扱う）。
         #   末尾の実発話が GM（narrator/npc）＝ユーザが GM 直後に無言スキップした場合のみ

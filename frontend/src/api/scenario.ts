@@ -26,7 +26,7 @@ export interface ScenarioTemplate {
   updated_at: string;
 }
 
-/** シナリオに紐づく PC枠。AI キャラまたはユーザのどちらが演じるかは
+/** シナリオに紐づく PC枠。キャラまたはユーザのどちらが演じるかは
  *  セッション側で割り当てる（`ScenarioSession.pc_assignments`）。 */
 export interface PcSlot {
   slot_id: string;
@@ -36,10 +36,10 @@ export interface PcSlot {
   image_data?: string | null;
 }
 
-/** セッション側の PC枠割当て。slot_id ごとに「ユーザ／AI キャラが演じる」を選ぶ。
+/** セッション側の PC枠割当て。slot_id ごとに「ユーザ／キャラが演じる」を選ぶ。
  *
  *  - player_type="user": そのスロットをユーザ本人が担当する。
- *  - player_type="character": Chotgor の AI キャラが担当する。character_id 必須、
+ *  - player_type="character": Chotgor のキャラが担当する。character_id 必須、
  *    preset_id 推奨（未指定ならキャラの ghost_model がフォールバック）。
  */
 export interface PcAssignment {
@@ -83,7 +83,7 @@ export interface ScenarioSession {
    */
   synopsis_preset_id: string;
   /** PC 配役一覧（engine_type="ensemble_pc" のみ。ensemble では空配列）。
-   *  形式は新仕様: 各エントリはシナリオの pc_slots[slot_id] を「ユーザ／AI キャラ」に
+   *  形式は新仕様: 各エントリはシナリオの pc_slots[slot_id] を「ユーザ／キャラ」に
    *  割り当てる。 */
   pc_assignments: PcAssignment[];
   created_at: string;

@@ -401,7 +401,7 @@ function ScenarioChatViewInner({
   const inputPlaceholder = `${userPlaceholder} として発話`;
 
   /**
-   * 宛先トグルの候補（PCモードのみ）。AI キャラ枠の名前 + "ALL" を循環する。
+   * 宛先トグルの候補（PCモードのみ）。キャラ枠の名前 + "ALL" を循環する。
    * ユーザ枠は自分自身宛になるため候補から除外する。
    */
   const mentionOptions =

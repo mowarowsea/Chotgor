@@ -71,9 +71,6 @@
             <h2 class="ch-chapter__title">inner <small>— 人格と物語</small></h2>
         </div>
 
-        {% if character %}
-        <p class="ch-autosave-note">変更は自動的に保存される（保存ボタンは要らない）。</p>
-        {% endif %}
 
         {# ── identity ・ 自我 ── #}
         <details class="ch-section ch-section--collapsible">
@@ -176,7 +173,7 @@
         <details class="ch-section ch-section--collapsible">
             <summary class="ch-section__head">
                 <h3 class="ch-section-title">user <small>・ 対話する相手</small>{{ ch_help(
-                    'このキャラから見たユーザの人物像。1on1・うつつ・全バッチ処理（記憶想起・棚卸し等）'
+                    'このキャラから見たユーザの人物像。1on1・うつつ・全バッチ処理（記憶想起・Chronicle 等）'
                     'のシステムプロンプトに共通で注入されます。'
                 ) }}</h3>
             </summary>
@@ -198,13 +195,13 @@
             </div>
             {# ── ユーザの周知メモ ── #}
             {# キャラが普段、周囲（NPC・知人）にユーザのことをどう伝えているかを本人の言葉で書き下ろす。
-               うつつ世界の GM プロンプトに「不在の関係者」ブロックとして流し込まれ、NPC の自発的言及度を
+               うつつの GM プロンプトに「不在の関係者」ブロックとして流し込まれ、NPC の自発的言及度を
                本人の流儀で制御する。空欄なら完全秘匿（NPC は触れない）。
                「キャラに聞く」ボタンで本人に問い合わせ、返答を下書きとしてここに流し込める。 #}
             <div class="ch-field" style="margin-bottom:0">
                 <label class="ch-label" for="user_visibility_note">ユーザの周知メモ{{ ch_help(
                     '<p>キャラが普段、周囲（NPC・知人）にユーザのことをどう伝えているかを、'
-                    'キャラ本人の言葉で書きます。うつつ世界の GM プロンプトに流し込まれ、'
+                    'キャラ本人の言葉で書きます。うつつの GM プロンプトに流し込まれ、'
                     'NPC がどこまで自発的に触れるかを本人の流儀で制御します。</p>'
                     '<p>空欄なら完全秘匿（うつつで NPC は触れません）。'
                     '「キャラに聞く」で本人に問い合わせ、返答を下書きとして流し込めます。</p>'
@@ -308,10 +305,10 @@
             <h2 class="ch-chapter__title">engine <small>— 動かす仕組み</small></h2>
         </div>
 
-        {# ── ghost ・ 記憶処理のモデル ── #}
+        {# ── ghost ・ そのキャラらしいモデル ── #}
         <details class="ch-section ch-section--collapsible">
             <summary class="ch-section__head">
-                <h3 class="ch-section-title">ghost <small>・ 記憶処理のモデル</small></h3>
+                <h3 class="ch-section-title">ghost <small>・ そのキャラらしいモデル</small></h3>
             </summary>
 
             <div class="ch-field" style="margin-bottom:0">
@@ -590,15 +587,12 @@
         {# ── 生活世界（Usual Days）── 主人公（このキャラ）の無人生活モード。owner 付きシナリオとして保存される ── #}
         <details class="ch-section ch-section--collapsible">
             <summary class="ch-section__head">
-                <h3 class="ch-section-title">usual <small>・ 生活世界</small>{{ ch_help(
+                <h3 class="ch-section-title">usual <small>・ 基本設定</small>{{ ch_help(
                     'ユーザ不在のあいだ、このキャラが自律的に「生活」し続ける裏の世界。'
                     '世界（時間・場・出来事）は GM が与え、何を経験し何を選ぶかはキャラが決めます。'
                     'ここで得た体験は <code>origin="usual"</code> の記憶として残ります。'
                 ) }}</h3>
             </summary>
-            {% if character %}
-            <p class="ch-autosave-note" style="margin:0 0 12px">変更は自動的に保存される（保存ボタンは要らない）。</p>
-            {% endif %}
 
             <div class="ch-field">
                 <label class="ch-switch-row" style="border:none;padding:0">

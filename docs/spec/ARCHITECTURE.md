@@ -718,7 +718,7 @@ main.py うつつ tick（毎分スケジューラ usual_days。冪等キーは�
 - **うつつ PC へ渡す履歴**: 同じ世界軸の直近シーン全部（うつつの日常・ユーザとの 1on1 テキスト・対面・TRPG）を
   `external_scenes.py` が単一 user メッセージに整形して渡す。ユーザとの 1on1 発話も含む（預かり中の未配達発話は除く）。
   シーン境界は XML 風タグで包むだけで、「ハレ／ケ」のようなフレーミングは加えない。
-- **データ**: `scenarios.owner_character_id`（うつつ世界の所有者）＋ `scenarios.usual_config`（JSON:
+- **データ**: `scenarios.owner_character_id`（うつつの所有者）＋ `scenarios.usual_config`（JSON:
   enabled / slots / scenes_per_day / event_categories / event_probability / max_responses_per_scene（1シーンの LLM 呼出回数上限、既定 8。
   旧キー名 max_turns_per_scene も読む）/ gm・pc・synopsis_preset_id）。`synopsis_preset_id` は空なら GM プリセットへ
   フォールバックする（蒸留はシーン完走ごとに走るので、GM と別の軽いモデルを選べる）。
@@ -1014,7 +1014,7 @@ Ollama の思考を切る `ollama_no_think` はプリセットではなくグロ
 
 **モデルの使い分け**: `llm_model_presets` に登録済みのプリセットは、プロバイダーが利用可能（APIキー設定済み、
 もしくは鍵不要）である限り全キャラで使える — GM プリセットと同じ扱い。キャラ固有のモデル指定は
-`ghost_model`（記憶処理＝Chronicle・忘却などで本人が使う声）と `judge_preset_id`（なりゆき judge）の2つだけ。
+`ghost_model`（そのキャラらしいモデル。システムがキャラへ問い合わせるとき＝Chronicle・忘却・週次バッチなどに使う）と `judge_preset_id`（なりゆき judge）の2つだけ。
 
 ## 5. global_settings のキー一覧
 

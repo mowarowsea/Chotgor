@@ -94,7 +94,7 @@ def build_gm_system_prompt(
         user_message: 今回のプレイヤー発話（system prompt の末尾に注釈として含める）。
                       None ならプレイヤー発話ブロックを省略する。
         user_turn_speaker: user_message を `@名前:` で提示する際の話者名。直前の非GM発話
-                      （はる等の AI キャラ）を昇格して渡す場合にその実話者名を入れる。
+                      （はる等のキャラ）を昇格して渡す場合にその実話者名を入れる。
                       None なら user_speaker_name（user_alias）へフォールバック。
         narrator_name: Narrator のタグ名。デフォルト "Narrator"。
         synopsis_auto: セッションの自動あらすじ（メイン）。直近履歴より古い経緯を LLM が要約したもの。

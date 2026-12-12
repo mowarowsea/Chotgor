@@ -43,7 +43,7 @@ class PcSlot:
         slot_id: 枠の識別子（例: "pc1"）。UI 上でユーザが入力するか自動生成。
         name: 枠の表示名。`@<name>` でメンションされる。
         description: 人物像・口調・知っていることを全部詰めた自由テキスト。
-            ensemble_pc 時、AI キャラ担当枠ならこれが PC の「配役メモ」として
+            ensemble_pc 時、キャラ担当枠ならこれが PC の「配役メモ」として
             キャラのシステムプロンプトへ注入される。
     """
 
@@ -83,7 +83,7 @@ class PcAssignment:
 
     @property
     def is_character(self) -> bool:
-        """AI キャラが演じる枠かどうか。"""
+        """キャラが演じる枠かどうか。"""
         return self.player_type == "character"
 
 
@@ -189,7 +189,7 @@ def resolve_pc(name: str, pcs: list[PcAssignment]) -> PcAssignment | None:
 
     解決順:
         1. 枠 name（pc_slot.name）完全一致
-        2. AI キャラの本名（character_name）完全一致
+        2. キャラの本名（character_name）完全一致
 
     Args:
         name: メンション名（`@` は含めない）。
@@ -280,7 +280,7 @@ def format_pc_summary(pcs: list[PcAssignment]) -> str:
     """GM の system prompt に差し込む `{pc_summary}` ブロック本文を整形する。
 
     全 PC を「@<name> ← PC。<description>」形式で**均一に**並べる。各 PC の「中の人」
-    （人間プレイヤーか別の AI キャラか）は GM に一切開示しない — TRPG の卓では全員が
+    （人間プレイヤーか別のキャラか）は GM に一切開示しない — TRPG の卓では全員が
     等価なプレイヤーキャラクターであり、GM は誰が人間かを意識せず全 PC を等しく扱う。
     GM は PC を代弁してはならないため、強い禁止文言を付ける。
 
@@ -303,7 +303,7 @@ def format_pc_summary(pcs: list[PcAssignment]) -> str:
         desc_brief = (pc.description or "").strip().replace("\n", " ")
         if len(desc_brief) > 80:
             desc_brief = desc_brief[:80] + "…"
-        # 中の人（user/character）も AI キャラ本名も GM には出さない（区別させない）。
+        # 中の人（user/character）もキャラ本名も GM には出さない（区別させない）。
         if desc_brief:
             lines.append(f"@{pc.name} ← PC。{desc_brief}")
         else:

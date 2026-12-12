@@ -347,7 +347,7 @@ def _format_trpg_section(
 
     TRPG セクションには「卓を囲んだ事実は現実だが PC の物語は架空」という
     立て付けと、「あなたが演じていた PC 役名」を注釈ヘッダで明示する。
-    各ターンの ``speaker_name`` は scenario_turns 保存時点で PC 役名（AI キャラの
+    各ターンの ``speaker_name`` は scenario_turns 保存時点で PC 役名（キャラの
     PC ターンも、ユーザ PC のターンも）が入っているため、そのまま XML タグ名に使う。
 
     Args:

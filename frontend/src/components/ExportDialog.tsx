@@ -196,7 +196,7 @@ export default function ExportDialog({
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-ch-t3 text-xs block">ユーザーターン</label>
+                  <label className="text-ch-t3 text-xs block">ユーザターン</label>
                   <textarea
                     value={format.userTemplate}
                     onChange={(e) => updateFormat({ userTemplate: e.target.value })}
@@ -213,7 +213,7 @@ export default function ExportDialog({
                   className="text-ch-t3 hover:text-ch-t2 text-xs px-2 py-1 rounded transition-colors"
                   style={{ border: "1px solid var(--ch-sep2)" }}
                 >
-                  デフォルトに戻す
+                  既定に戻す
                 </button>
               </div>
             )}

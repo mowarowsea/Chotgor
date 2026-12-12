@@ -280,7 +280,7 @@ async def run_scenario_turn(
     user_pc = next((p for p in pcs if p.is_user), None)
     user_speaker_name = "プレイヤー" if is_headless else (user_pc.name if user_pc else "プレイヤー")
 
-    # GM が代弁してはならない名前: 全 PC枠名 + 全 AI キャラ本名（不在ユーザPCも含む）。
+    # GM が代弁してはならない名前: 全 PC枠名 + 全キャラ本名（不在ユーザPCも含む）。
     # うつつでは不在ユーザを pc_summary（名簿）からは外すが、ここには残す ── プロンプトで
     # 生成を止めるのが本丸だが、万一 GM が `@<ユーザ>:` を書いた時に parser 段で破棄するための
     # 最終バックストップとして機能させる（pcs を回すので不在ユーザPCも自然に含まれる）。

@@ -25,7 +25,7 @@
 
 - シナリオチャットの無人連鎖を流用する。`run_usual_days_scene` が
   `run_scenario_turn(headless=True, auto_advance=True)` を駆動し、SSE は出さず戻り値の集計 dict だけ使う。
-- `scenarios.owner_character_id`: NULL=汎用シナリオ、値あり=そのキャラのうつつ世界（1キャラ1世界）。
+- `scenarios.owner_character_id`: NULL=汎用シナリオ、値あり=そのキャラのうつつ（1キャラ1つ）。
   汎用シナリオ／セッション一覧から除外する判定キー。
 - `scenarios.usual_config`（JSON 単一列）。キーは `api/ui/characters.py` が書く:
 

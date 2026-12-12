@@ -1588,14 +1588,6 @@ html::-webkit-scrollbar-track,
   backdrop-filter: blur(10px);
   border-top: 1px solid var(--ch-sep);
 }
-.ch-autosave-note {
-  font-family: var(--ch-fm);
-  font-size: var(--fs-xs);
-  font-style: italic;
-  color: var(--ch-t3);
-  margin: 0 0 24px;
-}
-
 /* 自動保存トースト（autosave.js が body 直下に生成。クラス名 .autosave-status は固定） */
 .autosave-status {
   position: fixed;
