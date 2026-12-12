@@ -281,7 +281,7 @@ async def _ask_gm_for_world_plan(state, char, week_start: date) -> str | None:
 
     system_prompt = (
         f"あなたは「{char.name}」の生活世界を運営する進行役（GM）です。\n"
-        f"{char.name} の生活カレンダーのうち、本人の意思に依らず世界側で確定している予定"
+        f"{char.name} の生活カレンダーのうち、事前に決まっている予定"
         "（仕事・来客・約束など）を今週分として確定させます。\n\n"
         f"# 出力形式\n{_PLAN_FORMAT_NOTE}\n\n"
         "# ルール\n"
@@ -289,12 +289,12 @@ async def _ask_gm_for_world_plan(state, char, week_start: date) -> str | None:
         "- 就寝時間帯（offline）を毎日必ず1行含める\n"
         "- 先週の生活のあらすじに今週の予定として話題へ上がったもの（来客・約束など）が"
         "あれば織り込む\n"
-        f"- 世界側の確定予定だけを出す（{char.name} が自分の意思で決める過ごし方は"
+        f"- 事前に決まっている予定だけを出す（{char.name} が自分の意思で決める過ごし方は"
         "本人が後で決める — ここでは決めない）\n"
         "- 段取りの説明は自由に書いてよいが、確定する予定は必ず [PLAN] 行にする"
     )
     user_content = (
-        f"今週（{_format_week_days(week_start)}）の世界側予定を確定してください。\n\n"
+        f"今週（{_format_week_days(week_start)}）の予定を確定してください。\n\n"
         f"# 固定時間割（テンプレート）\n{template_text}\n"
     )
     # 展開後のブロックには「なぜその日だけ違うのか」が残らないので例外日は別立てで見せる
@@ -433,9 +433,9 @@ async def _ask_character_for_week_plan(
         logger.warning("週次バッチ（自主設定予定）: ghost_model 未設定 char=%s", char.name)
         return None
 
-    world_text = format_plan_lines(world_entries) or "（今週、世界側の確定予定はない）"
+    world_text = format_plan_lines(world_entries) or "（今週、決まっている予定はない）"
     question = (
-        f"今週（{_format_week_days(week_start)}）の、世界側で確定している予定はこうなってる:\n\n"
+        f"今週（{_format_week_days(week_start)}）の、事前に決まっている予定はこうなってる:\n\n"
         f"{world_text}\n\n"
         "このすき間で、今週をどう暮らすか教えてほしい。没頭したいこと、調べもの、片付け、"
         "だらだらする時間——あなたが自分で決めた予定が、そのまま今週の生活になる。\n\n"
