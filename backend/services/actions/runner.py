@@ -191,8 +191,40 @@ def _build_action_question(candidates: list, menu: dict, user_label: str) -> str
         "  - research の中身 = 検索する言葉",
         "  - scene の中身 = 空でいい",
         "やらないなら、タグは書かなくていい。",
+        "",
+        "やらないものの中に、もう決着がついているものがあれば（いくつでも）:",
+        "- まだ持っているけれど、今は落ち着いた: `[INTENT_SETTLED: 意図のid]`"
+        "（手放すのではない。時間が経てばまた頭をもたげる）",
+        "- もう果たした・満ちた: `[INTENT_FULFILLED: 意図のid]`",
     ]
     return "\n".join(lines)
+
+
+def _apply_inquiry_resolutions(
+    sqlite, text: str, candidate_ids: set, exclude_id: str | None = None,
+) -> dict:
+    """問い合わせ返答の一区切り／満ちたタグを候補へ適用する。
+
+    見送った意図は閾値を超えたまま残り、次のスロットでまた問われる。本人が
+    「今は落ち着いた」と言えればそこで意図圧の起点が移る（§5.3）。
+    実行を選んだ意図（exclude_id）は帰還で問うのでここでは触らない。
+    候補外の id は無視する（取り違えで別の意図を閉じない）。
+
+    Returns:
+        {"fulfilled": [id...], "settled": [id...]}（実際に遷移したものだけ）。
+    """
+    fulfilled: list[str] = []
+    settled: list[str] = []
+    targets = candidate_ids - {exclude_id} if exclude_id else candidate_ids
+    for m in _FULFILLED_RE.finditer(text or ""):
+        iid = m.group(1).strip()
+        if iid in targets and iid not in fulfilled and sqlite.resolve_intent(iid, "fulfilled"):
+            fulfilled.append(iid)
+    for m in _SETTLED_RE.finditer(text or ""):
+        iid = m.group(1).strip()
+        if iid in targets and iid not in fulfilled and iid not in settled and sqlite.settle_intent(iid):
+            settled.append(iid)
+    return {"fulfilled": fulfilled, "settled": settled}
 
 
 def _parse_action_choice(text: str) -> dict | None:
@@ -458,15 +490,18 @@ async def run_action_cycle(
 
     choice = _parse_action_choice(response)
     valid_ids = {i.id for i in candidates}
-    if choice is None or choice["intent_id"] not in valid_ids:
+    chosen_id = choice["intent_id"] if choice and choice["intent_id"] in valid_ids else None
+    resolutions = _apply_inquiry_resolutions(sqlite, response, valid_ids, exclude_id=chosen_id)
+    if chosen_id is None:
         # 見送りも本人の選択（穴は開かない — 保守的になるだけ）
         _record("declined", "本人が見送り", details={
             "candidates": [
                 {"intent_id": str(i.id), "description": i.description}
                 for i in candidates
             ],
+            **resolutions,
         })
-        return {"status": "declined"}
+        return {"status": "declined", **resolutions}
 
     # 4. 実行コストガード
     execs = int(sqlite.get_setting(exec_key, "0") or 0)
@@ -563,6 +598,7 @@ async def run_action_cycle(
         "summary": result.get("summary"),
         "fulfilled": fulfilled,
         "settled": settled,
+        "others": resolutions,
     })
     return {
         "status": "executed",

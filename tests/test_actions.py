@@ -8,6 +8,7 @@
        - action.performed 封筒（intent_id 参照）が載る
        - 帰還宣言 [INTENT_FULFILLED] で意図が fulfilled になる
        - 見送り（タグなし）では何も実行されない
+       - 見送りの返答でも一区切り／満ちたを宣言できる（実行した意図は帰還側）
        - コストガード（問い合わせ/実行の日次上限）が効く
     LLM（ask_character_with_tools）はモックする。
 """
@@ -240,6 +241,53 @@ class TestRunActionCycle:
         assert sqlite_store.list_timeline_events(
             char_id, event_type_prefixes=["action."]
         ) == []
+
+    def test_decline_can_settle_and_fulfill(self, sqlite_store):
+        """見送りの返答に書いた [INTENT_SETTLED] / [INTENT_FULFILLED] が候補へ適用される。
+
+        問い合わせが「やる／やらない」の二値だったころは、見送った意図が閾値を超えたまま
+        残り、2時間ごとに同じ問いが来て日次上限まで見送りが続いていた（2026-12-13）。
+        settled は status を active のまま起点だけ今へ移し、次の評価では候補から外れる。
+        候補外の id（取り違え）は無視する。
+        """
+        char_id, _ = _make_character(sqlite_store, action_menu={"push": True})
+        waiting = _make_hot_intent(sqlite_store, char_id, description="言う気になるまで待ちたい")
+        done = _make_hot_intent(sqlite_store, char_id, description="あの話をしたい")
+        outsider = sqlite_store.create_intent(char_id, "候補外", target="self", source_kind="none")
+        result = self._run(sqlite_store, char_id, [
+            "今はどれもしない。\n"
+            f"[INTENT_SETTLED: {waiting.id}]\n"
+            f"[INTENT_FULFILLED: {done.id}]\n"
+            f"[INTENT_SETTLED: {outsider.id}]",
+        ])
+        assert result["status"] == "declined"
+        assert result["settled"] == [waiting.id]
+        assert result["fulfilled"] == [done.id]
+        assert sqlite_store.get_intent(waiting.id).status == "active"
+        assert sqlite_store.get_intent(done.id).status == "fulfilled"
+        settled_map = sqlite_store.latest_settled_map(char_id)
+        assert waiting.id in settled_map and outsider.id not in settled_map
+        # 一区切りした意図は次の閾値評価に乗らない
+        assert evaluate_action_urge(sqlite_store, char_id) == []
+
+    def test_chosen_intent_is_left_to_return(self, sqlite_store):
+        """実行を選んだ意図は、問い合わせ側の settled では触らず帰還で決着させる。
+
+        同じ返答に「やる」と「一区切り」が並んでも、実行前に起点を動かさない。
+        ほかの候補への settled は適用される。
+        """
+        char_id, _ = _make_character(sqlite_store, action_menu={"push": True})
+        chosen = _make_hot_intent(sqlite_store, char_id, description="声が聞きたい")
+        other = _make_hot_intent(sqlite_store, char_id, description="いつか仕掛けたい")
+        result = self._run(sqlite_store, char_id, [
+            f"[ACTION: {chosen.id} | push | やあ]\n"
+            f"[INTENT_SETTLED: {chosen.id}]\n[INTENT_SETTLED: {other.id}]",
+            "まだ足りない。",
+        ])
+        assert result["status"] == "executed"
+        assert result["settled"] is False
+        settled_map = sqlite_store.latest_settled_map(char_id)
+        assert chosen.id not in settled_map and other.id in settled_map
 
     def test_push_executes_and_fulfills(self, sqlite_store):
         """push 実行: 新規セッション＋キャラ発メッセージ＋封筒＋帰還で fulfilled。"""
