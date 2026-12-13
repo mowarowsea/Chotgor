@@ -305,6 +305,19 @@ class TestPickupParsing:
         assert "件数の制限はない" in question  # 整理側は無制限
         assert "INTENT_SETTLED" in question
 
+    def test_question_defines_intent_as_self_actionable(self, sqlite_store):
+        """設問に「自分から動けば叶うもの」という意図の定義が添えられる。
+
+        定義が無かったころは、待つもの・条件付きのものまで意図に書かれ、行動権に乗っては
+        見送られ続けていた（2026-12-13）。既存一覧があるときだけ「待つものは手放していい」も添える。
+        """
+        char_id, _ = _make_character(sqlite_store)
+        empty = build_pickup_question([], [])
+        assert "自分から動けば叶うもの" in empty
+        assert "待つものになっているもの" not in empty
+        active = sqlite_store.create_intent(char_id, "言う気になるまで待ちたい")
+        assert "待つものになっているもの" in build_pickup_question([active], [])
+
     def test_question_hints_tidying_when_inventory_is_large(self, sqlite_store):
         """在庫が閾値を超えていると、設問に「整理していい」の一行が添えられる。
 
