@@ -24,7 +24,7 @@
   {block_memories}              — 想起された長期記憶
   {block_time}                  — 時刻コンテキスト
   {block_place}                 — 対面中の場所（なりゆきの場所判定ラベル）
-  {block_sleep}                 — 対面中に眠っている／起こされた直後（schedule.md §7.7）
+  {block_sleep}                 — 対面中に眠っている／起こされた直後（schedule.md「寝ているところを対面で起こす」）
   {block_schedule}              — 予定コンテキスト（生活カレンダー）
   {block_fetched}               — フェッチした Web コンテンツ
   {block_wm_recalled}           — ワーキングメモリ heat 想起（前景の task/topic）
@@ -389,7 +389,7 @@ def _build_time_block(
 
     対面中（face_to_face_since あり）は実時刻・前回の交流からの経過を出さず、対面開始時刻を
     基準点として渡す。チャットの遅さで場の時計と外の時計がずれるため、外の時刻を毎ターン
-    push すると本人に二つの時計を選ばせ続けることになる（schedule.md §7.6）。
+    push すると本人に二つの時計を選ばせ続けることになる（schedule.md「二つの時計」）。
     """
     if not (enable_time_awareness and current_time_str):
         return ""

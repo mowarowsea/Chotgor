@@ -43,8 +43,8 @@
 
 - **ツール名**: `speak_later` — 本人視点で意味が最も直截（あとで自分から話す）
 - **和名は付けない** — 和名は機能群（うつつ・めぐり・なりゆき）に付ける流儀で、個々のツールには付けない
-  （ユーザ裁定 2026-07-20）
-- **内部命名は「予約（reservation）」** — 「予約」を避ける制約はキャラクターに見せる文言だけ（同裁定）。
+- **内部命名は「予約（reservation）」** — 「予約」を避ける制約はキャラクターに見せる文言だけ
+  （[経緯](../adr/2026-12-13_speak_later_legacy.md)）。
   テーブル `speech_reservations`・時刻カラム `speak_at`
 
 ### 全体フロー
@@ -105,8 +105,7 @@
      （置いたあとに予定が変わった／うつつシーン進行中。復帰後に遅れて発火）。毎分続く状態なので
      決定ログは残さない。
   4. **日次コストガード**: `spontaneous_initiative_daily_cap` の予算・カウンタを reach_out と共有
-     （`initiative_cap_reached` / `consume_initiative`。キャラ自発のリクエストは経路を問わず1つの予算 —
-     2026-07-11 裁定の延長）。到達日は決定ログ skipped を予約×日付ごとに1回だけ残し
+     （`initiative_cap_reached` / `consume_initiative`。キャラ自発のリクエストは経路を問わず1つの予算）。到達日は決定ログ skipped を予約×日付ごとに1回だけ残し
      （`speech_reservation_cap_decision_{id}_{date}`）、翌日のカウンタリセット後に遅延発火する。
   5. **発火確定**: status=fired（`fired_at`）＋日次カウンタ消費を**生成より先に**確定し、それから生成する
      （生成失敗で毎分 LLM を叩き直さない。escrow の delivered-before-LLM と同思想。失敗は決定ログ error）。

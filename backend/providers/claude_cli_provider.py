@@ -980,7 +980,7 @@ def _format_conversation(
 
     user_label を渡すと（1on1）、ユーザ側もその呼称のタグで包み、最新発言も
     タグ付けして `<turn_context>` と分ける。タグ＝話者で揃えて発話者の取り違えを防ぐ
-    （docs/spec/ARCHITECTURE.md「会話テキストは『タグ＝話者』で揃える」）。
+    （docs/spec/ARCHITECTURE.md「会話テキストは」で始まる節）。
     空なら旧形式（履歴は `<human>`・最新は素通し）。バッチ問い合わせの user ロールは
     ユーザ本人ではなく Chotgor なので、ユーザ名で包むと逆に誤帰属になるため。
     """

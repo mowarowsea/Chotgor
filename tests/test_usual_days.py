@@ -1523,7 +1523,7 @@ class TestScheduleSceneDescriptorPinning:
 
 
 class TestUsualSceneExclusion:
-    """うつつシーン起動の排他（usual_days.md §10）を検証する。
+    """うつつシーン起動の排他（usual_days.md「シーンの排他」）を検証する。
 
     背景 — `run_usual_days_scene` の呼び出し元は 4 系統あり、うち 3 つは独立した毎分
     `asyncio.create_task`（`_usual_days_tick` / `_sudden_event_tick` / `_action_tick`）

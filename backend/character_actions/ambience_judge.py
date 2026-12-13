@@ -243,7 +243,7 @@ def _parse_judge_response(response_text: str) -> dict | None:
 
 # ─── Jev judge ────────────────────────────────────────────────────────────────
 # judge_preset_id にこの予約値が入っていたら LLM プリセットではなく Jev で判定する。
-# プリセット表には登録しない（ambience.md「judge エンジンとしての Jev」参照）。
+# プリセット表には登録しない（ambience.md「judge エンジン（LLM / Jev）」参照）。
 JEV_JUDGE_PRESET_ID = "__jev__"
 
 _EMOTION_LABELS = {

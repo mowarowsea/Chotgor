@@ -171,7 +171,7 @@
 | `services/instruments/` | 計器（監査層）。Tier 1 巡回インバリアント・Tier 2 スメル検知器（正規表現）・Tier 3 判定巡回（LLM サンプリング。判定プリセットは設定キー `instruments_judge_preset_id`、未設定ならスキップ）。アラームは `lib/instrument_recorder.py` 経由でどこからでも発火できる |
 | `services/pressure/` | 圧力（社会圧・退屈圧・体調圧）。封筒の導関数として毎回計算する純関数（保存しない）＋体質インタビュー（`pressure_profile` 初期化） |
 | `services/intents/` | 意図（「〜したい」の経済層）。意図圧の読み取り時計算（**起点からの経過日数のみ・源圧は掛けない**。起点＝created_at と最終 `intent.settled` の遅いほう）・終端遷移の候補挙げ（settled 起点で14日超 active）・拾い上げ（Chronicle 同乗＋うつつ完走後）・意図タグの解釈（`marks.py`: 書式・短縮8桁 ID の解決・新規意図の作成。拾い上げ・行動権・1on1 が共有）・計器メーター（在庫/settled発生数/最大意図圧） |
-| `services/gate/` | 応答可能性ゲート。`check_availability` 純関数（従来経路: away > 対面 > うつつ進行中 > 生活時間割 ／ 生活カレンダー経路: away > 対面 > schedule_entries 占有圧最大 > OnTime。本人の離席 away は対面中でも効く。就寝中に始めた対面は本人が `wake_up` するまで offline＝眠ったまま — `face_to_face_sleep.py`・schedule.md §7.7）・メッセージ預かり（escrow）・能動配達（従来: 復帰＋ジッター ／ 生活カレンダー: チェック間隔格子＋決定論 reply_rate 判定 `resolve_delivery_due`）・発話予約の発火（`speech_reservation.py` — 能動配達の `_deliver_session` を共用）・疲労離席の発火式 |
+| `services/gate/` | 応答可能性ゲート。`check_availability` 純関数（従来経路: away > 対面 > うつつ進行中 > 生活時間割 ／ 生活カレンダー経路: away > 対面 > schedule_entries 占有圧最大 > OnTime。本人の離席 away は対面中でも効く。就寝中に始めた対面は本人が `wake_up` するまで offline＝眠ったまま — `face_to_face_sleep.py`・schedule.md「寝ているところを対面で起こす」）・メッセージ預かり（escrow）・能動配達（従来: 復帰＋ジッター ／ 生活カレンダー: チェック間隔格子＋決定論 reply_rate 判定 `resolve_delivery_due`）・発話予約の発火（`speech_reservation.py` — 能動配達の `_deliver_session` を共用）・疲労離席の発火式 |
 | `services/schedule/` | **生活カレンダー（Living Schedule）**。`plan_parser.py`（[PLAN]/[EVENT] 行パーサ・24時超え表記・テンプレ裸変換・配達値個別上書き）・`weekly_batch.py`（週次バッチユーザ設定予定の GM 生成→自主設定予定本人問い合わせ→schedule_entries template 層入れ替え＋突発イベントの配置。層フォールバック=前週→テンプレ裸。冪等キー=キャラ別対象 ISO 週）・`scene_selection.py`（シーン選出のうつつシーン選出＝占有圧上位50%＋ランダムの決定論純関数）・`events.py`（突発イベントの確率配置＝pending の突発イベント・発火時 GM 具体化→轢き判定（占有圧最大が勝つ）→insert→シーン）・`dilemma.py`（玉突き裁定＝突発イベントに轢かれた予定を本人が cancel/reschedule/不満化）・`awareness.py`（予定コンテキスト `build_schedule_lines` — 本人へ渡す「いま・この後の予定」の行。§3.3） |
 | `services/actions/` | 会話外行動権（`runner.py`）。閾値評価（無料。意図圧降順の上位4件・直近3日に実行した意図はクールダウンで除外）→本人問い合わせ→実行（push / 調べもの / 臨時うつつ）→帰還（満ちた／一区切り／まだ）のループ。push 実体 `execute_push` は `reach_out` とも共有 |
 
@@ -191,8 +191,8 @@
 | `guide_reader.py` | `read_dear_ghost` — キャラ向けガイド `docs/explain/DEAR_GHOST.md` を章・節単位で読む（読み取り専用。section 省略で目次） |
 | `messenger.py` | `reach_out`（うつつ・現実へのプッシュ送信＋visit=対面ON＋うつつポーズ要求）／ `visit_user`（1on1・対面モードON）。push 実体は `services/actions/runner.execute_push` を共有。日次予算は `spontaneous_initiative_daily_cap`（キャラ自発のリクエストのみ消費。預かり配達はユーザ起点なので消費しない）を発話予約と共有 |
 | `rescheduler.py` | `override_schedule`（当日予定の一時上書き）。state=OnTime/character/adhoc/occupancy0.85 のエントリを insert するだけ（占有圧最大が勝つ読み取り解決）。`parse_until_time` は 24時超え表記対応・常に24h以内 |
-| `schedule_peeker.py` | `peek_at_schedule`（予定の pull 窓・読み取りのみ）。`at` の時刻の予定＋前後2件、省略時は外の時刻。外の時刻より未来は template／本人上書きのみ（突発は出さない）。対面中の二つの時計は schedule.md §7.6 |
-| `waker.py` | `wake_up`（対面中に眠っている間だけ）。眠りマーカーを外して起床マーカーを立て、寝起きの手助け文を返す。眠り判定・マーカー・ターン注釈 `{block_sleep}` の素材は `services/gate/face_to_face_sleep.py`（schedule.md §7.7） |
+| `schedule_peeker.py` | `peek_at_schedule`（予定の pull 窓・読み取りのみ）。`at` の時刻の予定＋前後2件、省略時は外の時刻。外の時刻より未来は template／本人上書きのみ（突発は出さない）。対面中の二つの時計は schedule.md「二つの時計」 |
+| `waker.py` | `wake_up`（対面中に眠っている間だけ）。眠りマーカーを外して起床マーカーを立て、寝起きの手助け文を返す。眠り判定・マーカー・ターン注釈 `{block_sleep}` の素材は `services/gate/face_to_face_sleep.py`（schedule.md「寝ているところを対面で起こす」） |
 | `later_speaker.py` | `speak_later`（キャラ発の時限発話の仕掛け）。時刻＋用件メモを speech_reservations へ pending insert（本文は発火時に本人が生成）。未来 availability は無風仮定で仕掛け時にエラー判定・72h horizon・同一セッションの pending は superseded に倒して置き直し。発火は `services/gate/speech_reservation.py` |
 | `context_tools.py` | **コンテキスト別ツール出し分けの単一判定点**（下の「文脈別ツールの出し分け」） |
 | `intent_settler.py` | `[INTENT_SETTLED:]` / `[INTENT_FULFILLED:]` タグ抽出・適用（ID 解決は `services/intents/marks.py` と共有）。1on1 会話の最中に意図の決着を本人が宣言する受け口で、**anticipator と同じ全プロバイダー一律テキストタグ**（ツール化しない）。settled は終端せず意図圧の起点だけを今へ移す |
@@ -711,7 +711,7 @@ main.py うつつ tick（毎分スケジューラ usual_days。冪等キーは�
 - **予定コンテキスト**: `services/schedule/awareness.build_schedule_lines` が
   「いまの予定（経過分）／本人上書き中の本来予定超過／次の固定予定（あと何分）」の淡白な行を
   組み、`chat_flow/preparation.py` がターン注釈 `{block_schedule}` として 1on1・うつつ PC 両方へ注入する
-  （GM には渡さない。1on1 の対面中は出さない＝ schedule.md §7.6）。
+  （GM には渡さない。1on1 の対面中は出さない＝ schedule.md「二つの時計」）。
   world/adhoc（未発火・発火済みの突発イベント）は**未来の予定として絶対に出さない**（ネタバレ防止。
   現在進行中のものだけ「いまの予定」として出る）。
 
@@ -1003,7 +1003,7 @@ Ollama の思考を切る `ollama_no_think` はプリセットではなくグロ
 | `spontaneous_initiative_count_{date}` | `lib/initiative_budget.py` | 自発リクエスト予算の消費数 |
 | `action_eval_{character_id}` / `action_inquiry_count_{date}` / `action_exec_count_{date}` | 行動権 | スロット評価済みの印・日次カウンタ |
 | `speech_reservation_cap_decision_{reservation_id}_{date}` | 発話予約 | cap 到達の決定ログを1日1回だけ残す印 |
-| `face_to_face_asleep_{character_id}` / `face_to_face_woken_{character_id}` | 眠ったままの対面 | 眠り・起床マーカー（schedule.md §7.7） |
+| `face_to_face_asleep_{character_id}` / `face_to_face_woken_{character_id}` | 眠ったままの対面 | 眠り・起床マーカー（schedule.md「寝ているところを対面で起こす」） |
 | `ui_last_character_id` | 予報・ダイヤル画面 | 最後に選んだキャラ |
 | `timeline_backfill_done` | `migrations.py` | 封筒バックフィルの実行済み marker |
 

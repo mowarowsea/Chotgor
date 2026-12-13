@@ -8,7 +8,7 @@
     3. うつつシーン進行中      : 無人シーンの最中は席にいない
     4. 生活時間割（週間スケジュール）: キャラクター設計者（ユーザ）が管理UIで設定
 
-**生活カレンダー経路**（living_schedule_enabled = 1）— schedule.md §2/§5/§7.5:
+**生活カレンダー経路**（living_schedule_enabled = 1）— schedule.md「4系統と中核モデル」「配達値」「動的状態との優先順位」:
     availability を二値から **(state, 占有圧, 返信率, チェック間隔)** の連続量へ一般化する。
     now を含む planned な schedule_entries のうち占有圧（occupancy）最大が勝つ。
     エントリ皆無の時間帯は OnTime（完全リアルタイム）。
@@ -262,7 +262,7 @@ def check_availability(
 def _away_availability(character, now: datetime) -> Availability | None:
     """away_until（疲労離席・take_leave 由来）が未来なら offline 相当を返す。なければ None。
 
-    両経路の最優先判定。配達値とは別系統の動的オーバーライドで（schedule.md §7.5）、
+    両経路の最優先判定。配達値とは別系統の動的オーバーライドで（schedule.md「動的状態との優先順位」）、
     対面中でも効く — 本人の宣言・体の物理による離席を対面が握りつぶさないため。
     """
     away_until = getattr(character, "away_until", None)
@@ -303,7 +303,7 @@ def _check_availability_legacy(
 
 
 def _check_availability_scheduled(character, now: datetime, sqlite) -> Availability:
-    """生活カレンダー経路（living_schedule_enabled=1）— schedule.md §2/§7.5。
+    """生活カレンダー経路（living_schedule_enabled=1）— schedule.md「4系統と中核モデル」「動的状態との優先順位」。
 
     優先順位: away_until(offline相当) > 対面(OnTime強制。対面中に眠っている間は offline・§7.7) >
               schedule_entries(占有圧最大) > エントリなし(OnTime)。

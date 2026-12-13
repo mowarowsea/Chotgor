@@ -1,11 +1,11 @@
 """生活カレンダー（Living Schedule）Phase 0〜3 のテスト。
 
-検証対象（docs/spec/schedule.md §2〜§5/§7.5/§14）:
+検証対象（docs/spec/schedule.md「4系統と中核モデル」〜「配達値」「動的状態との優先順位」）:
     1. ScheduleStoreMixin: 実現層エントリの CRUD（作成・期間フィルタ読み出し・
        now を含む planned の抽出・status 更新・削除の絞り込み）。
     2. 配達値プリセットと個別上書きの解決（_resolve_delivery_values）。
     3. availability 生活カレンダー経路: 占有圧最大が勝つ・エントリなし=OnTime・
-       優先順位（対面 > away > エントリ > なし）・うつつ進行中の無視（§7.5）。
+       優先順位（対面 > away > エントリ > なし）・うつつ進行中の無視（「動的状態との優先順位」）。
     4. 配達の一般化（Phase 2）: チェック間隔格子＋決定論 reply_rate 判定
        （resolve_delivery_due）— offline は配達なし・OnTime は即時・
        チェック点到来まで待つ・決定論（同じ入力なら同じ結果）。

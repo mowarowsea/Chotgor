@@ -492,7 +492,7 @@ def _blocks(*pairs):
 class TestResponseRewrite:
     """1 レスポンス全体の手動書き換え（store 層）を検証する。
 
-    設計は scenario_turn_variants.md「レスポンス単位の書き換え」。
+    設計は scenario_turn_variants.md「レスポンス単位の手動書き換え」。
     観点:
         - 起点がどのバブルでも、同一 raw_response の連続区間（1 レスポンス）が対象になること
         - 同数ブロックは id・turn_index を再利用して本文と話者だけ差し替えること
