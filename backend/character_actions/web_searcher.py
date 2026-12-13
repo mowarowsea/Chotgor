@@ -1,4 +1,4 @@
-"""WebSearcher — Tavily API を介した web_search ツールの実装。
+"""WebSearcher — Tavily API を介した web_search / web_read ツールの実装。
 
 キャラクターが「自分で外の情報を取りに行く」ための手段を提供する。
 記憶 (inscribe_memory) や想起 (power_recall) とは別軸で、自分の頭の外側
@@ -8,6 +8,7 @@ API キーは SQLite の global_settings テーブル ``tavily_api_key`` から�
 キーが未設定なら呼び出し時にエラーメッセージを返す（落ちない）。
 
 - WEB_SEARCH_SCHEMA: ツール呼び出し方式のパラメータ JSON スキーマ
+- WEB_READ_SCHEMA / WEB_READ_TOOL_DESCRIPTION: ページ本文を読む web_read（Tavily extract）
 - WEB_SEARCH_TOOL_DESCRIPTION: tool-use プロバイダー向けツール説明文
 - WEB_SEARCH_TOOLS_HINT: tool-use プロバイダー向けシステムプロンプト案内ブロック
 - WebSearcher クラス: 実際の Tavily 呼び出しと結果整形を担う
@@ -54,6 +55,22 @@ WEB_SEARCH_TOOL_DESCRIPTION: str = (
     "power_recall は自分の記憶の中を、web_search は自分の頭の外側を探す手段。"
 )
 
+WEB_READ_SCHEMA: dict = {
+    "type": "object",
+    "properties": {
+        "url": {
+            "type": "string",
+            "description": "読みたいページの URL（web_search の結果に出たものなど）。",
+        },
+    },
+    "required": ["url"],
+}
+
+WEB_READ_TOOL_DESCRIPTION: str = (
+    "URL を渡して、そのページの本文を読む。"
+    "web_search の結果の抜粋だけでは足りず、中身をちゃんと読みたいときに使う。"
+)
+
 # --- ツール呼び出し方式: システムプロンプト案内ブロック ---
 WEB_SEARCH_TOOLS_HINT: str = """\
 ### 外部情報の検索（web_search）
@@ -61,6 +78,7 @@ WEB_SEARCH_TOOLS_HINT: str = """\
 必要なときに `web_search` ツールでインターネットを検索できます。
 - `power_recall` は**自分の記憶の中**を、`web_search` は**自分の頭の外側**を探す手段です
 - 自分の知識で答えられる質問にまで使う必要はありません
+- 検索結果の中のページを `web_read` で開いて、本文を読むこともできます
 - 結果が届いたら、自分の言葉で要点を伝えてください\
 """
 
@@ -202,3 +220,56 @@ class WebSearcher:
             bool((payload.get("answer") or "").strip()),
         )
         return _format_results(payload, query)
+
+    # web_read で返す本文の上限文字数（1ページでコンテキストを食い潰さないため）
+    _READ_MAX_CHARS = 12000
+
+    def read(self, url: str) -> str:
+        """Tavily extract でページ本文を取り出し、整形済みテキストを返す。
+
+        search と同じく、キー未設定・失敗時も例外ではなくテキストを返す。
+        """
+        url = (url or "").strip()
+        if not url.startswith(("http://", "https://")):
+            return "[web_read: http(s) の URL を指定してください]"
+
+        api_key = (self.sqlite_store.get_setting("tavily_api_key") or "").strip()
+        if not api_key:
+            logger.warning("tavily_api_key 未設定のため web_read を実行できません")
+            return (
+                "[web_read: Tavily API キーが未設定です。"
+                "Chotgor の Settings 画面で tavily_api_key を設定してください]"
+            )
+        try:
+            from tavily import TavilyClient  # type: ignore[import-not-found]
+        except Exception as e:
+            logger.exception("tavily-python の import に失敗")
+            return f"[web_read error: tavily ライブラリが利用できません ({type(e).__name__}: {e})]"
+
+        try:
+            payload = TavilyClient(api_key=api_key).extract(
+                urls=[url], format="text", timeout=self._TIMEOUT_SEC,
+            )
+        except Exception as e:
+            logger.exception("Tavily extract 失敗 url=%.200s", url)
+            return f"[web_read error: {type(e).__name__}: {e}]"
+
+        if not isinstance(payload, dict):
+            payload = {}
+        results = payload.get("results") or []
+        if not results:
+            failed = payload.get("failed_results")
+            reason = ""
+            if failed and isinstance(failed[0], dict):
+                reason = f"（{failed[0].get('error') or ''}）"
+            return f"【Web Read】 {url}\n\nこのページは読めませんでした{reason}。"
+
+        text = (results[0].get("raw_content") or "").strip()
+        truncated = len(text) > self._READ_MAX_CHARS
+        if truncated:
+            text = text[: self._READ_MAX_CHARS]
+        logger.info("web_read 完了 url=%.200s chars=%d truncated=%s", url, len(text), truncated)
+        lines = [f"【Web Read】 {url}", "", text or "（本文が空でした）"]
+        if truncated:
+            lines += ["", f"（長いので先頭 {self._READ_MAX_CHARS} 文字で切った）"]
+        return "\n".join(lines)

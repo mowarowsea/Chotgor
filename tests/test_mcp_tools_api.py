@@ -76,6 +76,7 @@ class TestListTools:
             "carve_narrative",
             "power_recall",
             "web_search",
+            "web_read",
             "take_leave",
             "read_dear_ghost",
             "look",

@@ -333,23 +333,32 @@ class TestRunActionCycle:
         assert result["status"] == "executed" and result["fulfilled"] is False
         assert sqlite_store.get_intent(intent.id).status == "active"
 
-    def test_research_puts_result_in_payload(self, sqlite_store):
-        """research 実行: 検索結果が action.performed の payload に残る。"""
+    def test_research_is_a_work_turn_that_also_returns(self, sqlite_store):
+        """research 実行: 本人の作業ターンの返答が payload に残り、その返答で帰還も済む。
+
+        以前はシステムが Tavily を1回だけ検索して結果を見せていた（調べる主体がシステム）。
+        いまは本人にツール付きのターンを渡し、web_search / web_read で納得するまで調べさせる。
+        作業ターンの返答が帰還を兼ねるので、LLM 呼び出しは問い合わせ＋作業の2回で終わる。
+        """
         char_id, _ = _make_character(sqlite_store, action_menu={"research": True})
         intent = _make_hot_intent(sqlite_store, char_id, description="流星群のことを知りたい", target="self")
-        with patch(
-            "backend.character_actions.web_searcher.WebSearcher.search",
-            return_value="【検索結果】ペルセウス座流星群は8月に極大。",
-        ):
-            result = self._run(sqlite_store, char_id, [
-                f"[ACTION: {intent.id} | research | ペルセウス座流星群 2026]",
-                "読んだ。まだ心に残しておく。",
-            ])
+        mock = AsyncMock(side_effect=[
+            f"[ACTION: {intent.id} | research | ペルセウス座流星群]",
+            f"8月に極大らしい。見に行く場所はまだ決めてない。\n[INTENT_SETTLED: {intent.id}]",
+        ])
+        with patch("backend.services.actions.runner.ask_character_with_tools", new=mock):
+            result = asyncio.run(run_action_cycle(
+                char_id, sqlite_store, {}, memory_manager=MagicMock(),
+            ))
         assert result["status"] == "executed"
+        assert result["settled"] is True
+        assert mock.await_count == 2
+        work_prompt = mock.await_args_list[1].kwargs["messages"][-1]["content"]
+        assert "web_read" in work_prompt and "ペルセウス座流星群" in work_prompt
         action_ev = sqlite_store.list_timeline_events(
             char_id, event_type_prefixes=["action.performed"],
         )[0]
-        assert "流星群" in action_ev.payload["result_text"]
+        assert "8月に極大" in action_ev.payload["result_text"]
 
     def test_disabled_menu_choice_is_declined(self, sqlite_store):
         """OFF のメニューを選んでも執行されない（許可は設計者の領分）。"""

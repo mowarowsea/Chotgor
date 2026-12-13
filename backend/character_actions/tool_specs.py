@@ -89,6 +89,8 @@ from backend.character_actions.waker import (
     WAKE_UP_TOOLS_HINT,
 )
 from backend.character_actions.web_searcher import (
+    WEB_READ_SCHEMA,
+    WEB_READ_TOOL_DESCRIPTION,
     WEB_SEARCH_SCHEMA,
     WEB_SEARCH_TOOL_DESCRIPTION,
 )
@@ -156,6 +158,7 @@ BASE_TOOL_SPECS: tuple[ToolSpec, ...] = (
     ToolSpec("carve_narrative", CARVE_NARRATIVE_TOOL_DESCRIPTION, CARVE_NARRATIVE_SCHEMA),
     ToolSpec("power_recall", POWER_RECALL_TOOL_DESCRIPTION, POWER_RECALL_SCHEMA),
     ToolSpec("web_search", WEB_SEARCH_TOOL_DESCRIPTION, WEB_SEARCH_SCHEMA),
+    ToolSpec("web_read", WEB_READ_TOOL_DESCRIPTION, WEB_READ_SCHEMA),
     ToolSpec("take_leave", TAKE_LEAVE_TOOL_DESCRIPTION, TAKE_LEAVE_SCHEMA),
     ToolSpec("read_dear_ghost", READ_DEAR_GHOST_TOOL_DESCRIPTION, READ_DEAR_GHOST_SCHEMA),
     ToolSpec("look", LOOK_TOOL_DESCRIPTION, LOOK_SCHEMA),

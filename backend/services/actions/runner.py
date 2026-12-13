@@ -34,8 +34,10 @@ _JITTER_MAX_MINUTES = 60
 # 日次コストガードの既定値
 _DEFAULT_INQUIRY_CAP = 6
 _DEFAULT_EXEC_CAP = 3
-# 調べもの結果を帰還問い合わせに載せる上限文字数
+# 調べものの作業ターンの返答を action payload に残す上限文字数
 _RESEARCH_RESULT_MAX_CHARS = 2000
+# 調べものの回数の目安（設問に書くだけ。機械的な上限ではない — めぐり 設計判断）
+_RESEARCH_TOOL_HINT_COUNT = 10
 
 # 本人の選択タグ（設問文と対で維持すること）
 _ACTION_RE = re.compile(
@@ -180,7 +182,10 @@ def _build_action_question(candidates: list, menu: dict, user_label: str) -> str
             "（新しい会話として届く）"
         )
     if menu.get("research"):
-        lines.append("- research: 気になっていることを調べる（検索する）")
+        lines.append(
+            "- research: 気になっていることを調べる・探す（何度検索してもいいし、ページを開いて読める。"
+            "答えだけでなく、次にやることの材料探しにも）"
+        )
     if menu.get("impromptu_scene"):
         lines.append("- scene: 予定外だけど、ちょっと出かける（日常のひとコマ）")
     lines += [
@@ -188,7 +193,7 @@ def _build_action_question(candidates: list, menu: dict, user_label: str) -> str
         "やるなら、返事のどこかにこう書いて:",
         "  `[ACTION: 意図のid | push/research/scene | 中身]`",
         "  - push の中身 = 送るメッセージ本文（あなたの言葉のまま届く）",
-        "  - research の中身 = 検索する言葉",
+        "  - research の中身 = 調べたいこと",
         "  - scene の中身 = 空でいい",
         "やらないなら、タグは書かなくていい。",
         "",
@@ -307,26 +312,66 @@ async def _execute_push(sqlite, char, preset, body: str) -> dict:
     return execute_push(sqlite, char, preset, body)
 
 
-def _execute_research(sqlite, query: str) -> dict:
-    """research を執行する — web_search で調べる。
+def _return_question_lines(intent_id: str) -> list[str]:
+    """帰還の三択（満ちた／一区切り／まだ）の設問行。"""
+    return [
+        "これで満ちた？　それとも一区切りついただけ？　まだ？",
+        f"- もう出てこないなら: `[INTENT_FULFILLED: {intent_id}]`",
+        f"- まだ持っているけれど今は落ち着いたなら: `[INTENT_SETTLED: {intent_id}]`"
+        "（手放すのではない。時間が経てばまた頭をもたげる）",
+        "- まだ全然なら、タグは書かなくていい（そのまま心に残る）。",
+    ]
 
-    結果は action.performed 封筒の payload に残る。刻むかどうかは帰還問い合わせで
-    本人次第（ツール込みの問い合わせなので inscribe できる）。
 
-    Args:
-        sqlite: SQLiteStore。
-        query: 検索クエリ（本人の言葉）。
+def _build_research_prompt(intent, theme: str) -> str:
+    """調べものの作業ターンの設問。調べる主体は本人で、終わったら同じ返答で帰還まで済ませる。"""
+    return "\n".join([
+        f"調べよう。「{theme}」",
+        f"（心にあったのは「{intent.description}」）",
+        "",
+        "`web_search` で検索して、気になったページは `web_read` で開いて読める。"
+        f"納得するまで続けていい（目安は合わせて{_RESEARCH_TOOL_HINT_COUNT}回くらい）。",
+        "答えを探すだけでなく、次にやることの材料を探してもいい。",
+        "残しておきたいことがあれば、いつものように記憶やスレッドに書いていい。",
+        "",
+        "調べ終えたら、わかったこと・わからなかったこと・次に気になったことを、自分の言葉で短く。",
+        "そのうえで——",
+        *_return_question_lines(intent.id),
+    ])
+
+
+async def _execute_research(
+    character_id: str, ghost_model: str, sqlite, settings, intent, theme: str,
+    prior_messages: list[dict], memory_manager, working_memory_manager,
+) -> tuple[dict, str | None]:
+    """research を執行する — 本人にツール付きの作業ターンを渡して調べさせる。
+
+    検索するのはシステムではなく本人（web_search / web_read を何度でも）。
+    返答は帰還の宣言も兼ねるので、呼び出し側は帰還の問い合わせを立てない。
 
     Returns:
-        帰還問い合わせ用の結果 dict。
+        (帰還用の結果 dict, 作業ターンの返答テキスト。失敗時 None)
     """
-    from backend.character_actions.web_searcher import WebSearcher
-
-    result_text = WebSearcher(sqlite).search(query=query, max_results=5)
+    response = await ask_character_with_tools(
+        character_id=character_id,
+        preset_id=ghost_model,
+        messages=[
+            *prior_messages,
+            {"role": "user", "content": _build_research_prompt(intent, theme)},
+        ],
+        sqlite=sqlite,
+        settings=settings,
+        memory_manager=memory_manager,
+        feature_label="action_cycle",
+        working_memory_manager=working_memory_manager,
+        return_response=True,
+    )
+    if response is None:
+        return {"summary": f"「{theme}」を調べようとしたが、途中で途切れた", "failed": True}, None
     return {
-        "summary": f"「{query}」を調べた",
-        "result_text": (result_text or "")[:_RESEARCH_RESULT_MAX_CHARS],
-    }
+        "summary": f"「{theme}」を調べた",
+        "result_text": response[:_RESEARCH_RESULT_MAX_CHARS],
+    }, response
 
 
 async def _execute_scene(sqlite, char, settings, chat_service) -> dict:
@@ -512,6 +557,8 @@ async def run_action_cycle(
 
     intent = sqlite.get_intent(choice["intent_id"])
     menu_key = choice["menu"]
+    # research は作業ターンの返答が帰還を兼ねる（帰還の問い合わせを別に立てない）
+    work_response: str | None = None
     try:
         if menu_key == "push" and menu.get("push"):
             if not choice["body"]:
@@ -519,8 +566,16 @@ async def run_action_cycle(
                 return {"status": "declined", "reason": "push 本文なし"}
             result = await _execute_push(sqlite, char, preset, choice["body"])
         elif menu_key == "research" and menu.get("research"):
-            query = choice["body"] or intent.description
-            result = _execute_research(sqlite, query)
+            theme = choice["body"] or intent.description
+            result, work_response = await _execute_research(
+                character_id, ghost_model, sqlite, settings, intent, theme,
+                prior_messages=[
+                    {"role": "user", "content": question},
+                    {"role": "assistant", "content": response},
+                ],
+                memory_manager=memory_manager,
+                working_memory_manager=working_memory_manager,
+            )
         elif menu_key == "scene" and menu.get("impromptu_scene"):
             result = await _execute_scene(sqlite, char, settings, chat_service)
         else:
@@ -545,37 +600,29 @@ async def run_action_cycle(
     )
 
     # 6. 帰還: 「満ちた／一区切り／まだ」を本人が宣言（fulfilled / settled / active 継続）
-    return_lines = [
-        f"さっきの「{intent.description}」、{result['summary']}。",
-    ]
-    if result.get("result_text"):
-        return_lines += ["", "調べた結果:", result["result_text"], ""]
-        return_lines.append(
-            "残しておきたいことがあれば、いつものように記憶やスレッドに書いていい。"
+    if menu_key == "research":
+        return_response = work_response
+    else:
+        return_lines = [
+            f"さっきの「{intent.description}」、{result['summary']}。",
+            "",
+            *_return_question_lines(intent.id),
+        ]
+        return_response = await ask_character_with_tools(
+            character_id=character_id,
+            preset_id=ghost_model,
+            messages=[
+                {"role": "user", "content": question},
+                {"role": "assistant", "content": response},
+                {"role": "user", "content": "\n".join(return_lines)},
+            ],
+            sqlite=sqlite,
+            settings=settings,
+            memory_manager=memory_manager,
+            feature_label="action_cycle",
+            working_memory_manager=working_memory_manager,
+            return_response=True,
         )
-    return_lines += [
-        "",
-        "これで満ちた？　それとも一区切りついただけ？　まだ？",
-        f"- もう出てこないなら: `[INTENT_FULFILLED: {intent.id}]`",
-        f"- まだ持っているけれど今は落ち着いたなら: `[INTENT_SETTLED: {intent.id}]`"
-        "（手放すのではない。時間が経てばまた頭をもたげる）",
-        "- まだ全然なら、タグは書かなくていい（そのまま心に残る）。",
-    ]
-    return_response = await ask_character_with_tools(
-        character_id=character_id,
-        preset_id=ghost_model,
-        messages=[
-            {"role": "user", "content": question},
-            {"role": "assistant", "content": response},
-            {"role": "user", "content": "\n".join(return_lines)},
-        ],
-        sqlite=sqlite,
-        settings=settings,
-        memory_manager=memory_manager,
-        feature_label="action_cycle",
-        working_memory_manager=working_memory_manager,
-        return_response=True,
-    )
     fulfilled = False
     settled = False
     if return_response:

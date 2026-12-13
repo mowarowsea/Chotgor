@@ -111,7 +111,7 @@
 | `services/` | ビジネスロジック層。チャット・シナリオ・記憶・キャラクター問い合わせ（下の「services/ の内訳」） |
 | `providers/` | LLMプロバイダー抽象層。`base.py`（`BaseLLMProvider`）＋ anthropic / claude_cli / google / ollama / openai / openrouter / sakura / sarashina / xai の9実装。`registry.py` が生成・ディスパッチ（露出順は `PROVIDER_ORDER`）。各実装の注意点は下の「プロバイダーの補足」 |
 | `repositories/` | 永続化層。`sqlite/`（ORM・migration・機能別 store mixin）と `lance/`（ベクトルストア、テーブル別 ops）、`embeddings.py`（embedding プロバイダー） |
-| `character_actions/` | キャラクターが使うツール（inscribe / recall / carve / WMスレッド操作 / take_leave / web_search / read_dear_ghost / look / note ＋文脈別ツール）の定義・タグ抽出・実行（下の「character_actions/ の内訳」） |
+| `character_actions/` | キャラクターが使うツール（inscribe / recall / carve / WMスレッド操作 / take_leave / web_search / web_read / read_dear_ghost / look / note ＋文脈別ツール）の定義・タグ抽出・実行（下の「character_actions/ の内訳」） |
 | `adapters/openai/` | OpenAI互換API（`/v1/models`, `/v1/chat/completions`）。**自前 SPA もモデル一覧 `/v1/models`（`attachment_kinds` を含む）をここから取る**。`/v1/chat/completions` は外部クライアント向けの残存経路 |
 | `batch/` | 夜間バッチ本体。`chronicle_job.py`（WM棚卸し・蒸留）・`forget_job.py`（長期記憶の忘却）・`retrace_job.py`（WM の時制の辿り直し。スケジューラには載せず API から手動起動する単発バッチ）。起動時刻はスケジューラ一覧（§3.5 末尾）、中身は §3.6 |
 | `lib/` | 横断ユーティリティ（下の「lib/ の内訳」） |
@@ -193,7 +193,7 @@
 | `recaller.py` | `power_recall` — 能動的記憶検索 |
 | `carver.py` | `carve_narrative` — inner_narrative の自己書き換え |
 | `threader.py` | `post` / `read` / `close` / `reopen` / `merge`_working_memory_thread(s) ＋ `read_working_memory_list` — WMスレッド操作（最高頻度。post は thread_id 省略で新規作成。list は一覧に載らない close 済みを取りに行く導線） |
-| `web_searcher.py` | `web_search` — Tavily 経由の外部検索 |
+| `web_searcher.py` | `web_search` / `web_read` — Tavily 経由の外部検索と、ページ本文の読み取り（extract） |
 | `leaver.py` | `take_leave` — 本人宣言の離席（away 設定＋chat.farewell 封筒） |
 | `surroundings.py` | `look` / `note` — 自分の部屋・相手の部屋・自分の体の書き留め（`data/character_files/`・全上書き。[look_note.md](look_note.md)） |
 | `guide_reader.py` | `read_dear_ghost` — キャラ向けガイド `docs/explain/DEAR_GHOST.md` を章・節単位で読む（読み取り専用。section 省略で目次） |
@@ -1028,7 +1028,7 @@ Ollama の思考を切る `ollama_no_think` はプリセットではなくグロ
 |---|---|---|
 | `user_name` | ユーザの呼称（1on1 の会話テキスト・通知・履歴インデックスで使う） | `ユーザ` |
 | `anthropic_api_key` / `openai_api_key` / `xai_api_key` / `google_api_key` / `openrouter_api_key` / `sakura_api_key` / `sarashina_api_key` | 各プロバイダーの API キー（`google_api_key` は Gemini Embedding にも使う） | 空 |
-| `tavily_api_key` | web_search（Tavily）のキー。未設定なら起動時に環境変数 `TAVILY_API_KEY` から写す | 空 |
+| `tavily_api_key` | web_search / web_read（Tavily）のキー。未設定なら起動時に環境変数 `TAVILY_API_KEY` から写す | 空 |
 | `jev_api_key` | Jev（なりゆき judge のエンジン）のキー。未設定なら環境変数 `JEV_API_KEY` | 空 |
 | `chronicle_time` | Chronicle の実行時刻（HH:MM） | `03:00` |
 | `enable_time_awareness` | 時刻認識（§3.1）の ON/OFF | ON |

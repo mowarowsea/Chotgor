@@ -374,6 +374,8 @@ class ToolExecutor:
                 max_results=int(tool_input.get("max_results", 5)),
                 topic=str(tool_input.get("topic", "general")),
             )
+        if tool_name == "web_read":
+            return self._web_searcher.read(url=str(tool_input.get("url", "")))
         if tool_name == "take_leave":
             # 本人宣言の離席（めぐり Phase 5）: 呼ばれたら必ず執行される権利。
             return self._take_leave(
