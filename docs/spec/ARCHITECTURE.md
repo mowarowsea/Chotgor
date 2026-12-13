@@ -1093,7 +1093,7 @@ Ollama の思考を切る `ollama_no_think` はプリセットではなくグロ
 - **うつつのポーズ待機中**: 判定が `main.py` のうつつ起動にしか無く、突発イベント・臨時うつつが待機中に起動しうる（推定）。
 - **不在ユーザの3段ルール**: GM 向けブロックは `characters.user_label` だけを見て `user_name` に戻らないため、`user_label` が空だと出ない。
 - **対面中の行動権**: 聖域化は「突発イベント・自主リスケ保留」だが、行動権（`_action_tick`）は対面を見ない。（キャラ編集画面の対面チェックが
-  起動ガードを通らないのは意図どおり。[schedule.md](schedule.md) の設計判断）
+  起動ガードを通らないのは意図どおり。[schedule の経緯](../adr/2026-12-13_schedule_legacy.md)）
 - **heartbeat 監視**: Tier 1 `scheduler_heartbeat` と予報の監視リストに `speech_reservation`・`debug_archive` が無い。
 - **シナリオ履歴窓の既定値**: `scenario_chat_default_history_*` は設定 UI に無いが、コードコメント・シナリオ編集画面は「設定で変えられる」と書く。
 - **バッチ問い合わせと 1on1 の差分**: WM heat 想起のクエリ（1on1=直近数件の連結 / バッチ=呼び出し元のクエリそのまま）、記憶縮退告知が

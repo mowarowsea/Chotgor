@@ -34,7 +34,7 @@ def _make_character(sqlite_store, name="はるテスト"):
 class TestResolveDisclosure:
     """観測者ポリシー表（resolve_disclosure）を検証するテストクラス。
 
-    docs/spec/aliveness.md §2.4 の表と設計判断（GM への chat.* envelope 止め・
+    docs/spec/aliveness.md §2.4 の表と、docs/adr/2026-12-13_aliveness_legacy.md の設計判断（GM への chat.* envelope 止め・
     intent.* hidden・action.performed 対ユーザ envelope）を1項目ずつ確認する。
     """
 

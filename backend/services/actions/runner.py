@@ -48,7 +48,7 @@ _DEFAULT_INQUIRY_CAP = 6
 _DEFAULT_EXEC_CAP = 3
 # 作業ターンの返答を action payload に残す上限文字数
 _WORK_RESULT_MAX_CHARS = 2000
-# 調べものの回数の目安（設問に書くだけ。機械的な上限ではない — めぐり 設計判断）
+# 調べものの回数の目安（設問に書くだけ。機械的な上限ではない — docs/adr/2026-12-13_research_work_turn.md）
 _RESEARCH_TOOL_HINT_COUNT = 10
 
 
