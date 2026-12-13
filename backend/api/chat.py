@@ -35,10 +35,26 @@ from backend.services.memory.format import format_recalled_threads
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
 
-# 枝切替のベクトル同期（削除→再登録）を直列化する。バックグラウンドで走るため、
-# 連続で切り替えると「後の切替の削除」が「前の切替の再登録」より先に走り、
-# 退避済みの応答がベクトルに残ることがある。
+# 枝切替のベクトル同期（削除→再登録）と、削除経路の chat_turns 掃除を直列化する。
+# バックグラウンドで走るため、連続で切り替えると「後の切替の削除」が「前の切替の
+# 再登録」より先に走り、退避済みの応答がベクトルに残ることがある。
 _variant_vector_lock = threading.Lock()
+
+
+def _schedule_chat_turn_drop(state, message_ids: list[str] | None) -> None:
+    """chat_messages から外した行を LanceDB chat_turns からもバックグラウンドで消す。
+
+    画面から消えた発話が power_recall の会話履歴想起にだけ残るのを防ぐ。
+    枝切替のベクトル同期と順序が入れ替わらないよう _variant_vector_lock で直列化する。
+    """
+    if not message_ids:
+        return
+
+    def _drop() -> None:
+        with _variant_vector_lock:
+            state.vector_store.delete_chat_turns(message_ids)
+
+    asyncio.create_task(asyncio.to_thread(_drop))
 
 
 def _build_farewell_message(char_name: str, reason: str, farewell_type: str) -> str:
@@ -447,9 +463,10 @@ async def delete_session(request: Request, session_id: str):
             os.remove(att_path)
         except FileNotFoundError:
             pass
-    ok = request.app.state.sqlite.delete_chat_session(session_id)
-    if not ok:
+    deleted_ids = request.app.state.sqlite.delete_chat_session(session_id)
+    if deleted_ids is None:
         raise HTTPException(status_code=404, detail="Session not found")
+    _schedule_chat_turn_drop(request.app.state, deleted_ids)
 
 
 @router.delete("/sessions/{session_id}/messages/from/{message_id}", status_code=204)
@@ -458,9 +475,10 @@ async def delete_messages_from(request: Request, session_id: str, message_id: st
     session = request.app.state.sqlite.get_chat_session(session_id)
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
-    ok = request.app.state.sqlite.delete_chat_messages_from(session_id, message_id)
-    if not ok:
+    deleted_ids = request.app.state.sqlite.delete_chat_messages_from(session_id, message_id)
+    if deleted_ids is None:
         raise HTTPException(status_code=404, detail="Message not found")
+    _schedule_chat_turn_drop(request.app.state, deleted_ids)
 
 
 #: 添付種別ごとの拒否文言（ユーザにそのまま見せる）。
@@ -558,18 +576,15 @@ async def stream_message(request: Request, session_id: str, body: MessageCreate)
         """
         if not regen_replaced:
             return
-        archived_ids = state.sqlite.archive_chat_messages_as_variant(
+        dropped_ids = state.sqlite.archive_chat_messages_as_variant(
             session_id, regen_user_msg.id
         )
-        if archived_ids is None:
-            state.sqlite.delete_chat_messages_from(session_id, regen_replaced[0].id)
-            return
-        # 選ばれなかった応答が想起に出ないよう、ベクトルからも外す。
-        def _drop_vectors() -> None:
-            with _variant_vector_lock:
-                state.vector_store.delete_chat_turns(archived_ids)
-
-        asyncio.create_task(asyncio.to_thread(_drop_vectors))
+        if dropped_ids is None:
+            dropped_ids = state.sqlite.delete_chat_messages_from(
+                session_id, regen_replaced[0].id
+            )
+        # 退避・物理削除いずれでも、本線から外れた応答が想起に出ないようベクトルからも外す。
+        _schedule_chat_turn_drop(state, dropped_ids)
 
     # estranged チェック: relationship_status="estranged" のキャラクターへのリクエストをSSEで拒否する
     char_for_estranged = state.sqlite.get_character_by_name(char_name_for_check)

@@ -389,20 +389,49 @@ class TestDeleteSession:
     def test_deletes_session_returns_204(self):
         """セッション削除に成功し HTTP 204 を返すこと。"""
         sqlite = MagicMock()
-        sqlite.delete_chat_session.return_value = True
+        sqlite.delete_chat_session.return_value = ["m1"]
         client = TestClient(_make_app(sqlite))
 
         res = client.delete("/api/chat/sessions/sess-1")
         assert res.status_code == 204
 
+    def test_drops_chat_turns_of_deleted_messages(self):
+        """消したメッセージは LanceDB chat_turns からも消えること。
+
+        残すと、画面から消えた発話が power_recall の会話履歴想起にだけ出てくる。
+        """
+        sqlite = MagicMock()
+        sqlite.delete_chat_session.return_value = ["m1", "m2"]
+        app = _make_app(sqlite)
+
+        TestClient(app).delete("/api/chat/sessions/sess-1")
+
+        app.state.vector_store.delete_chat_turns.assert_called_once_with(["m1", "m2"])
+
+    def test_empty_session_returns_204_without_touching_vectors(self):
+        """メッセージ0件のセッションも 204 で消え、ベクトルには触らないこと。
+
+        空リストを「見つからない」と取り違えて 404 にしないことの確認。
+        """
+        sqlite = MagicMock()
+        sqlite.delete_chat_session.return_value = []
+        app = _make_app(sqlite)
+
+        res = TestClient(app).delete("/api/chat/sessions/sess-1")
+
+        assert res.status_code == 204
+        app.state.vector_store.delete_chat_turns.assert_not_called()
+
     def test_returns_404_when_not_found(self):
         """存在しないセッションの削除は 404 を返すこと。"""
         sqlite = MagicMock()
-        sqlite.delete_chat_session.return_value = False
-        client = TestClient(_make_app(sqlite))
+        sqlite.delete_chat_session.return_value = None
+        app = _make_app(sqlite)
+        client = TestClient(app)
 
         res = client.delete("/api/chat/sessions/no-such-id")
         assert res.status_code == 404
+        app.state.vector_store.delete_chat_turns.assert_not_called()
 
 
 # ---------------------------------------------------------------------------
@@ -728,9 +757,9 @@ class TestStreamMessageRegenerate:
             calls.append(("delete", message_id))
             ids = [m.id for m in saved]
             if message_id not in ids:
-                return False
+                return None
             del saved[ids.index(message_id):]
-            return True
+            return ids[ids.index(message_id):]
 
         character = MagicMock()
         character.id = "char-1"
@@ -919,6 +948,33 @@ class TestStreamMessageRegenerate:
         assert calls == [("archive", "u1"), ("delete", "c1"), ("create", "character")]
         assert [m.content for m in saved] == ["こんにちは", "新応答"]
 
+    def test_fallback_delete_drops_chat_turns(self):
+        """物理削除フォールバックで消えた旧応答も LanceDB chat_turns から消えること。
+
+        退避経路だけでなく、過去ターンからの引き直しでも旧応答が想起に残らないようにする。
+        """
+        sid = str(uuid.uuid4())
+        sqlite, _u1, _c1, _saved, _calls = self._make_sqlite(sid)
+        sqlite.archive_chat_messages_as_variant.side_effect = lambda *_: None
+
+        async def fake_stream(_request):
+            yield ("text", "新応答")
+
+        chat_service = MagicMock()
+        chat_service.execute_stream = fake_stream
+        memory_manager = MagicMock()
+        memory_manager.recall_inscribed_memory.return_value = []
+        app = _make_app(sqlite, chat_service, memory_manager)
+
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setattr("backend.lib.debug_logger.ChotgorLogger.log_front_output", lambda *_: None)
+            TestClient(app).post(
+                f"/api/chat/sessions/{sid}/messages/stream",
+                json={"content": "こんにちは", "regenerate_from": "u1"},
+            )
+
+        app.state.vector_store.delete_chat_turns.assert_any_call(["c1"])
+
     def test_done_event_carries_variant_info(self):
         """兄弟の応答があれば、done のキャラ応答に枝ナビ情報が載ること。
 
@@ -1105,19 +1161,31 @@ class TestDeleteMessagesFrom:
         session = _fake_session(sid="sess-1")
         sqlite = MagicMock()
         sqlite.get_chat_session.return_value = session
-        sqlite.delete_chat_messages_from.return_value = True
+        sqlite.delete_chat_messages_from.return_value = ["msg-1"]
         client = TestClient(_make_app(sqlite))
 
         res = client.delete("/api/chat/sessions/sess-1/messages/from/msg-1")
 
         assert res.status_code == 204
 
+    def test_drops_chat_turns_of_deleted_messages(self):
+        """編集・末尾削除で消えたメッセージは LanceDB chat_turns からも消えること。"""
+        session = _fake_session(sid="sess-1")
+        sqlite = MagicMock()
+        sqlite.get_chat_session.return_value = session
+        sqlite.delete_chat_messages_from.return_value = ["msg-1", "msg-2"]
+        app = _make_app(sqlite)
+
+        TestClient(app).delete("/api/chat/sessions/sess-1/messages/from/msg-1")
+
+        app.state.vector_store.delete_chat_turns.assert_called_once_with(["msg-1", "msg-2"])
+
     def test_calls_delete_with_correct_args(self):
         """sqlite.delete_chat_messages_from が正しい引数で呼ばれること。"""
         session = _fake_session(sid="sess-1")
         sqlite = MagicMock()
         sqlite.get_chat_session.return_value = session
-        sqlite.delete_chat_messages_from.return_value = True
+        sqlite.delete_chat_messages_from.return_value = ["msg-abc"]
         client = TestClient(_make_app(sqlite))
 
         client.delete("/api/chat/sessions/sess-1/messages/from/msg-abc")
@@ -1141,9 +1209,11 @@ class TestDeleteMessagesFrom:
         session = _fake_session(sid="sess-1")
         sqlite = MagicMock()
         sqlite.get_chat_session.return_value = session
-        sqlite.delete_chat_messages_from.return_value = False
-        client = TestClient(_make_app(sqlite))
+        sqlite.delete_chat_messages_from.return_value = None
+        app = _make_app(sqlite)
+        client = TestClient(app)
 
         res = client.delete("/api/chat/sessions/sess-1/messages/from/no-such-msg")
 
         assert res.status_code == 404
+        app.state.vector_store.delete_chat_turns.assert_not_called()

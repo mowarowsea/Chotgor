@@ -406,6 +406,13 @@ OFF にすると時刻と経過の両方が出なくなる。
   退避は別テーブルなので `chat_messages` を読む既存経路からは見えない。退避時は
   封筒 retract と LanceDB `chat_turns` からの削除、復元時は封筒 append と再登録を行う。
   過去ターンからの引き直しは物理削除。
+- **`chat_messages` から物理削除した行は LanceDB `chat_turns` からも消す**。対象は編集・末尾削除
+  （`DELETE /sessions/{sid}/messages/from/{mid}`）、過去ターンからの引き直し、セッション削除
+  （`DELETE /sessions/{sid}`）。ストアの `delete_chat_messages_from` / `delete_chat_session` は消した
+  `chat_messages.id` のリストを返し（対象なしは `None`）、API 層がそれを `LanceStore.delete_chat_turns` へ
+  バックグラウンドで渡す（枝切替と同じ `_variant_vector_lock` で直列化）。消さないと、画面からは消えた発話が
+  `power_recall` の会話履歴想起にだけ残る。退避応答（`chat_message_variants`）は退避時点でベクトルから
+  外れているので、削除時に改めて消す必要はない。
 
 #### ツール実行の二経路
 - tool-use 対応プロバイダー（`SUPPORTS_TOOLS=True`。claude_cli を含む）はネイティブ function calling／MCP、
@@ -1067,3 +1074,4 @@ Ollama の思考を切る `ollama_no_think` はプリセットではなくグロ
 - 2026-12-11 棚卸しの不具合を修正: うつつ PC 履歴窓の幕引きをレスポンス単位で数える、TRPG／うつつの棚卸し経路から非活性の枝を除く、`wake_up` を claude_cli の許可リストへ（`tests/test_tool_permissions.py` で突き合わせを固定）
 - 2026-12-11 1on1 の引き直し中にプロバイダーがエラーを返したら、旧応答を残して失敗を返すように
 - 2026-12-13 「設計メモ」7か所を `docs/adr/2026-12-13_architecture_legacy.md` へ移す
+- 2026-12-13 削除したメッセージを LanceDB `chat_turns` からも消す（9-29 のブランチをマージ）

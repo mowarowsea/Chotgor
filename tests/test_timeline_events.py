@@ -124,7 +124,7 @@ class TestChatMessageEnvelope:
                 message_id=mid, session_id=sid, role="user", content=f"m{i}"
             )
         # 2件目以降を巻き戻し
-        assert sqlite_store.delete_chat_messages_from(sid, ids[1]) is True
+        assert sqlite_store.delete_chat_messages_from(sid, ids[1]) == ids[1:]
         visible = _events(sqlite_store, char_id)
         assert [e.source_id for e in visible] == [ids[0]]
         all_events = _events(sqlite_store, char_id, include_retracted=True)
