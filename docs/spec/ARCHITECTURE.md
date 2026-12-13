@@ -68,7 +68,7 @@
 
 - **常用アクセスはビルド済みSPA（`/app/`）**。`cd frontend && npm run build` の出力
   `frontend/dist` を backend が配信する（`main.py: SpaStaticFiles`）。vite dev server (:3000) は
-  開発中だけ使う（理由は下の設計メモ）。
+  開発中だけ使う（理由は[経緯](../adr/2026-12-13_architecture_legacy.md)）。
   - 資産は内容ハッシュ付きファイル名なので immutable、`index.html` は `no-cache`
     （キャッシュさせると再ビルドしても古い JS を掴み続ける）。
   - dev server は `/static` も proxy する（ファビコン等の共有静的資産は backend の `/static` にしか無いため）。
@@ -89,14 +89,6 @@
   頭の「Chotgor」とアイコンはハブ側の設定（LocalLauncher の config.yaml の `chotgor-back`）が決める。
   ベストエフォート・fire-and-forget（デーモンスレッドで送り、失敗は警告ログだけ）。
   `NOTIFY_ENABLED=0` で無効化。飛ぶタイミングは §3.1「通知が飛ぶタイミング」。
-
-### 設計メモ
-- **dev server を常用しない理由**: dev server の HMR クライアントは、切れた WebSocket の再接続に
-  成功すると無条件で `location.reload()` するため（`vite/dist/client/client.mjs`）、タブを離れるたびに
-  WebSocket が切れるモバイルでは「タブを開くたび毎回リロード」になる。
-- 棄却案: `server.hmr: false` で dev server のまま常用する。変更は1行で済むが PC 側の
-  開発でも HMR を失う。ビルド配信なら初回表示も速く（dev は数百モジュールを個別配信する）、
-  API が同一オリジンになり proxy も不要なので、そちらを採った。
 
 ## 2. リポジトリ地図（ディレクトリ責務）
 
@@ -391,7 +383,7 @@ OFF にすると時刻と経過の両方が出なくなる。
 - SPA は `GET /sessions/{id}?limit=60` で末尾 60 件と `has_older_messages` を受け取り、上端に近づくと
   `GET /sessions/{id}/messages?before=<message_id>&limit=60` で 1 ページずつ遡る（無限スクロール）。
 - カーソルと並び順は `(created_at, rowid)` の複合キー（`chat_store._message_order` が唯一の定義で、
-  ウィンドウ・全件・最新ターン判定・以降削除が同じ順を使う。理由は設計メモ）。「まだ上があるか」は N+1 件取って余るかで厳密に出す。
+  ウィンドウ・全件・最新ターン判定・以降削除が同じ順を使う。理由は[経緯](../adr/2026-12-13_architecture_legacy.md)）。「まだ上があるか」は N+1 件取って余るかで厳密に出す。
 - ウィンドウがキャラ発話だけで埋まった場合、枝ナビの起点（最新ユーザ発話）はウィンドウ外から
   `get_last_chat_message(role="user")` で引く。
 - スクロール機構（`useInfiniteScrollTop`）はシナリオと共有、取得層（`useMessageWindow`）は個別。
@@ -400,7 +392,7 @@ OFF にすると時刻と経過の両方が出なくなる。
 #### SSE 送出と生成の分離（`lib/sse_runner.py`。1on1／シナリオ共用）
 生成本体（LLM 呼び出し〜DB 保存）は `asyncio.Task` で走り、送出側は Queue を読むだけ。
 **クライアントが切断してもタスクは cancel せず完走させる**（保存が `yield` より後ろにある構造上、素朴に書くと
-切断で応答が丸ごと巻き戻る。経緯は設計メモ）。あわせて無通信時は heartbeat（`: ping` コメント行）を流し、
+切断で応答が丸ごと巻き戻る。経緯は[経緯](../adr/2026-12-13_architecture_legacy.md)）。あわせて無通信時は heartbeat（`: ping` コメント行）を流し、
 切断そのものを減らす。切断時に生成が未完了なら `log_warning("sse_disconnect", ...)` で MAIN 行に記録される。
 
 #### 引き直し（再生成）— 新しい応答が確定するまで旧応答を消さない
@@ -436,7 +428,7 @@ CLI を subprocess 起動し MCP（mcp_server.py）経由でツールが backend
 - **ツール無し問い合わせでは MCP を閉じる**: ツールを使わせない契約の `generate()`（`ask_character()` 等）と、
   ストリーミングのツール無し経路 `generate_stream_typed()`（シナリオ GM・あらすじ生成）は、
   `--mcp-config` 無しの `--strict-mcp-config`（MCP サーバー0本）で起動し、使えない手を最初から見せない
-  （その経路は provider へ character_id を渡さないので、手を伸ばしても必ずエラーになる。経緯は設計メモ）。
+  （その経路は provider へ character_id を渡さないので、手を伸ばしても必ずエラーになる。経緯は[経緯](../adr/2026-12-13_architecture_legacy.md)）。
   `generate_with_tools()` / `generate_with_tools_stream()` は MCP ループ本体なので接続する。
 
 ##### Claude Code 由来の注入を最小化する
@@ -543,36 +535,6 @@ stream-json 入力が受け付けるのは user メッセージのみで、キ�
 
 ユーザ発への返信とキャラ発の話しかけは区別しない。
 
-#### 設計メモ（1on1）
-- **非対面注釈を `face_to_face=False` 全般へ出す案は棄却** — シナリオ PC・うつつ・バッチは既定が False のため
-  「それぞれ自分の場所にいる」が誤爆する。そのため既定を None にして三値化した。
-- **履歴の並び順に `(created_at, rowid)` を使う理由** — `chat_messages` に `turn_index` 相当の列が無く、
-  `created_at` は続けて insert した行が同時刻になりうるため。第 2 キーを id＝乱数 UUID にすると挿入順が崩れるので rowid。
-- **SSE を切断から切り離した経緯** — LLM は完走・課金済みなのに `scenario_turns` / `chat_messages` に何も残らない事故が実際に起きた。
-- **引き直しの旧実装は「先に消してから再送」** — モデルがエラーを返すと元の応答が DB ごと失われ（封筒も無駄に retracted され、
-  宙に浮いたユーザ発話が残り）、引き直しガチャを外すとユーザ発話を編集し直すまで再試行できなかった。
-- **ツール無し経路で MCP を閉じた経緯** — 以前は chotgor MCP がユーザグローバルの `~/.claude.json` に登録されていたため
-  cwd に関わらず接続され、ツール無しの `generate()` にもツール一覧が見えて、手を伸ばすと必ず
-  `[Error: CHOTGOR_CHARACTER_ID が設定されていません]` になった（debug/2a46c2cb で Chronicle が6回空振り→JSON へ自力リカバリ）。
-  2026-12-03 以降は `--setting-sources=` で `~/.claude.json` 自体を読まないが、明示接続（`--mcp-config`）との区別のため
-  ツール無し経路の `--strict-mcp-config` は維持している。
-- **Claude Code 由来の注入の実測（2026-12-03）** — 混入していたのは作業ディレクトリの CLAUDE.md、`language` 由来の英文
-  （"Always respond in japanese…"、the user と話す開発用エージェント向けの文面）、hooks（応答ごとの通知）、`effortLevel` / `model` の既定値。
-- **Claude Agent SDK への移行は不採用** — SDK も内部で同じ `claude` CLI を起動するだけで、`system_prompt` / `setting_sources` は
-  上のフラグと同じ効果しかなく、消せない残りも同じ。
-- **`language` 設定を `--settings` で個別に戻す案は不採用** — 同じ開発者向け英文が再注入されるため。日本語の system prompt と
-  履歴で応答言語は十分決まる。thinking が英語に戻る可能性は許容し、気になれば Chotgor 側プロンプトで書く。
-- **作業ディレクトリの CLAUDE.md に書いていた「ツール使用の注意」はシステムプロンプトへ移した**（CLAUDE.md を読まなくなったため）。
-- **「タグ＝話者」形式の前（〜2026-09-23）** — 履歴のユーザが `<human>` と抽象化され、最新発言は `</history>` の後ろに
-  裸で置かれ、その直後にタグ無しのターン注釈（キャラ一人称の想起記憶を含む）が地続きで続いていた。どこからどこまでが
-  誰の発言か読み取りにくく、キャラが自分の発言をユーザの発言と取り違える事故が少なくない頻度で起きていた。
-- **`<turn_context>` の最初の出現で分割する案は棄却** — ガイド文書の貼り付け等で発言本文に `<turn_context>` の文字列が
-  含まれると、本文の途中で `</user_label>` が差し込まれ、後半が文脈扱いになるため。
-- **タグ名の棄却案** — 最新発言を `<current_request>` で包む案（`</history>` の外にあること自体が「今の発言」の目印で重複し、
-  "request" はキャラを依頼処理役として扱う枠組みになる）。注釈タグ名 `<chotgor>`（Chotgor がキャラの内面を押し付けている
-  ように読める）、`<your_mind>`（タグ＝話者の規則から外れキャラ自身の思考・発言と混ざる。中身に時刻や Web 本文も含む）、
-  `working_context`（Working Memory と紛らわしい）、`premise`（押し付けの響き）、`background`（対面背景＝なりゆきと衝突）。
-
 ### 3.2 シナリオチャット
 
 詳細: [scenario_chat.md](scenario_chat.md)（基本仕様） ／ 枝分かれ・書き換え → [scenario_turn_variants.md](scenario_turn_variants.md) ／
@@ -661,12 +623,6 @@ synopsis / chronicle から枝は見えない（意図。現状のずれは §7�
 `scenario_chat_default_history_max_chars`、既定 80000）。
 あらすじ上限は「生ログ上限 × 4/6」と「既存あらすじの長さ」の大きい方（モデルを小さい窓へ切り替えても、あらすじを不可逆に縮めないラチェット）。
 通常シナリオのあらすじはユーザが進捗バーを見てプリセットを選び `/synopsis/regenerate` を叩く手動蒸留（自動蒸留はうつつだけ、§3.3）。
-
-#### 設計メモ（シナリオ）
-- **GM の PC 指名の旧挙動** — 「PC ブロックの中身だけ捨てて Narrator へ復帰」で、GM が指名後も場面を
-  進め続けていた。さらに `@<PC名>:` の後ろに `@Narrator:`／NPC 名が続くと末尾メンション
-  解析がそちらを拾い、**指名した PC ではなく @ALL ランダム抽選**へ落ちる誤ルーティングも
-  起きていた（`_next_after_gm` の `kind not in {"pc","all"}` 経路）。
 
 ### 3.3 うつつ（Usual Days — キャラの無人生活モード）
 
@@ -758,11 +714,6 @@ main.py うつつ tick（毎分スケジューラ usual_days。冪等キーは�
   （GM には渡さない。1on1 の対面中は出さない＝ schedule.md §7.6）。
   world/adhoc（未発火・発火済みの突発イベント）は**未来の予定として絶対に出さない**（ネタバレ防止。
   現在進行中のものだけ「いまの予定」として出る）。
-
-#### 設計メモ（うつつ）
-- **主語ベースの3段ルールの由来（2026-06-28 作戦会議で確定）** — 観測事故＝GM が `@<ユーザ>:` でユーザの SMS 全文を捏造
-  （遠隔接触の抜け穴）＋ ANTICIPATE で次ターンへ自己成就。狙いは「GM がユーザの言動を捏造する（ユーザの知らないユーザの行動）」
-  のを塞ぐこと。
 
 ### 3.4 キャラクター問い合わせ（バッチ処理の共通経路）
 
@@ -866,9 +817,6 @@ ANTICIPATE_RESPONSE ガイドは付与しない（予想は次ターンを受け
 
 スケジューラに載らない単発バッチ（retrace・手動 Chronicle/Forget）は §3.6「手動バッチ API」。
 
-#### 設計メモ（めぐり）
-- 意図圧から源圧を外したのは 2026-08-27、`intent.settled`（一区切り）の導入は 2026-09-21（経緯は aliveness.md）。
-
 ### 3.6 夜間バッチ（記憶の三段階蒸留）
 
 詳細: [memory_recall_algorithm.md](memory_recall_algorithm.md)（減衰・想起の計算式） ／ [character_resident_rules.md](character_resident_rules.md)（本人から見た Chronicle・Forget） ／
@@ -937,11 +885,6 @@ ANTICIPATE_RESPONSE ガイドは付与しない（予想は次ターンを受け
 書く列。指紋にこれらを含めると純粋な誤検知になる。逆に、実行時にも書き換わるがフォームが無条件に書く項目
 （`face_to_face_mode`）や、フォームが一式で書く対面背景のラベル付き一覧（`face_to_face_bg_images`）は指紋の対象に含む。
 
-#### 設計メモ（楽観ロック）
-- **行バージョン列（`version_id_col`）を採らなかった理由**: `characters` は chronicle（`self_history`）や
-  availability ゲート（`away_until`）が、`global_settings` は `scheduler_heartbeat_*` などのランタイム値が常時更新する。
-  行／テーブル単位のバージョンでは、ユーザが何も触っていないのに衝突が出る。
-
 ### 3.9 管理UI の画像トリミング（WebP 出力）
 
 キャラアイコン・シナリオバナー・NPC／PC アバターは、ブラウザ上で Cropper.js により
@@ -952,16 +895,6 @@ ANTICIPATE_RESPONSE ガイドは付与しない（予想は次ターンを受け
 `pc_slots` JSON に直接入れる（`_read_image_data` を通らない）。
 
 - 対面モードの背景画像は切り抜きを通らず、元ファイルのまま保存される（一覧 API には載らない）。
-
-#### 設計メモ（画像トリミング）
-- **WebP にした理由**: PNG だと 1200×400 のバナーが 1 枚 800KB 超になり、`banner_data` を
-  含むシナリオ一覧 API が 9MB に膨らんで、フロントの新規シナリオ選択が遅かった（WebP で約 1/16）。
-- **ブラウザ側で変換し、サーバ（Pillow）では変換しない理由**: 全画像が切り抜きを通るので
-  出口 1 か所で済み、依存も増えない。WebP を書き出せないブラウザでは自動で PNG になる。
-- **既存画像の一括変換マイグレーションは作らない**: 重いのはバナー（実質 6 種）だけで、
-  手作業で再アップロードすれば足りる。アイコン・アバターは 256px で軽く、差し替え時に順次 WebP 化。
-- 未採用: 一覧 API から画像を外して `/scenarios/{id}/banner` で別配信する案。WebP 化だけで
-  一覧が約 0.75MB に収まり実用上十分なため見送り。
 
 ### 3.10 翻訳
 
@@ -1133,3 +1066,4 @@ Ollama の思考を切る `ollama_no_think` はプリセットではなくグロ
 - 2026-12-11 キャラ削除で紐づくデータを全部消すように（引き直し候補・添付実体・めぐり系・うつつシナリオ・キャラ別設定キー。ログ・計測系は残す）
 - 2026-12-11 棚卸しの不具合を修正: うつつ PC 履歴窓の幕引きをレスポンス単位で数える、TRPG／うつつの棚卸し経路から非活性の枝を除く、`wake_up` を claude_cli の許可リストへ（`tests/test_tool_permissions.py` で突き合わせを固定）
 - 2026-12-11 1on1 の引き直し中にプロバイダーがエラーを返したら、旧応答を残して失敗を返すように
+- 2026-12-13 「設計メモ」7か所を `docs/adr/2026-12-13_architecture_legacy.md` へ移す

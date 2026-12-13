@@ -35,7 +35,7 @@ logger = logging.getLogger(__name__)
 _URGE_THRESHOLD = 0.7
 # 問い合わせに載せる意図の上限（多すぎる選択肢は選択を薄める）。
 # 2件だった頃は、圧降順＝実質「古い順」のため3位以下が行動権に一度も出ないまま
-# 14日の裁定へ流れていた（めぐり §5.3 の不採用記録）。
+# 14日の裁定へ流れていた（docs/adr/2026-12-13_aliveness_legacy.md「行動権の候補を4件にした」）。
 _MAX_CANDIDATES = 4
 # 同じ意図で連続実行しないためのクールダウン日数。settled（§4.3）を打ち忘れたときの保険で、
 # 「反応を見たい」型のように完了条件が無い意図が毎日 push され続けるのを物理側で止める。
@@ -312,7 +312,7 @@ def push_session_title(char_name: str, body: str) -> str:
 def execute_push(sqlite, char, preset, body: str) -> dict:
     """push を執行する — 新規セッションを立ててキャラ発メッセージを置く（同期・共通実装）。
 
-    既存セッションへの追記は文脈カーブ事故のもとになるため不採用（spec 判断）。
+    既存セッションへの追記は文脈カーブ事故のもとになるため不採用（docs/adr/2026-12-13_aliveness_legacy.md）。
     chat.message(actor=character) 封筒が dual-write で載り、社会圧も減衰する。
     行動権サイクル（run_action_cycle の push）と reach_out ツール（character_actions/messenger.py）が
     共有する唯一の push 実装。セッションタイトルもここで一元生成する

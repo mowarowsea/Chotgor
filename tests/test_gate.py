@@ -4,7 +4,7 @@
     1. check_availability: 純関数の判定優先順位
        （away > 対面 > うつつシーン進行中 > 生活時間割）と日跨ぎ時間帯。
        away が対面より上なのは、本人の離席（take_leave・疲労離席）を対面中でも
-       効かせるため（schedule.md §7.5「2026-10-07 改定」）
+       効かせるため（docs/adr/2026-12-13_schedule_legacy.md「離席を対面より上にした理由（2026-10-07）」）
     2. メッセージ預かり（escrow）: delivered=False 保存では封筒が作られず、
        配達（mark_messages_delivered）で初めて chat.message 封筒ができること。
        時間差注釈の整形

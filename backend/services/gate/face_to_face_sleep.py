@@ -1,4 +1,4 @@
-"""対面中の眠り — 寝ているところへ対面で行き、起こす（docs/spec/schedule.md §7.7）。
+"""対面中の眠り — 寝ているところへ対面で行き、起こす（docs/spec/schedule.md §13）。
 
 生活カレンダー有効キャラは、予定が offline（意識がない時間＝就寝）のときでも対面を
 始められる。そのときは「対面なのに眠っている」状態になり、本人が `wake_up` を呼ぶまで
@@ -7,7 +7,7 @@
 状態は global_settings の2キーだけで持つ:
     - 眠りマーカー `face_to_face_asleep_{character_id}` = {"since", "label"}
       対面を就寝中に始めたときだけ立つ。起きていたキャラと対面中に就寝時刻が来ても
-      眠り扱いにしないため（状態なし導出は §7.7 で棄却済み）。
+      眠り扱いにしないため（状態なし導出は docs/adr/2026-12-13_schedule_legacy.md で棄却済み）。
     - 起床マーカー `face_to_face_woken_{character_id}` = {"at", "session_id"}
       wake_up で立つ。起きた直後の最初のターンにだけ寝起きの注釈を出すのに使う。
 
