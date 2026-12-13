@@ -66,3 +66,20 @@ def _no_real_notifications(monkeypatch):
     import backend.lib.notify as notify_mod
 
     monkeypatch.setattr(notify_mod, "NOTIFY_ENABLED", False)
+
+
+@pytest.fixture(autouse=True)
+def _no_real_docker(monkeypatch):
+    """テストから本物の Docker（playground のコンテナ）を叩かない autouse フィクスチャ。
+
+    キャラ削除のテストは delete_character_playground まで届き、止めないと実機の
+    WSL の Docker へ `rm -f` / `volume rm` が飛ぶ。Docker CLI が見つからない扱い
+    （FileNotFoundError）にしておく。shell 自体の検証は tests/test_playground.py が
+    自前の偽 _run に差し替えて行う。
+    """
+    import backend.character_actions.playground as playground_mod
+
+    def _refuse(*args, **kwargs):
+        raise FileNotFoundError("tests では Docker を叩かない")
+
+    monkeypatch.setattr(playground_mod, "_run", _refuse)

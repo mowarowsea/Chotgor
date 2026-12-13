@@ -188,6 +188,7 @@
 | `web_searcher.py` | `web_search` / `web_read` — Tavily 経由の外部検索と、ページ本文の読み取り（extract） |
 | `leaver.py` | `take_leave` — 本人宣言の離席（away 設定＋chat.farewell 封筒） |
 | `surroundings.py` | `look` / `note` — 自分の部屋・相手の部屋・自分の体の書き留め（`data/character_files/`・全上書き。[look_note.md](look_note.md)） |
+| `playground.py` | `shell` — キャラ専用の Docker コンテナ（ネット無し・`/root` はボリューム）でシェルを叩く。別スレッド実行（[playground.md](playground.md)） |
 | `guide_reader.py` | `read_dear_ghost` — キャラ向けガイド `docs/explain/DEAR_GHOST.md` を章・節単位で読む（読み取り専用。section 省略で目次） |
 | `messenger.py` | `reach_out`（うつつ・現実へのプッシュ送信＋visit=対面ON＋うつつポーズ要求）／ `visit_user`（1on1・対面モードON）。push 実体は `services/actions/runner.execute_push` を共有。日次予算は `spontaneous_initiative_daily_cap`（キャラ自発のリクエストのみ消費。預かり配達はユーザ起点なので消費しない）を発話予約と共有 |
 | `rescheduler.py` | `override_schedule`（当日予定の一時上書き）。state=OnTime/character/adhoc/occupancy0.85 のエントリを insert するだけ（占有圧最大が勝つ読み取り解決）。`parse_until_time` は 24時超え表記対応・常に24h以内 |
@@ -270,7 +271,8 @@
 - **キャラクター削除**: そのキャラに紐づくデータは全部消す。入口は
   `memory/manager.delete_character_with_inscribed_memories`（REST・管理UIの両方から呼ぶ）。
   SQLite を `character_store.delete_character_cascade` で1トランザクションで消してから、
-  LanceDB の4テーブルと `data/uploads/` の添付実体、`data/character_files/{character_id}/` を消す。
+  LanceDB の4テーブルと `data/uploads/` の添付実体、`data/character_files/{character_id}/`、
+  playground の Docker コンテナとボリューム `chotgor-playground-{character_id}` を消す。
   - 消すもの（SQLite）: `characters` 本体、`inscribed_memories`、`working_memory_threads`＋`posts`、
     1on1 の `chat_sessions`（`model_id` が `キャラ名@…`）＋`chat_messages`／`chat_message_variants`／`chat_attachments`／`chat_message_reactions`、
     めぐり系の `intents`／`timeline_events`／`schedule_entries`／`speech_reservations`／`scheduler_decisions`／

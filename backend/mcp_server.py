@@ -112,7 +112,8 @@ DEFAULT_ORIGIN: str = (os.environ.get("CHOTGOR_DEFAULT_ORIGIN", "real").strip() 
 LOG_CONTEXT: dict | None = _load_log_context()
 
 # HTTP タイムアウト秒。inscribe や power_recall は embedding 計算で数秒かかることがある。
-_HTTP_TIMEOUT_SEC = 30.0
+# shell（playground）は実行 60 秒＋初回のコンテナ作成ぶん待つことがあるので長めに取る。
+_HTTP_TIMEOUT_SEC = 180.0
 
 
 def _log(msg: str) -> None:

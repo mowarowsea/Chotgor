@@ -297,7 +297,7 @@ class BaseLLMProvider:
 
             # ツールを実行して結果を収集する
             results = {
-                tc.id: tool_executor.execute(tc.name, tc.input)
+                tc.id: await tool_executor.aexecute(tc.name, tc.input)
                 for tc in result.tool_calls
             }
 

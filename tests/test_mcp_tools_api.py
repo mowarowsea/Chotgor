@@ -20,6 +20,20 @@ from fastapi.testclient import TestClient
 from backend.api import mcp_tools as mcp_tools_module
 
 
+def _fake_executor() -> MagicMock:
+    """ToolExecutor の偽物。エンドポイントは aexecute を await するので、それを execute へつなぐ。
+
+    各テストは従来どおり execute の戻り値・例外・呼び出し引数を設定・検証すればよい。
+    """
+    fake = MagicMock()
+
+    async def _aexecute(name, arguments):
+        return fake.execute(name, arguments)
+
+    fake.aexecute = _aexecute
+    return fake
+
+
 def _make_app() -> FastAPI:
     """テスト用 FastAPI アプリを返す。``app.state`` には MagicMock を載せる。
 
@@ -81,6 +95,7 @@ class TestListTools:
             "read_dear_ghost",
             "look",
             "note",
+            "shell",
         ]
 
     def test_each_tool_has_required_fields(self, client_local):
@@ -159,7 +174,7 @@ class TestCallTool:
 
     def test_normal_call_returns_result(self, client_local, monkeypatch):
         """正常呼び出しで result/is_error が返ること、ToolExecutor が想定引数で初期化されること。"""
-        fake_executor = MagicMock()
+        fake_executor = _fake_executor()
         fake_executor.execute.return_value = "記憶に刻んだ。"
         fake_class = MagicMock(return_value=fake_executor)
         monkeypatch.setattr(mcp_tools_module, "ToolExecutor", fake_class)
@@ -194,7 +209,7 @@ class TestCallTool:
 
     def test_session_id_optional(self, client_local, monkeypatch):
         """session_id 省略時は None で ToolExecutor に渡されること。"""
-        fake_executor = MagicMock()
+        fake_executor = _fake_executor()
         fake_executor.execute.return_value = "ok"
         fake_class = MagicMock(return_value=fake_executor)
         monkeypatch.setattr(mcp_tools_module, "ToolExecutor", fake_class)
@@ -219,7 +234,7 @@ class TestCallTool:
         必要がある。これが落ちると ``force_insert_memory`` が効かず、forget 蒸留物が
         類似既存記憶に in-place 上書きされて削除フェーズで道連れに消える。
         """
-        fake_executor = MagicMock()
+        fake_executor = _fake_executor()
         fake_executor.execute.return_value = "記憶に刻んだ。"
         fake_class = MagicMock(return_value=fake_executor)
         monkeypatch.setattr(mcp_tools_module, "ToolExecutor", fake_class)
@@ -244,7 +259,7 @@ class TestCallTool:
         Bytes-on-wire を最小化するため省略を許す。受け側は None を空 dict と同等に
         扱うことで、1on1 チャット時に余計な force_insert などが起きないことを保証する。
         """
-        fake_executor = MagicMock()
+        fake_executor = _fake_executor()
         fake_executor.execute.return_value = "ok"
         fake_class = MagicMock(return_value=fake_executor)
         monkeypatch.setattr(mcp_tools_module, "ToolExecutor", fake_class)
@@ -267,7 +282,7 @@ class TestCallTool:
         HTTP 5xx で返してしまうと MCP プロセス側で接続失敗と区別がつかなくなるため、
         ツール内部エラーは 200 + is_error=True に統一する。
         """
-        fake_executor = MagicMock()
+        fake_executor = _fake_executor()
         fake_executor.execute.side_effect = RuntimeError("boom!")
         fake_class = MagicMock(return_value=fake_executor)
         monkeypatch.setattr(mcp_tools_module, "ToolExecutor", fake_class)

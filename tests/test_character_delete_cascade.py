@@ -268,6 +268,24 @@ def test_manager_removes_attachment_files(sqlite_store, tmp_path):
     assert all(os.path.exists(tmp_path / a) for a in bob_atts)
 
 
+def test_manager_removes_playground(sqlite_store, monkeypatch):
+    """MemoryManager 経由の削除で、そのキャラの playground（Docker のコンテナとボリューム）も消しに行くことを検証する。
+
+    本物の Docker は叩かず、delete_character_playground を差し替えて呼ばれた ID だけを見る。
+    消すのは削除したキャラ（Alice）の分だけで、Bob の分には触れない。
+    """
+    import backend.character_actions.playground as playground_mod
+
+    called: list[str] = []
+    monkeypatch.setattr(playground_mod, "delete_character_playground", called.append)
+    alice_id = _seed_character(sqlite_store, "Alice")
+    _seed_character(sqlite_store, "Bob")
+
+    manager = InscribedMemoryManager(sqlite=sqlite_store, vector_store=MagicMock())
+    assert manager.delete_character_with_inscribed_memories(alice_id)
+    assert called == [alice_id]
+
+
 def test_cascade_does_not_touch_other_character(sqlite_store):
     """別キャラクターのデータが巻き込まれないことを検証する。
 

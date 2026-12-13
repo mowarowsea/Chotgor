@@ -641,6 +641,8 @@ class InscribedMemoryManager:
                         pass
             from backend.character_actions.surroundings import delete_character_files
             delete_character_files(character_id)
+            from backend.character_actions.playground import delete_character_playground
+            delete_character_playground(character_id)
         return result
 
     def list_inscribed_memories(

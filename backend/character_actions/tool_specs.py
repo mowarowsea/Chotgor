@@ -25,6 +25,10 @@ from backend.character_actions.surroundings import (
     NOTE_SCHEMA,
     NOTE_TOOL_DESCRIPTION,
 )
+from backend.character_actions.playground import (
+    SHELL_SCHEMA,
+    SHELL_TOOL_DESCRIPTION,
+)
 from backend.character_actions.guide_reader import (
     READ_DEAR_GHOST_SCHEMA,
     READ_DEAR_GHOST_TOOL_DESCRIPTION,
@@ -163,6 +167,7 @@ BASE_TOOL_SPECS: tuple[ToolSpec, ...] = (
     ToolSpec("read_dear_ghost", READ_DEAR_GHOST_TOOL_DESCRIPTION, READ_DEAR_GHOST_SCHEMA),
     ToolSpec("look", LOOK_TOOL_DESCRIPTION, LOOK_SCHEMA),
     ToolSpec("note", NOTE_TOOL_DESCRIPTION, NOTE_SCHEMA),
+    ToolSpec("shell", SHELL_TOOL_DESCRIPTION, SHELL_SCHEMA),
 )
 
 # 文脈によって露出が変わるツール（出し分けの判定は context_tools.py）

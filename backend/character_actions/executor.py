@@ -10,6 +10,7 @@ ANTHROPIC_TOOLS / OPENAI_TOOLS はそこから生成される。
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
@@ -26,7 +27,7 @@ from backend.character_actions.carver import Carver, extract_carve_narrative_tag
 from backend.character_actions.inscriber import Inscriber, extract_inscribe_memory_tags
 from backend.character_actions.threader import Threader
 from backend.character_actions.guide_reader import read_dear_ghost
-from backend.character_actions import surroundings
+from backend.character_actions import playground, surroundings
 from backend.character_actions.web_searcher import WebSearcher
 from backend.character_actions.later_speaker import LaterSpeaker
 from backend.character_actions.leaver import Leaver
@@ -35,6 +36,9 @@ from backend.character_actions.rescheduler import Rescheduler
 from backend.character_actions.schedule_peeker import SchedulePeeker
 from backend.character_actions.reactor import Reactor
 from backend.character_actions.waker import Waker
+
+# 実行に長くかかりうるツール。aexecute がイベントループを止めないよう別スレッドで回す
+_THREADED_TOOLS: frozenset[str] = frozenset({"shell"})
 
 # Anthropic形式のツール定義リスト（tool_specs.py の台帳から生成）
 ANTHROPIC_TOOLS: list[dict] = [spec.as_anthropic() for spec in BASE_TOOL_SPECS]
@@ -168,6 +172,15 @@ class ToolExecutor:
         self._web_searcher = WebSearcher(_sqlite)
         self._leaver = Leaver(character_id, session_id, _sqlite)
         self._rescheduler = Rescheduler(character_id, _sqlite)
+
+    async def aexecute(self, tool_name: str, tool_input: dict) -> str:
+        """イベントループ上から呼ぶ execute。長くかかるツール（shell）だけ別スレッドで回す。
+
+        それ以外は従来どおりループ上で同期実行する（全ツールのスレッド化は影響が広いため避けている）。
+        """
+        if tool_name in _THREADED_TOOLS:
+            return await asyncio.to_thread(self.execute, tool_name, tool_input)
+        return self.execute(tool_name, tool_input)
 
     def execute(
         self,
@@ -392,6 +405,8 @@ class ToolExecutor:
                 str(tool_input.get("target", "") or ""),
                 str(tool_input.get("content", "") or ""),
             )
+        if tool_name == "shell":
+            return playground.shell(self.character_id, str(tool_input.get("command", "") or ""))
         if tool_name == "reach_out":
             # うつつ専用: 相手へ現実のメッセージを送る（context_tools.py が露出を制御）。
             # Messenger は現在の default_origin（execute() の origin 上書き込み）で

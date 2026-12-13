@@ -238,6 +238,7 @@
 | 発話予約（speak_later）— キャラ発の時限発話 | [speak_later.md](spec/speak_later.md) | 稼働中 |
 | メッセージへのリアクション — 1on1 の絵文字バッジ（両方向） | [message_reactions.md](spec/message_reactions.md) | 稼働中 |
 | 部屋と体の書き留め（look / note） | [look_note.md](spec/look_note.md) | 稼働中 |
+| playground（シェルで遊べる場・`shell`） | [playground.md](spec/playground.md) | 稼働中 |
 | WM 繰り返し話題への気づき誘導 | [wm_repeat_awareness.md](spec/wm_repeat_awareness.md) | 稼働中 |
 | プロンプトキャッシュ（システム／ターン注釈の二層分離）とキャッシュ率の見える化 | [prompt_cache.md](spec/prompt_cache.md) | 一部稼働 |
 | SSE 切断耐性 — 応答を接続の生死から切り離す | [sse_disconnect_resilience.md](spec/sse_disconnect_resilience.md) | 稼働中 |

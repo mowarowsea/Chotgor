@@ -206,7 +206,7 @@ async def call_tool(request: Request, payload: ToolCallRequest) -> ToolCallRespo
         default_origin=payload.default_origin,
     )
     try:
-        result_text = executor.execute(payload.name, payload.arguments)
+        result_text = await executor.aexecute(payload.name, payload.arguments)
         return ToolCallResponse(result=result_text, is_error=False)
     except Exception as e:
         return ToolCallResponse(
