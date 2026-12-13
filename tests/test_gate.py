@@ -329,7 +329,11 @@ class TestFatigueLeave:
         self._exhaust(sqlite_store, char_id, count=300, base=now)
         fired = check_fatigue_leave(
             sqlite_store, char_id, char_name, sid,
-            farewell_config={"fatigue": {"theta_hard": 0.9}},
+            # θ_hard はリズム成分の谷を考慮した値にする（クラス docstring「フレーキーの罠」）
+            farewell_config={"fatigue": {
+                "theta_base": 2.0,
+                "theta_hard": self._HARD_SAFE_THETA,
+            }},
             engagement=1.0,
             now=now,
         )
