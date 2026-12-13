@@ -25,6 +25,7 @@ from backend.services.gate.availability import (
     mark_usual_scene_running,
 )
 from backend.services.gate.fatigue import check_fatigue_leave
+from backend.services.pressure.engine import _RHYTHM_AMPLITUDE
 
 
 def _make_character(sqlite_store, name="はるテスト", **kwargs):
@@ -227,7 +228,32 @@ class TestFatigueLeave:
     """疲労離席の発火式と執行内容を検証するテストクラス。
 
     体調圧は封筒の純関数なので、封筒を大量投入して高圧状態を作って検証する。
+
+    【体調圧の内訳とフレーキーの罠】
+    体調圧 body = clamp(疲労成分 + リズム成分) で、2つの成分の性質が違う:
+      - 疲労成分: 封筒だけで決まる。_exhaust(count=300) を now 直前の1分刻みで
+        積むと load ≈ 280、平常 load（当日しか封筒が無いのでコールドスタート既定
+        45件/日 × 2.055 ≈ 92.5）との比が ≈ 3.03 で HEADROOM(3.0) をわずかに超え、
+        疲労成分は上限 1.0 に張り付く。
+      - リズム成分: character_id をシードにした固有周期の波で、
+        ±_RHYTHM_AMPLITUDE/2（= ±0.125）の範囲で振れる。_make_character は
+        毎回ランダムな uuid を作るため、テスト実行ごとに位相が変わる。
+    したがってこのフィクスチャの体調圧は [1.0 - 0.125, 1.0] = [0.875, 1.0] の
+    どこかに**実行ごとランダムに**落ちる。かつて θ_hard=0.9 を置いていたため、
+    リズムの谷（sin < -0.8 の区間、確率 ≈ 20%）を引いた回だけ発火せず落ちていた。
+
+    【決定的にする方針】
+    閾値はリズム成分の振れ幅を差し引いた「体調圧が取りうる最小値」より下に置く
+    （_HARD_SAFE_THETA）。プロダクションのリズム成分・疲労式はいじらない
+    （テストでしか起きない問題なのでテスト側で吸収する）。振幅定数は engine から
+    import して導出するので、振幅が変わっても追従する。
     """
+
+    # 体調圧が取りうる最小値（疲労成分 1.0 − リズム成分の谷 _RHYTHM_AMPLITUDE/2）から
+    # さらに余裕を引いた θ_hard。疲労成分が 1.0 にクランプされる前提なので、
+    # 疲労成分の比がちょうど HEADROOM 付近（≈3.03）で 1.0 をわずかに下回るような
+    # 計算誤差・定数調整にも耐えるよう 0.05 の余裕を持たせる。
+    _HARD_SAFE_THETA = 1.0 - _RHYTHM_AMPLITUDE / 2 - 0.05
 
     def _exhaust(self, sqlite_store, char_id, count=300, base=None):
         """直近数時間に大量の活動イベントを積んで体調圧を最大化するヘルパ。
@@ -255,7 +281,14 @@ class TestFatigueLeave:
         assert fired is False
 
     def test_fires_on_hard_threshold(self, sqlite_store):
-        """体調圧が θ_hard 超なら没入度に関係なく無条件発火（限界は限界）。"""
+        """体調圧が θ_hard 超なら没入度に関係なく無条件発火（限界は限界）。
+
+        θ_hard はリズム成分の谷を考慮した _HARD_SAFE_THETA を使う（クラス docstring 参照）。
+        θ_base は到達不能な値（2.0）に固定し、相対閾値（θ_base + β×engagement）の
+        経路では発火し得ないようにする。これで「θ_hard の無条件発火」の分岐だけを
+        確実に検証できる（θ_base を既定の p75 に任せると、どちらの経路で発火したのか
+        区別できず、テストの主張がぼやける）。
+        """
         char_id, char_name = _make_character(sqlite_store)
         sid = str(uuid.uuid4())
         sqlite_store.create_chat_session(session_id=sid, model_id=f"{char_name}@d")
@@ -263,7 +296,10 @@ class TestFatigueLeave:
         self._exhaust(sqlite_store, char_id, count=300, base=now)
         fired = check_fatigue_leave(
             sqlite_store, char_id, char_name, sid,
-            farewell_config={"fatigue": {"theta_hard": 0.9}},
+            farewell_config={"fatigue": {
+                "theta_base": 2.0,  # 相対閾値の経路を封じる
+                "theta_hard": self._HARD_SAFE_THETA,
+            }},
             engagement=1.0,  # 夢中でも限界は限界
             now=now,
         )
