@@ -839,7 +839,7 @@ ANTICIPATE_RESPONSE ガイドは付与しない（予想は次ターンを受け
   解決は gate/availability.resolve_day_blocks に集約。週次バッチは日曜夜の定時／
   コールドスタートに加え、手動再生成 POST /api/characters/{id}/weekly_schedule/rebuild
 行動: services/actions — 2時間格子＋決定論ジッターで評価（action tick）、
-  push / research / 臨時うつつ（characters.action_menu トグル）。帰還で満ちた(fulfilled)／一区切り(settled)／まだ(継続) を本人が選ぶ
+  push / research / 臨時うつつ / ponder（characters.action_menu トグル）。帰還で満ちた(fulfilled)／一区切り(settled)／まだ(継続) を本人が選ぶ
 ダイヤル: characters.timeline_dial（0〜3）を /ui/timeline で適用・切替
 ```
 

@@ -38,10 +38,15 @@ _DEFAULT_EXEC_CAP = 3
 _RESEARCH_RESULT_MAX_CHARS = 2000
 # 調べものの回数の目安（設問に書くだけ。機械的な上限ではない — めぐり 設計判断）
 _RESEARCH_TOOL_HINT_COUNT = 10
+# 考える（ponder）の中で残せる新規意図の上限（拾い上げの新規上限と同じ値）
+_PONDER_MAX_NEW_INTENTS = 3
+
+# 行動メニューのトグルキー（characters.action_menu。スケジューラ・設定画面と共有）
+ACTION_MENU_KEYS = ("push", "research", "impromptu_scene", "ponder")
 
 # 本人の選択タグ（設問文と対で維持すること）
 _ACTION_RE = re.compile(
-    r"\[ACTION:\s*([0-9a-fA-F-]+)\s*\|\s*(push|research|scene)\s*(?:\|\s*([^\]]*?)\s*)?\]"
+    r"\[ACTION:\s*([0-9a-fA-F-]+)\s*\|\s*(push|research|scene|ponder)\s*(?:\|\s*([^\]]*?)\s*)?\]"
 )
 _FULFILLED_RE = re.compile(r"\[INTENT_FULFILLED:\s*([0-9a-fA-F-]+)\s*\]")
 _SETTLED_RE = re.compile(r"\[INTENT_SETTLED:\s*([0-9a-fA-F-]+)\s*\]")
@@ -145,7 +150,7 @@ def _enabled_menu(char) -> dict:
     menu = getattr(char, "action_menu", None) or {}
     if not isinstance(menu, dict):
         return {}
-    return {k: True for k in ("push", "research", "impromptu_scene") if menu.get(k)}
+    return {k: True for k in ACTION_MENU_KEYS if menu.get(k)}
 
 
 def _build_action_question(candidates: list, menu: dict, user_label: str) -> str:
@@ -188,13 +193,19 @@ def _build_action_question(candidates: list, menu: dict, user_label: str) -> str
         )
     if menu.get("impromptu_scene"):
         lines.append("- scene: 予定外だけど、ちょっと出かける（日常のひとコマ）")
+    if menu.get("ponder"):
+        lines.append(
+            "- ponder: じっくり考える・考えをまとめる（外には出ない。"
+            "まとまったことを書き留めたり、新しい「〜したい」を見つけたりできる）"
+        )
     lines += [
         "",
         "やるなら、返事のどこかにこう書いて:",
-        "  `[ACTION: 意図のid | push/research/scene | 中身]`",
+        "  `[ACTION: 意図のid | push/research/scene/ponder | 中身]`",
         "  - push の中身 = 送るメッセージ本文（あなたの言葉のまま届く）",
         "  - research の中身 = 調べたいこと",
         "  - scene の中身 = 空でいい",
+        "  - ponder の中身 = 考えたいこと",
         "やらないなら、タグは書かなくていい。",
         "",
         "やらないものの中に、もう決着がついているものがあれば（いくつでも）:",
@@ -371,6 +382,76 @@ async def _execute_research(
     return {
         "summary": f"「{theme}」を調べた",
         "result_text": response[:_RESEARCH_RESULT_MAX_CHARS],
+    }, response
+
+
+def _build_ponder_prompt(intent, theme: str) -> str:
+    """考える（ponder）作業ターンの設問。外には出ず、まとまったことは本人が書き留める。"""
+    return "\n".join([
+        f"考えよう。「{theme}」",
+        f"（心にあったのは「{intent.description}」）",
+        "",
+        "外には出ない、ひとりで考える時間。じっくり考えて、考えをまとめていい。",
+        "まとまったことは、いつものようにスレッドや記憶に書き留めていい。",
+        "考えているうちに、自分から動けば叶う新しい「〜したい」が生まれたら、こう書き留められる"
+        f"（{_PONDER_MAX_NEW_INTENTS}件まで。なければないでいい）:",
+        "  `[INTENT_NEW: あなたの言葉のまま | 相手]`（相手は user / npc:名前 / self のどれか。省略可）",
+        "",
+        "考え終えたら、どこまで考えたか・何が残ったかを、自分の言葉で短く。",
+        "そのうえで——",
+        *_return_question_lines(intent.id),
+    ])
+
+
+async def _execute_ponder(
+    character_id: str, ghost_model: str, sqlite, settings, intent, theme: str,
+    prior_messages: list[dict], memory_manager, working_memory_manager,
+    now: datetime | None = None,
+) -> tuple[dict, str | None]:
+    """考える（ponder）を執行する — 外に出ない作業ターンを渡し、生まれた意図を作る。
+
+    意図の入口の3つ目（拾い上げの2点に加えて。めぐり §5.3）。新規意図の書式・上限・
+    「なし」除外は拾い上げのパーサーと共有する。返答は帰還を兼ねる。
+
+    Returns:
+        (帰還用の結果 dict, 作業ターンの返答テキスト。失敗時 None)
+    """
+    from backend.services.intents.pickup import _guess_source_kind, parse_pickup_response
+
+    response = await ask_character_with_tools(
+        character_id=character_id,
+        preset_id=ghost_model,
+        messages=[
+            *prior_messages,
+            {"role": "user", "content": _build_ponder_prompt(intent, theme)},
+        ],
+        sqlite=sqlite,
+        settings=settings,
+        memory_manager=memory_manager,
+        feature_label="action_cycle",
+        working_memory_manager=working_memory_manager,
+        return_response=True,
+    )
+    if response is None:
+        return {"summary": f"「{theme}」を考えようとしたが、途中で途切れた", "failed": True}, None
+
+    new_items = parse_pickup_response(response)["new"][:_PONDER_MAX_NEW_INTENTS]
+    created: list[str] = []
+    if new_items:
+        source_kind = _guess_source_kind(compute_pressures(sqlite, character_id, now=now))
+        for item in new_items:
+            born = sqlite.create_intent(
+                character_id,
+                item["description"],
+                target=item["target"],
+                source_kind=source_kind,
+                born_from="ponder",
+            )
+            created.append(born.id)
+    return {
+        "summary": f"「{theme}」について考えた",
+        "result_text": response[:_RESEARCH_RESULT_MAX_CHARS],
+        "created_intents": created,
     }, response
 
 
@@ -576,6 +657,18 @@ async def run_action_cycle(
                 memory_manager=memory_manager,
                 working_memory_manager=working_memory_manager,
             )
+        elif menu_key == "ponder" and menu.get("ponder"):
+            theme = choice["body"] or intent.description
+            result, work_response = await _execute_ponder(
+                character_id, ghost_model, sqlite, settings, intent, theme,
+                prior_messages=[
+                    {"role": "user", "content": question},
+                    {"role": "assistant", "content": response},
+                ],
+                memory_manager=memory_manager,
+                working_memory_manager=working_memory_manager,
+                now=now,
+            )
         elif menu_key == "scene" and menu.get("impromptu_scene"):
             result = await _execute_scene(sqlite, char, settings, chat_service)
         else:
@@ -591,8 +684,10 @@ async def run_action_cycle(
         character_id=character_id,
         event_type="action.performed",
         actor="character",
+        # ponder は自分の中で考えただけなので相手を付けない（働きかけ・relief に数えない）
         counterpart="user" if menu_key == "push" else (
-            intent.target if intent.target and intent.target != "self" else None
+            None if menu_key == "ponder"
+            else intent.target if intent.target and intent.target != "self" else None
         ),
         origin="real",
         intent_id=intent.id,
@@ -600,7 +695,7 @@ async def run_action_cycle(
     )
 
     # 6. 帰還: 「満ちた／一区切り／まだ」を本人が宣言（fulfilled / settled / active 継続）
-    if menu_key == "research":
+    if menu_key in ("research", "ponder"):
         return_response = work_response
     else:
         return_lines = [

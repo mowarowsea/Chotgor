@@ -219,11 +219,12 @@ class Character(Base):
     # v1 は手動。計器の静音期間（無事故N日）が「窓を閉じてよい」確信を支える。
     timeline_dial = Column(Integer, nullable=False, default=0)
     # 会話外行動メニュー（めぐり / Aliveness §5.3）。JSON:
-    #   {"push": bool, "research": bool, "impromptu_scene": bool}
+    #   {"push": bool, "research": bool, "impromptu_scene": bool, "ponder": bool}
     # 個別 ON/OFF トグル（キャラ設定画面）。NULL / 空 = 全部 OFF（オプトイン）。
     #   push            = 新規セッションを立ててキャラ発メッセージ
-    #   research        = web_search で興味 intent を消費（調べもの）
+    #   research        = web_search / web_read で本人が調べる作業ターン（調べもの）
     #   impromptu_scene = スロット外の臨時うつつシーン（うつつ有効が前提条件）
+    #   ponder          = 外に出ずに考えをまとめる作業ターン（新しい意図も残せる）
     action_menu = Column(JSON, nullable=True)
     # 生活時間割（めぐり / Aliveness §5.1）。JSON:
     #   {"mon": [{"from": "09:00", "to": "18:00", "label": "仕事"}], "tue": [...], ...}

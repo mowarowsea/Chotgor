@@ -372,7 +372,7 @@
                 <label class="ch-switch-row" style="border:none;padding:0">
                     <span class="ch-switch-row__text">
                         <span class="ch-switch-row__label">調べもの — 興味を検索で追いかける</span>
-                        <span class="ch-switch-row__note">web_search で意図を消費する（Tavily APIキーが必要）</span>
+                        <span class="ch-switch-row__note">検索とページ読みで納得するまで調べる（Tavily APIキーが必要）</span>
                     </span>
                     <span class="ch-toggle">
                         <input type="checkbox" name="action_menu_research" value="1"
@@ -381,7 +381,7 @@
                     </span>
                 </label>
             </div>
-            <div class="ch-field" style="margin-bottom:0">
+            <div class="ch-field">
                 <label class="ch-switch-row" style="border:none;padding:0">
                     <span class="ch-switch-row__text">
                         <span class="ch-switch-row__label">臨時うつつ — 予定外にちょっと出かける</span>
@@ -390,6 +390,19 @@
                     <span class="ch-toggle">
                         <input type="checkbox" name="action_menu_impromptu_scene" value="1"
                             {% if character and character.action_menu and character.action_menu.impromptu_scene %}checked{% endif %}>
+                        <span class="ch-toggle__track"></span>
+                    </span>
+                </label>
+            </div>
+            <div class="ch-field" style="margin-bottom:0">
+                <label class="ch-switch-row" style="border:none;padding:0">
+                    <span class="ch-switch-row__text">
+                        <span class="ch-switch-row__label">考える — じっくり考えをまとめる</span>
+                        <span class="ch-switch-row__note">外には出ず、まとまったことを書き留める。新しい「〜したい」も残せる</span>
+                    </span>
+                    <span class="ch-toggle">
+                        <input type="checkbox" name="action_menu_ponder" value="1"
+                            {% if character and character.action_menu and character.action_menu.ponder %}checked{% endif %}>
                         <span class="ch-toggle__track"></span>
                     </span>
                 </label>

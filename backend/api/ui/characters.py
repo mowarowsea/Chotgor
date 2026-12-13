@@ -242,16 +242,17 @@ def _build_action_menu(form) -> dict | None:
 
     Args:
         form: リクエストフォーム（action_menu_push / action_menu_research /
-            action_menu_impromptu_scene のチェックボックス）。
+            action_menu_impromptu_scene / action_menu_ponder のチェックボックス）。
 
     Returns:
-        {"push": bool, "research": bool, "impromptu_scene": bool}。
+        {"push": bool, "research": bool, "impromptu_scene": bool, "ponder": bool}。
         全 OFF なら None（NULL 保存 = オプトインの既定状態）。
     """
     menu = {
         "push": bool(form.get("action_menu_push")),
         "research": bool(form.get("action_menu_research")),
         "impromptu_scene": bool(form.get("action_menu_impromptu_scene")),
+        "ponder": bool(form.get("action_menu_ponder")),
     }
     return menu if any(menu.values()) else None
 

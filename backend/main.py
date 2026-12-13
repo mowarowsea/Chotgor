@@ -322,7 +322,7 @@ async def _action_tick(app: FastAPI) -> None:
     unavailable のスロットは流す（通過したスロットは捨てる — うつつと同じ思想）。
     冪等キーはキャラごと1本（最後に評価したスロットの ISO 文字列）。
     """
-    from backend.services.actions import jittered_slot_time, run_action_cycle
+    from backend.services.actions import ACTION_MENU_KEYS, jittered_slot_time, run_action_cycle
     from backend.services.gate import check_availability, is_usual_scene_running
 
     _log = logging.getLogger(__name__)
@@ -339,7 +339,7 @@ async def _action_tick(app: FastAPI) -> None:
     for char in sqlite.list_characters():
         menu = getattr(char, "action_menu", None) or {}
         if not isinstance(menu, dict) or not any(
-            menu.get(k) for k in ("push", "research", "impromptu_scene")
+            menu.get(k) for k in ACTION_MENU_KEYS
         ):
             continue
         key = f"action_eval_{char.id}"

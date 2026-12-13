@@ -360,6 +360,55 @@ class TestRunActionCycle:
         )[0]
         assert "8月に極大" in action_ev.payload["result_text"]
 
+    def test_ponder_creates_intent_and_returns(self, sqlite_store):
+        """ponder 実行: 外に出ない作業ターンで考え、生まれた [INTENT_NEW] が意図になる。
+
+        意図の入口は拾い上げの2点だけだったが、考えた結果「これをやりたい」に至るのは
+        行動に先行する欲求の発見なので、ponder を3つ目の入口にした（2026-12-13）。
+        新規は born_from="ponder"、書式・「なし」除外は拾い上げと共有。返答は帰還も兼ね、
+        自分の中で考えただけなので action.performed に相手（counterpart）は付けない。
+        """
+        char_id, _ = _make_character(sqlite_store, action_menu={"ponder": True})
+        intent = _make_hot_intent(sqlite_store, char_id, description="あの発想を別の場面に転がしたい")
+        mock = AsyncMock(side_effect=[
+            f"[ACTION: {intent.id} | ponder | 否定形で定義する発想]",
+            "料理の段取りにも使えそう。試してみたい。\n"
+            "[INTENT_NEW: 献立を『作らないもの』から決めてみたい | self]\n"
+            "[INTENT_NEW: なし]\n"
+            f"[INTENT_FULFILLED: {intent.id}]",
+        ])
+        with patch("backend.services.actions.runner.ask_character_with_tools", new=mock):
+            result = asyncio.run(run_action_cycle(
+                char_id, sqlite_store, {}, memory_manager=MagicMock(),
+            ))
+        assert result["status"] == "executed" and result["menu"] == "ponder"
+        assert result["fulfilled"] is True
+        assert mock.await_count == 2
+        assert "INTENT_NEW" in mock.await_args_list[1].kwargs["messages"][-1]["content"]
+        born = [
+            i for i in sqlite_store.list_intents(char_id, status="active")
+            if i.born_from == "ponder"
+        ]
+        assert [i.description for i in born] == ["献立を『作らないもの』から決めてみたい"]
+        assert born[0].target == "self"
+        action_ev = sqlite_store.list_timeline_events(
+            char_id, event_type_prefixes=["action.performed"],
+        )[0]
+        assert action_ev.counterpart is None
+        assert action_ev.payload["created_intents"] == [born[0].id]
+
+    def test_ponder_hidden_when_menu_off(self, sqlite_store):
+        """ponder が OFF なら設問に出さず、選んでも執行しない。"""
+        char_id, _ = _make_character(sqlite_store, action_menu={"push": True})
+        intent = _make_hot_intent(sqlite_store, char_id)
+        mock = AsyncMock(side_effect=[f"[ACTION: {intent.id} | ponder | 考えたい]"])
+        with patch("backend.services.actions.runner.ask_character_with_tools", new=mock):
+            result = asyncio.run(run_action_cycle(
+                char_id, sqlite_store, {}, memory_manager=MagicMock(),
+            ))
+        assert "- ponder:" not in mock.await_args_list[0].kwargs["messages"][0]["content"]
+        assert result["status"] == "declined"
+
     def test_disabled_menu_choice_is_declined(self, sqlite_store):
         """OFF のメニューを選んでも執行されない（許可は設計者の領分）。"""
         char_id, _ = _make_character(sqlite_store, action_menu={"push": True})
