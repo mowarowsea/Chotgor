@@ -29,6 +29,8 @@ RUN python3 -m venv /opt/py \
     && /opt/py/bin/pip install --no-cache-dir \
         pwntools pycryptodome gmpy2 sympy z3-solver requests ipython ropgadget
 ENV PATH=/opt/py/bin:$PATH
+# 端末の無い exec で pwntools が terminfo の警告を毎回出すのを止める
+ENV PWNLIB_NOTERM=1 TERM=xterm-256color
 
 WORKDIR /root
 CMD ["sleep", "infinity"]
