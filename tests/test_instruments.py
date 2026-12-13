@@ -415,3 +415,25 @@ class TestTier3Judgement:
         """判定プリセット未設定なら LLM を呼ばずスキップする。"""
         result = asyncio.run(run_judgement_patrol(sqlite_store, {}))
         assert result["status"] == "skipped"
+
+    def test_sample_window_is_last_24_hours(self, sqlite_store):
+        """サンプル範囲は日付でなく直近24時間で切る。
+
+        巡回は 05:00 に動くので、「当日 0:00 以降」だと前日の日中の応答を
+        取りこぼしていた（2026-12-13 修正）。前日分に当たる20時間前は拾い、
+        24時間を超えた30時間前は拾わないことを確認する。
+        """
+        from backend.repositories.sqlite.models import DebugLogEntry
+
+        now = datetime.now()
+        with sqlite_store.get_session() as s:
+            for rid, hours_ago in (("recent", 20), ("stale", 30)):
+                s.add(DebugLogEntry(
+                    request_id=rid, source_type="chat", target="はるテスト",
+                    response="こんにちは", has_error=0,
+                    created_at=now - timedelta(hours=hours_ago),
+                ))
+            s.commit()
+
+        rows = sqlite_store.sample_recent_responses(limit=10)
+        assert [r.request_id for r in rows] == ["recent"]

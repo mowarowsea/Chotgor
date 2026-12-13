@@ -1,6 +1,6 @@
 """計器 Tier 3 — 判定巡回（LLM・サンプリング）。
 
-日次で当日のキャラ応答から10件程度をサンプリングし、判定 LLM がルーブリック
+日次で直近24時間のキャラ応答から10件程度をサンプリングし、判定 LLM がルーブリック
 （OOC度・フォーマット清浄度・隠れエラー・指示逸脱）で採点する。逸脱があれば
 アラーム＋該当応答への参照を残す（docs/spec/aliveness.md §3 Tier 3）。
 
@@ -102,7 +102,7 @@ def _parse_judge_response(text: str) -> list[dict]:
 async def run_judgement_patrol(sqlite, settings: dict) -> dict:
     """判定巡回を1回実行する（日次スケジューラから呼ばれる）。
 
-    当日の応答サンプルを判定プリセットで採点し、逸脱があれば
+    直近24時間の応答サンプルを判定プリセットで採点し、逸脱があれば
     invariant_id="judgement_patrol" のアラーム（severity="alarm"）を発火する。
     details には該当応答への参照（request_id）を含める。
 
@@ -120,9 +120,9 @@ async def run_judgement_patrol(sqlite, settings: dict) -> dict:
     if preset is None:
         return {"status": "error", "error": f"判定プリセットが見つかりません: {preset_id}"}
 
-    candidates = sqlite.sample_today_responses(limit=_SAMPLE_SIZE)
+    candidates = sqlite.sample_recent_responses(limit=_SAMPLE_SIZE)
     if not candidates:
-        return {"status": "skipped", "reason": "当日の判定対象応答なし"}
+        return {"status": "skipped", "reason": "直近24時間の判定対象応答なし"}
     samples = random.sample(candidates, min(_SAMPLE_SIZE, len(candidates)))
 
     provider = create_provider(
