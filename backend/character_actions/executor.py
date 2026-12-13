@@ -406,7 +406,16 @@ class ToolExecutor:
                 str(tool_input.get("content", "") or ""),
             )
         if tool_name == "shell":
-            return playground.shell(self.character_id, str(tool_input.get("command", "") or ""))
+            reset = tool_input.get("reset", False)
+            if isinstance(reset, str):
+                reset = reset.strip().lower() in ("true", "1", "yes")
+            return playground.shell(
+                self.character_id,
+                str(tool_input.get("command", "") or ""),
+                reset=bool(reset),
+                # 行動メニュー play の作業ターンだけ手数の予算が載る（docs/spec/playground.md）
+                budget=self.batch_context.get("shell_budget"),
+            )
         if tool_name == "reach_out":
             # うつつ専用: 相手へ現実のメッセージを送る（context_tools.py が露出を制御）。
             # Messenger は現在の default_origin（execute() の origin 上書き込み）で

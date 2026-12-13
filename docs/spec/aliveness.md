@@ -384,7 +384,7 @@ ratio      = relief / 平常relief
 | `target` | user / npc:<名前> / self / NULL |
 | `status` | active / fulfilled / expired / soured ← **唯一の可変状態** |
 | `source_kind` | social / boredom / body / none（由来の記録。意図圧には掛からない） |
-| `born_from` | night_chronicle / usual_scene / research・ponder（行動権の作業ターンの中で生まれた。値はメニューのタグ値。§5.3） / collision（生活カレンダーの玉突きで轢かれた予定を本人が裁いたとき。[schedule.md](schedule.md)） |
+| `born_from` | night_chronicle / usual_scene / research・ponder・play（行動権の作業ターンの中で生まれた。値はメニューのタグ値。§5.3） / collision（生活カレンダーの玉突きで轢かれた予定を本人が裁いたとき。[schedule.md](schedule.md)） |
 | `payload` / `created_at` / `updated_at` / `resolved_at` | — |
 
 - **意図圧は導出**（圧力カラムはない）:
@@ -394,7 +394,7 @@ ratio      = relief / 平常relief
   ```
   経過日数のみの関数。増圧はイベントでも更新でもなく読み取り時計算で、タイムラインには遷移だけが載る。
   行動権の閾値 0.7 に **8.0日で到達**する。
-- **拾い上げは2点**（`services/intents/pickup.py`。ほかに入口として行動権の作業ターン（research・ponder）がある — §5.3）: 夜間Chronicle同乗＋うつつシーン完走後
+- **拾い上げは2点**（`services/intents/pickup.py`。ほかに入口として行動権の作業ターン（research・ponder・play）がある — §5.3）: 夜間Chronicle同乗＋うつつシーン完走後
   （`run_usual_days_scene` 末尾、auto_synopsis と同じチェックポイント）。既存の `ask_character`
   問い合わせに設問を1つ足す: 「あとに残りそうな『〜したい』はある？　**なければないでいい。**」（捏造の遮断）。
   1on1直後のフックは作らない — 会話で芽生えた意図はWMに残り、**夢の中で発見される**。
@@ -557,6 +557,7 @@ settings キーは `spontaneous_initiative_daily_cap`（既定12）／カウン�
   | `research` | `research` | 調べたいこと | 作業ターン | 意図の相手（self 以外） | 作業ターンの返答が兼ねる |
   | `scene` | `impromptu_scene` | 空でいい | 臨時うつつ1シーン | なし | 別に問う |
   | `ponder` | `ponder` | 考えたいこと | 作業ターン | なし | 作業ターンの返答が兼ねる |
+  | `play` | `play` | やりたいこと | 作業ターン | なし | 作業ターンの返答が兼ねる |
 
   1. **push** — **新規セッション**を立ててキャラ発メッセージを置く。`chat.message`(actor=character) として
      封筒に載り社会圧も減衰する。到着時に ntfy プッシュ通知（`lib/notify.notify_character_spoke`、ベストエフォート）。
@@ -567,12 +568,14 @@ settings キーは `spontaneous_initiative_daily_cap`（既定12）／カウン�
   3. **臨時うつつシーン（scene）** — スロット外で1シーン（「出かけたくなった」）。`run_usual_days_scene` 流用、
      うつつの日次上限を共有。「うつつ有効」が前提条件。
   4. **考える（ponder）** — 作業ターンで、外には出ず、じっくり考えて考えをまとめる。
-- **作業ターン**（research・ponder 共通）: ツール付きの問い合わせを1回渡す。まとまったことはその場で WM・記憶に書ける。
+  5. **遊ぶ（play）** — 作業ターンで、自分の playground（[playground.md](playground.md)）でシェルを叩いて遊ぶ。
+     この作業ターンの中だけ `shell` に手数の予算（30手）を置く。使い切ったら続きは次回。
+- **作業ターン**（research・ponder・play 共通）: ツール付きの問い合わせを1回渡す。まとまったことはその場で WM・記憶に書ける。
   返答（わかったこと・残ったこと・次に気になったこと）は action payload の `result_text` へ残し、同じ返答で帰還の
   宣言も受ける（帰還の問い合わせを別に立てない）。作業の中で生まれた「〜したい」は `[INTENT_NEW]`（拾い上げと同じ
   書式・上限3件・「なし」だけは捨てる）で残せ、`born_from` にメニューのタグ値が入る — **意図の入口の3つ目**。
 - **相手（counterpart）**: 相手への働きかけになるメニューだけ相手を付ける。社会圧の relief と、うつつ GM への
-  「働きかけがあった」の材料になるため。scene と ponder は自分の時間なので付けない。
+  「働きかけがあった」の材料になるため。scene・ponder・play は自分の時間なので付けない。
 - **実行が成り立たなかったとき**（作業ターンの返答が取れない・うつつ無効や日次上限で出かけられない等）は
   `action.performed` を残さず、帰還も問わない。決定ログは `skipped`（「実行できず: …」）。実行していないので、
   クールダウン（3日）も掛からない。実行上限は、選ばれたメニューが有効だと確かめてから消費する（無効なメニュー・
@@ -583,7 +586,7 @@ settings キーは `spontaneous_initiative_daily_cap`（既定12）／カウン�
   タグを書かない見送りは従来どおり何も変えない。無効なメニューを選んで見送り扱いになったときも、ほかの候補への
   宣言は適用し、決定ログに残す。
 - **帰還**: 実行後に「これで満ちた？　一区切り？　まだ？」を本人が宣言（fulfilled / settled / active継続）。
-  push・scene は実行の後に同じ問い合わせの続きで問い、research・ponder は作業ターンの返答が兼ねる。
+  push・scene は実行の後に同じ問い合わせの続きで問い、research・ponder・play は作業ターンの返答が兼ねる。
   `action.performed` 封筒（intent_id参照）＋結果がタイムラインに載り、拾い上げが派生意図（「調べたらユーザに
   話したくなった」）を後日発見する — ループが閉じる。
 - **コストガード**: 閾値評価はゼロ円。行動問い合わせ `action_inquiry_daily_cap`（既定6回/日）・
@@ -688,3 +691,4 @@ settings キーは `spontaneous_initiative_daily_cap`（既定12）／カウン�
 - 2026-12-13 Tier 3 のサンプル範囲を「当日 0:00 以降」から「直近24時間」へ（05:00 巡回では深夜帯しか見ていなかった）
 - 2026-12-13 社会圧を `clamp(1 − relief)` から平常比の対数へ再定式化。richness を対数に、発話閾値を固定値（0.8 / 0.6 / 0.4）に
 - 2026-12-13 設計判断と棄却案の節を `docs/adr/` へ移す（導入前の分は `2026-12-13_aliveness_legacy.md`、当日の判断は1件1ファイル）
+- 2026-12-14 行動メニューに「遊ぶ（play）」を追加。作業ターンの中だけ `shell` に手数の予算（§5.3・設計判断）

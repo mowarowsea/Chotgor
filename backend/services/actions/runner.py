@@ -15,6 +15,7 @@ from datetime import datetime, timedelta
 
 from dataclasses import dataclass, field
 
+from backend.character_actions import playground
 from backend.services.character_query import ask_character_with_tools
 from backend.services.intents.lifecycle import intent_pressure
 from backend.services.intents.marks import (
@@ -50,6 +51,8 @@ _DEFAULT_EXEC_CAP = 3
 _WORK_RESULT_MAX_CHARS = 2000
 # 調べものの回数の目安（設問に書くだけ。機械的な上限ではない — docs/adr/2026-12-13_research_work_turn.md）
 _RESEARCH_TOOL_HINT_COUNT = 10
+# 遊ぶ（play）の作業ターンで shell を叩ける手数（docs/spec/playground.md「手数の予算」）
+PLAY_SHELL_BUDGET = 30
 
 
 @dataclass(frozen=True)
@@ -123,6 +126,20 @@ ACTION_MENUS: tuple[ActionMenu, ...] = (
         work_lines=("外には出ない、ひとりで考える時間。じっくり考えて、考えをまとめていい。",),
         work_closing="考え終えたら、どこまで考えたか・何が残ったかを、自分の言葉で短く。",
         work_done="「{theme}」について考えた",
+    ),
+    ActionMenu(
+        tag="play", toggle_key="play",
+        line="自分の playground で遊ぶ（シェルを叩いて、CTF でもスクリプトでも何でも）",
+        body_help="やりたいこと",
+        kind="work", counterpart=None,
+        work_opening="遊ぼう。",
+        work_lines=(
+            f"`shell` で自分の playground を好きに叩いていい。この時間は {PLAY_SHELL_BUDGET} 手まで"
+            "（残りが少なくなったら知らせる。使い切ったら続きは次の機会に）。",
+            "続きをやりたいものは、メモやスクリプトを /keep に置いておけば次も残っている。",
+        ),
+        work_closing="遊び終えたら、何をやったか・どこまで行ったか・続きにやりたいことを、自分の言葉で短く。",
+        work_done="「{theme}」で遊んだ",
     ),
 )
 
@@ -518,9 +535,10 @@ async def run_action_cycle(
         return {"status": "skipped", "reason": "問い合わせ日次上限"}
     sqlite.set_setting(inquiry_key, str(inquiries + 1))
 
-    async def _ask(messages: list[dict]) -> str | None:
+    async def _ask(messages: list[dict], batch_context: dict | None = None) -> str | None:
         # 本人問い合わせ（WM込み・ツール使用可）。問い合わせ・作業ターン・帰還で共有する
         return await ask_character_with_tools(
+            batch_context=batch_context,
             character_id=character_id,
             preset_id=ghost_model,
             messages=messages,
@@ -583,11 +601,19 @@ async def run_action_cycle(
             result = await _execute_scene(sqlite, char, settings, chat_service)
         else:
             theme = choice["body"] or intent.description
-            work_response = await _ask([
-                {"role": "user", "content": question},
-                {"role": "assistant", "content": response},
-                {"role": "user", "content": _build_work_prompt(menu, intent, theme)},
-            ])
+            # play だけ shell に手数の予算を載せる（作業ターンごとの id で数え、終わったら片付ける）
+            budget = (
+                {"id": uuid.uuid4().hex, "limit": PLAY_SHELL_BUDGET} if menu.tag == "play" else None
+            )
+            try:
+                work_response = await _ask([
+                    {"role": "user", "content": question},
+                    {"role": "assistant", "content": response},
+                    {"role": "user", "content": _build_work_prompt(menu, intent, theme)},
+                ], batch_context={"shell_budget": budget} if budget else None)
+            finally:
+                if budget:
+                    playground.close_budget(budget["id"])
             if work_response is None:
                 result = {"summary": f"作業ターンが途中で途切れた（{theme}）", "failed": True}
             else:

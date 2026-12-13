@@ -1,10 +1,13 @@
 """playground（shell ツール、docs/spec/playground.md）のテスト。
 
 Docker は叩かず、playground._run を偽物に差し替えて「どんな docker 呼び出しが出るか」と
-「その結果をどう返すか」を検証する。
+「その結果をどう返すか」を検証する。箱の中のスクリプト（_RUNNER）の振る舞いは、
+手元の bash があれば実際に走らせて確かめる（TestRunnerScript）。
 """
 
 import asyncio
+import os
+import shutil
 import subprocess
 from unittest.mock import MagicMock
 
@@ -43,6 +46,9 @@ class FakeDocker:
             return _done(0)
         if head == "run":
             return _done(self.run_code, "" if self.run_code == 0 else "Unable to find image")
+        if head == "rm":
+            self.state = None
+            return _done(0)
         if head == "exec":
             if isinstance(self.exec_result, Exception):
                 raise self.exec_result
@@ -63,24 +69,29 @@ def fake(monkeypatch):
 class TestShellExecution:
     """shell の実行と結果の返し方を検証する。
 
-    - コマンド本文は引数ではなく標準入力で bash -s に渡る（wsl.exe を挟んでも引用符が崩れないため）
-    - 作業ディレクトリは /root、中の timeout で 60 秒に打ち切る指定が付く
+    - コマンド本文は引数に載らず、標準入力の bash スクリプト（ヒアドキュメントで本文を書き出す）で渡る
+    - 作業ディレクトリは /root。打ち切り（timeout 60）・全文保存（/tmp/last_output.txt）は箱の中のスクリプトが担う
     - 結果は出力＋終了コード。124 は「打ち切った」と言い換える
-    - 長い出力は先頭と末尾だけ残し、省いた文字数を書き添える
+    - 箱の中の切り詰めが効かなかったときの保険として、backend 側でも長すぎる出力を切る
     - 空のコマンド・キャラ不明はエラー文（Docker は叩かない）
     """
 
-    def test_command_goes_through_stdin(self, fake):
+    def test_command_goes_through_stdin_heredoc(self, fake):
         cmd = "echo 'it''s' \"$HOME\" | tr a-z A-Z\nls -la"
         out = playground.shell("c1", cmd)
-        exec_args, stdin = fake.calls[-1]
-        assert exec_args[:2] == ["exec", "-i"]
-        assert "-w" in exec_args and exec_args[exec_args.index("-w") + 1] == "/root"
-        assert "chotgor-playground-c1" in exec_args
-        assert exec_args[-6:] == ["timeout", "-k", "5", "60", "bash", "-s"]
-        assert stdin == cmd
-        assert cmd not in " ".join(exec_args)
+        exec_args, script = fake.calls[-1]
+        assert exec_args == ["exec", "-i", "-w", "/root", "chotgor-playground-c1", "bash", "-s"]
+        assert cmd + "\n" in script
+        assert "<<'CHOTGOR_EOF_" in script
+        assert "timeout -k 5 60 bash" in script
+        assert playground.LAST_OUTPUT_PATH in script
         assert out == "hello\n（終了コード 0）"
+
+    def test_heredoc_delimiter_is_random(self, fake):
+        playground.shell("c1", "ls")
+        playground.shell("c1", "ls")
+        first, second = fake.calls[1][1], fake.calls[3][1]
+        assert first.split("CHOTGOR_EOF_")[1][:16] != second.split("CHOTGOR_EOF_")[1][:16]
 
     def test_nonzero_and_timeout(self, fake):
         fake.exec_result = _done(1, "No such file\n")
@@ -88,13 +99,10 @@ class TestShellExecution:
         fake.exec_result = _done(124, "")
         assert playground.shell("c1", "sleep 100") == "（60 秒で打ち切った）"
 
-    def test_long_output_truncated(self, fake):
-        body = "A" * 5000 + "M" * 3000 + "Z" * 7000
-        fake.exec_result = _done(0, body)
+    def test_safety_truncate(self, fake):
+        fake.exec_result = _done(0, "A" * 20000)
         out = playground.shell("c1", "yes")
-        assert out.startswith("A" * 4000)
-        assert "（ここで 5000 文字省略）" in out
-        assert ("Z" * 6000) in out and "M" not in out
+        assert len(out) < 9000 and "長すぎるので切った" in out
 
     def test_empty_command_and_missing_character(self, fake):
         assert playground.shell("c1", "   ").startswith("[shell error:")
@@ -102,12 +110,63 @@ class TestShellExecution:
         assert fake.calls == []
 
 
-class TestContainerLifecycle:
-    """コンテナの用意を検証する。
+def _local_bash() -> str | None:
+    """箱の中のスクリプトを試す bash。Windows では WSL の bash（System32）だとパスが通じないので Git の bash を使う。"""
+    if os.name == "nt":
+        git_bash = r"C:\Program Files\Git\bin\bash.exe"
+        return git_bash if os.path.exists(git_bash) else None
+    return shutil.which("bash")
 
-    - 動いていればそのまま exec
-    - 止まっていれば start してから exec
-    - 無ければ run で作る。ネット無し・/root をキャラ名義のボリュームへ・ptrace 許可・資源の上限つき
+
+@pytest.mark.skipif(_local_bash() is None, reason="使える bash が無い")
+class TestRunnerScript:
+    """箱の中で走るスクリプト（_build_script）を手元の bash で実際に走らせて検証する。
+
+    - 本文がそのまま実行される（引用符・$ を含んでも崩れない）
+    - 出力が上限以下ならそのまま、超えたら先頭と末尾だけ＋全体の大きさと全文の置き場が返る
+    - 全文は LAST_OUTPUT_PATH に残り、実行中は前回分のまま読める（自分自身の出力で潰さない）
+    - 終了コードが伝わる
+    パスはテスト用の一時ディレクトリへ置き換えて走らせる。
+    """
+
+    def _run_script(self, tmp_path, monkeypatch, command):
+        last = (tmp_path / "last_output.txt").as_posix()
+        monkeypatch.setattr(playground, "LAST_OUTPUT_PATH", last)
+        script = playground._build_script(command)
+        script = script.replace("/tmp/.shell_", (tmp_path / ".shell_").as_posix())
+        script = script.replace("/tmp/last_output.txt", last)
+        done = subprocess.run([_local_bash(), "-s"], input=script.encode("utf-8"), capture_output=True, cwd=tmp_path)
+        return done, tmp_path / "last_output.txt"
+
+    def test_small_output_and_exit_code(self, tmp_path, monkeypatch):
+        done, last = self._run_script(tmp_path, monkeypatch, "echo \"it's $((1+1))\"; exit 3")
+        assert done.stdout.decode() == "it's 2\n"
+        assert done.returncode == 3
+        assert last.read_text() == "it's 2\n"
+        assert not list(tmp_path.glob(".shell_*"))
+
+    def test_large_output_is_cut_and_saved(self, tmp_path, monkeypatch):
+        done, last = self._run_script(
+            tmp_path, monkeypatch, "head -c 5000 /dev/zero | tr '\\0' A; head -c 5000 /dev/zero | tr '\\0' Z",
+        )
+        out = done.stdout.decode()
+        assert out.startswith("A" * 1500) and out.endswith("Z" * 2500)
+        assert "全 10000 バイト" in out
+        assert len(last.read_bytes()) == 10000
+
+    def test_previous_output_readable_during_run(self, tmp_path, monkeypatch):
+        self._run_script(tmp_path, monkeypatch, "echo first")
+        done, _ = self._run_script(tmp_path, monkeypatch, f"cat {(tmp_path / 'last_output.txt').as_posix()}")
+        assert done.stdout.decode() == "first\n"
+
+
+class TestContainerLifecycle:
+    """コンテナの用意と作り直しを検証する。
+
+    - 動いていればそのまま exec。止まっていれば start、無ければ run で作る
+    - 作るときはネット無し・/keep だけをキャラ名義のボリュームへ・cap-drop ALL から必要な cap だけ戻す・
+      no-new-privileges・資源の上限つき。privileged にはしない
+    - reset は箱を消して作り直す（ボリュームは消さない）。command が空なら作り直しだけ
     - 作れない（イメージが無い等）・Docker に届かない・詰まった、はエラー文で返す（例外にしない）
     """
 
@@ -127,11 +186,26 @@ class TestContainerLifecycle:
         run_args = fake.calls[1][0]
         joined = " ".join(run_args)
         assert "--network none" in joined
-        assert "-v chotgor-playground-c1:/root" in joined
+        assert "-v chotgor-playground-c1:/keep" in joined
+        assert ":/root" not in joined
+        assert "--cap-drop ALL" in joined
         assert "--cap-add SYS_PTRACE" in joined
+        assert "--security-opt no-new-privileges" in joined
         assert "--memory" in run_args and "--pids-limit" in run_args
         assert "--privileged" not in run_args
         assert run_args[-1] == playground.IMAGE
+
+    def test_reset_recreates_keeping_volume(self, fake):
+        out = playground.shell("c1", "", reset=True)
+        assert fake.heads() == ["rm", "container", "run"]
+        assert fake.calls[0][0] == ["rm", "-f", "chotgor-playground-c1"]
+        assert not any(a[0] == "volume" for a, _ in fake.calls)
+        assert "作り直した" in out
+
+    def test_reset_then_command(self, fake):
+        out = playground.shell("c1", "ls /keep", reset=True)
+        assert fake.heads() == ["rm", "container", "run", "exec"]
+        assert out.startswith("箱を作り直した") and out.endswith("（終了コード 0）")
 
     def test_create_failure(self, fake):
         fake.state = None
@@ -149,6 +223,45 @@ class TestContainerLifecycle:
     def test_hang(self, fake):
         fake.exec_result = subprocess.TimeoutExpired(cmd="docker", timeout=90)
         assert playground.shell("c1", "ls").startswith("[shell error:")
+
+
+class TestBudget:
+    """行動メニュー play の手数の予算を検証する。
+
+    - 予算なし（1on1 など）は数えない
+    - 予算ありは id ごとに数え、残りが5手以下になったら結果に残り手数を添える
+    - 使い切ったら実行せず「今回はここまで」（Docker も叩かない）。使い切った返事は手数に数えない
+    - reset も1手に数える
+    - close_budget で id の数え上げが消える。別の id とは混ざらない
+    """
+
+    def test_no_budget_is_unlimited(self, fake):
+        for _ in range(40):
+            assert "残り" not in playground.shell("c1", "ls")
+
+    def test_budget_counts_and_stops(self, fake):
+        budget = {"id": "b1", "limit": 7}
+        outs = [playground.shell("c1", "ls", budget=budget) for _ in range(7)]
+        assert "残り" not in outs[0]
+        assert outs[1].endswith("（この時間の残り 5 手）")
+        assert outs[6].endswith("（この時間の残り 0 手）")
+        n_exec = fake.heads().count("exec")
+        stop = playground.shell("c1", "ls", budget=budget)
+        assert stop.startswith("今回はここまで")
+        assert fake.heads().count("exec") == n_exec
+        assert playground._budget_used["b1"] == 7
+        playground.close_budget("b1")
+        assert "b1" not in playground._budget_used
+
+    def test_reset_counts_and_ids_are_separate(self, fake):
+        a = {"id": "ba", "limit": 2}
+        b = {"id": "bb", "limit": 2}
+        playground.shell("c1", "", reset=True, budget=a)
+        playground.shell("c1", "ls", budget=a)
+        assert playground.shell("c1", "ls", budget=a).startswith("今回はここまで")
+        assert not playground.shell("c1", "ls", budget=b).startswith("今回はここまで")
+        playground.close_budget("ba")
+        playground.close_budget("bb")
 
 
 class TestDelete:
@@ -180,14 +293,16 @@ class TestWiring:
 
     - shell は全文脈共通の台帳（BASE_TOOL_SPECS）に載る
     - executor は本人の character_id で shell を呼ぶ（他キャラの playground には入れない）
-    - aexecute は shell を別スレッドで回す（イベントループを止めない）。他のツールは従来どおり同期
+    - executor は reset（文字列の "true" も）と batch_context の shell_budget を shell へ渡す
+    - aexecute は shell を別スレッドで回す（イベントループを止めない）
     - Docker CLI の呼び方は環境変数で差し替えられる
     """
 
-    def _executor(self):
+    def _executor(self, batch_context=None):
         return ToolExecutor(
             character_id="c9", session_id="s1",
             memory_manager=MagicMock(), working_memory_manager=MagicMock(),
+            batch_context=batch_context,
         )
 
     def test_in_base_specs(self):
@@ -198,18 +313,29 @@ class TestWiring:
         assert "chotgor-playground-c9" in fake.calls[-1][0]
         assert out.startswith("hello")
 
+    def test_executor_passes_reset_and_budget(self, monkeypatch):
+        got = {}
+        monkeypatch.setattr(
+            playground, "shell",
+            lambda cid, cmd, reset=False, budget=None: got.update(cid=cid, reset=reset, budget=budget) or "ok",
+        )
+        budget = {"id": "x", "limit": 30}
+        self._executor({"shell_budget": budget}).execute(
+            "shell", {"command": "", "reset": "true"}, record=False,
+        )
+        assert got == {"cid": "c9", "reset": True, "budget": budget}
+
     def test_aexecute_runs_shell_in_thread(self, monkeypatch):
         import threading
 
         seen = {}
 
-        def fake_shell(cid, cmd):
+        def fake_execute(name, inp):
             seen["thread"] = threading.current_thread()
             return "ok"
 
-        monkeypatch.setattr(playground, "shell", fake_shell)
         ex = self._executor()
-        monkeypatch.setattr(ex, "execute", lambda name, inp: fake_shell("c9", inp["command"]))
+        monkeypatch.setattr(ex, "execute", fake_execute)
         assert asyncio.run(ex.aexecute("shell", {"command": "id"})) == "ok"
         assert seen["thread"] is not threading.main_thread()
 

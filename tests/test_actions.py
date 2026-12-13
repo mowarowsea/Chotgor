@@ -397,6 +397,58 @@ class TestRunActionCycle:
         assert action_ev.counterpart is None
         assert action_ev.payload["created_intents"] == [born[0].id]
 
+    def test_play_carries_shell_budget_only_in_work_turn(self, sqlite_store):
+        """play 実行: 作業ターンにだけ shell の手数の予算（batch_context.shell_budget）が載り、終われば片付く。
+
+        - 問い合わせ（1回目）には予算を載せない。作業ターン（2回目）には id と上限 30 が載る
+        - 作業ターンが終わったら、その id の数え上げは playground から消える（溜まり続けない）
+        - 自分の時間なので action.performed に相手は付かない。返答は帰還も兼ねる
+        """
+        from backend.character_actions import playground
+
+        char_id, _ = _make_character(sqlite_store, action_menu={"play": True})
+        intent = _make_hot_intent(sqlite_store, char_id, description="CTF をやってみたい", target="self")
+        seen = {}
+
+        async def fake_ask(**kwargs):
+            seen.setdefault("contexts", []).append(kwargs.get("batch_context"))
+            if len(seen["contexts"]) == 1:
+                return f"[ACTION: {intent.id} | play | 練習用の pwn]"
+            budget = kwargs["batch_context"]["shell_budget"]
+            # 作業ターンの最中に shell を1手使った体にする
+            playground._take_budget(budget)
+            seen["in_turn"] = dict(playground._budget_used)
+            return f"スタックの様子は見えた。続きは次回。\n[INTENT_SETTLED: {intent.id}]"
+
+        with patch("backend.services.actions.runner.ask_character_with_tools", new=fake_ask):
+            result = asyncio.run(run_action_cycle(
+                char_id, sqlite_store, {}, memory_manager=MagicMock(),
+            ))
+        assert result["status"] == "executed" and result["menu"] == "play"
+        assert result["settled"] is True
+        first, second = seen["contexts"]
+        assert first is None
+        assert second["shell_budget"]["limit"] == 30
+        budget_id = second["shell_budget"]["id"]
+        assert seen["in_turn"].get(budget_id) == 1
+        assert budget_id not in playground._budget_used
+        action_ev = sqlite_store.list_timeline_events(
+            char_id, event_type_prefixes=["action.performed"],
+        )[0]
+        assert action_ev.counterpart is None
+
+    def test_research_has_no_shell_budget(self, sqlite_store):
+        """play 以外の作業ターン（research）には予算を載せない（shell は数えずに使える）。"""
+        char_id, _ = _make_character(sqlite_store, action_menu={"research": True})
+        intent = _make_hot_intent(sqlite_store, char_id, description="流星群のことを知りたい", target="self")
+        mock = AsyncMock(side_effect=[
+            f"[ACTION: {intent.id} | research | 流星群]",
+            f"わかった。\n[INTENT_SETTLED: {intent.id}]",
+        ])
+        with patch("backend.services.actions.runner.ask_character_with_tools", new=mock):
+            asyncio.run(run_action_cycle(char_id, sqlite_store, {}, memory_manager=MagicMock()))
+        assert mock.await_args_list[1].kwargs.get("batch_context") is None
+
     def test_ponder_hidden_when_menu_off(self, sqlite_store):
         """ponder が OFF なら設問に出さず、選んでも執行しない。"""
         char_id, _ = _make_character(sqlite_store, action_menu={"push": True})

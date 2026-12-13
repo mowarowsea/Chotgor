@@ -1,35 +1,56 @@
 # playground（シェルで遊べる場）
 
 > 状態: 稼働中
-> 最終更新: 2026-12-13（実装）
-> 主なコード: `backend/character_actions/playground.py`, `backend/character_actions/executor.py`, `docker/playground/Dockerfile`
-> 関連: [character_resident_rules.md](character_resident_rules.md)（本人から見た条件）, [ARCHITECTURE.md](ARCHITECTURE.md) §2（キャラ削除）
+> 最終更新: 2026-12-14（/keep・reset・出力の全文保存・cap-drop・行動メニュー play と手数の予算）
+> 主なコード: `backend/character_actions/playground.py`, `backend/character_actions/executor.py`, `docker/playground/Dockerfile`, `backend/services/actions/runner.py`（play）
+> 関連: [character_resident_rules.md](character_resident_rules.md)（本人から見た条件）, [aliveness.md](aliveness.md) §5.3（行動メニュー play）, [ARCHITECTURE.md](ARCHITECTURE.md) §2（キャラ削除）
 
 ## 概要
 
 キャラ本人が自由にシェルを叩ける、キャラ専用の Linux 環境。CTF の問題を解く・スクリプトを書く・ファイルを作って置いておく、
-といった遊びのための場所。ツールは `shell(command)` の1つだけ。
+といった遊びのための場所。ツールは `shell(command, reset)` の1つだけ。
 
 - キャラごとに Docker コンテナを1つ持つ。中では root で、何をしてもよい
 - ネットワークは切ってある（`--network none`）。外の世界へは `web_search` / `web_read` で触れる
-- ホームディレクトリ（`/root`）はボリュームに置き、コンテナを作り直しても残る
+- 残るのは `/keep` だけ。箱（コンテナ）は本人がいつでも丸ごと作り直せる。`/keep` に何を置くかは本人が決める
 
 ## 仕様
 
 ### ツール
 
-- `shell(command)`: `command` を bash に渡して実行し、標準出力と標準エラーを混ぜたものと終了コードを返す
+- `shell(command, reset)`: `command` を bash に渡して実行し、標準出力と標準エラーを混ぜたものと終了コードを返す
 - 常駐ツール（1on1・うつつ・バッチ等、キャラ本人のツール一覧に常にある）
 - 1回ごとに新しい bash で実行する。作業ディレクトリは毎回 `/root` から始まる
-  （`cd x && ...` のように1回の中でつなげば効く）。ファイルは残る
+  （`cd x && ...` のように1回の中でつなげば効く）
+- 箱は動き続けているので、プロセスは呼び出しをまたいで残る。gdb のように状態を持ちたいときは
+  tmux のセッションを立て、`send-keys` → `sleep` → `capture-pane -p` で往復する（ツール説明で伝える）
 - 1回の実行は 60 秒で打ち切る（`timeout -k 5 60`。終了コード 124）
-- 出力が 10000 文字を超えたら、先頭 4000 字と末尾 6000 字だけ返し、間を省いたことを書き添える
+- 出力は毎回 `/tmp/last_output.txt` に全文を残す（前回分を上書き。実行中は前回分のまま読める）。
+  返すのは 4000 バイトまで。超えたら先頭 1500 バイトと末尾 2500 バイトだけ返し、全体の大きさと全文の置き場を書き添える
+- `reset: true` で箱を消して新しく作る。`/keep` 以外（`/root` も含む）と動いていたプロセスは消える。
+  `command` も渡せば、作り直した箱で続けて実行する
 - Docker に届かない・イメージが無いなどで実行できないときは `[shell error: ...]` を返す
+
+### 手数の予算（行動メニュー play の中だけ）
+
+行動権の作業ターンのうち play（[aliveness.md](aliveness.md) §5.3）では、`shell` を叩ける回数に予算（30手）を置く。
+1on1・うつつ・research・ponder では数えない。
+
+- 予算は batch_context の `shell_budget`（`{"id": 作業ターンごとの一意値, "limit": 30}`）で ToolExecutor へ渡す。
+  MCP プロキシ経由でも届く（Forget の `force_insert_memory` と同じ道）
+- 使った回数は backend プロセス内で id ごとに数える（MCP 経由だと呼び出しごとに ToolExecutor が作り直されるため、
+  executor には持たせられない）。作業ターンが終わったら runner が id を片付ける
+- `reset` も1手に数える。予算切れの返事は数えない
+- 残りが5手以下になったら、結果の末尾に「残り N 手」と添える
+- 使い切ったあとの `shell` は実行せず「今回はここまで」と返す。その後の返答（わかったこと・続きのメモ・帰還）は普段どおり
+
+予算が要るのは、作業ターンに時間の歯止めが無いため（プリセットの `timeout_seconds` は現状 Ollama しか読まない）。
 
 ### 実行の仕組み
 
 - ToolExecutor から Docker CLI を `subprocess` で叩く。コマンド本文は `docker exec -i` の標準入力で渡す
   （引数に載せないので、wsl.exe を挟んでも引用符が崩れない）
+- 出力の全文保存と切り詰めは、箱の中の小さな bash（`playground._RUNNER`）が行う。巨大な出力を丸ごと backend へ運ばない
 - Docker CLI の呼び方は環境変数 `CHOTGOR_PLAYGROUND_DOCKER`（空白区切り）。
   未設定なら Windows では `wsl -d Ubuntu --exec docker`、それ以外では `docker`
 - `shell` だけは別スレッドで実行する（`ToolExecutor.aexecute`）。最大 60 秒止まるため、
@@ -41,9 +62,10 @@
 |---|---|
 | イメージ | `chotgor-playground:latest`（`docker/playground/Dockerfile` から作る） |
 | コンテナ名・ボリューム名 | `chotgor-playground-{character_id}` |
-| マウント | ボリューム → `/root`（ホストのフォルダはマウントしない） |
+| マウント | ボリューム → `/keep`（ホストのフォルダはマウントしない） |
 | 制限 | `--network none` / `--memory 2g` / `--cpus 2` / `--pids-limit 512` |
-| 権限 | `--cap-add SYS_PTRACE`（gdb・strace のため）。privileged にはしない |
+| 権限 | `--cap-drop ALL` のうえで CHOWN・DAC_OVERRIDE・FOWNER・FSETID・KILL・SETUID・SETGID・NET_BIND_SERVICE・SYS_PTRACE（gdb・strace）だけ戻す。`--security-opt no-new-privileges`。privileged にはしない |
+| seccomp | Docker の既定のまま。gdb の ASLR 無効化（`personality`）は拒否され、警告を出してそのまま動く |
 | 再起動 | `--restart unless-stopped`（中身は `sleep infinity`） |
 
 ### パッケージ
@@ -58,15 +80,14 @@ wsl -d Ubuntu --exec docker build -t chotgor-playground:latest /mnt/c/Users/seam
 wsl -d Ubuntu --exec docker rm -f chotgor-playground-{character_id}
 ```
 
-コンテナを消しても `/root` はボリュームに残り、次の `shell` で新しいイメージから作り直される。
-`/root` の外（`/usr` 等）へ本人が入れたもの・書いたものは消える。
+コンテナを消しても `/keep` はボリュームに残り、次の `shell` で新しいイメージから作り直される。
 
 ### 問題ファイルの持ち込み
 
-ネットワークが無いので、CTF の問題などは外から入れる（仕組み化しない）。
+ネットワークが無いので、CTF の問題などは外から入れる（仕組み化しない）。`/keep` に入れれば reset でも消えない。
 
 ```
-wsl -d Ubuntu --exec docker cp /mnt/c/path/to/chall chotgor-playground-{character_id}:/root/
+wsl -d Ubuntu --exec docker cp /mnt/c/path/to/chall chotgor-playground-{character_id}:/keep/
 ```
 
 ### キャラ削除
@@ -78,7 +99,10 @@ Docker に届かないときは警告ログだけ残して削除は続ける。
 
 - 実行内容は `tool_call_events` に残る（他のツールと同じ）。ユーザ向けの専用の閲覧口は作らない
 - ネットワークを切っているので、パッケージの取得・オンラインの CTF は中からはできない
+- 手数の予算は定数（30）。キャラ別の設定にするのは足りないとわかってから
 
 ## 変更履歴
 
 - 2026-12-13 実装
+- 2026-12-14 本人の要望で: 残る場所を `/root` から `/keep` へ・`reset`・出力の全文保存と切り詰めの縮小（1万字→4000バイト）・
+  cap-drop と no-new-privileges・行動メニュー play と手数の予算
