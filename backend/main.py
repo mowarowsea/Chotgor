@@ -372,7 +372,7 @@ async def _action_tick(app: FastAPI) -> None:
             memory_manager=app.state.memory_manager,
             working_memory_manager=app.state.working_memory_manager,
         )
-        if result.get("status") in ("executed", "declined", "error"):
+        if result.get("status") in ("executed", "declined", "failed", "error"):
             _log.info("行動権: char=%s result=%s", char.name, result)
 
 

@@ -83,28 +83,6 @@ def extract_intent_marks(text: str) -> tuple[str, list[tuple[str, str]]]:
     return clean, [(kind, ref) for _, kind, ref in found[:_MAX_MARKS_PER_TURN]]
 
 
-def resolve_intent_ref(ref: str, active_intents: list) -> str | None:
-    """本人が書いた ID 断片を active な意図の完全 ID へ解決する。
-
-    プロンプトには短縮8桁で出しているため、前方一致で引く
-    （ワーキングメモリのスレッド ID と同じ流儀）。曖昧なら適用しない。
-
-    Args:
-        ref: 本人が書いた ID 文字列（短縮・完全のどちらも受ける）。
-        active_intents: 突合対象の active な Intent リスト。
-
-    Returns:
-        解決できた意図 ID。該当なし・複数該当なら None。
-    """
-    ref = (ref or "").strip().lower()
-    if not ref:
-        return None
-    hits = [i for i in active_intents if str(i.id).lower().startswith(ref)]
-    if len(hits) == 1:
-        return str(hits[0].id)
-    return None
-
-
 def apply_intent_marks(
     sqlite,
     character_id: str,
@@ -122,6 +100,10 @@ def apply_intent_marks(
     Returns:
         適用結果のリスト [{"kind", "intent_id", "description"}]。空なら何も適用していない。
     """
+    # ID 断片の解決は拾い上げ・行動権と共有する（めぐり §4.3「意図タグの解釈は1箇所」）。
+    # 遅延 import: services.intents → character_query → request_builder → 本モジュールの循環を避ける
+    from backend.services.intents.marks import resolve_intent_ref
+
     if not marks:
         return []
     active = sqlite.list_intents(character_id, status="active")

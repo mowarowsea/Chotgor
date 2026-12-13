@@ -168,13 +168,13 @@ class TestParseChoice:
         choice = _parse_action_choice(
             f"うん、やる。\n[ACTION: {iid} | push | ねえ、いま何してる？]"
         )
-        assert choice == {"intent_id": iid, "menu": "push", "body": "ねえ、いま何してる？"}
+        assert choice == {"intent_ref": iid, "menu": "push", "body": "ねえ、いま何してる？"}
 
     def test_parse_without_body(self):
         """中身なし（scene 等）もパースできる。"""
         iid = str(uuid.uuid4())
         choice = _parse_action_choice(f"[ACTION: {iid} | scene]")
-        assert choice == {"intent_id": iid, "menu": "scene", "body": ""}
+        assert choice == {"intent_ref": iid, "menu": "scene", "body": ""}
 
     def test_no_tag_is_decline(self):
         """タグなし = 見送り（本人の選択として尊重）。"""
@@ -437,3 +437,127 @@ class TestRunActionCycle:
             f"[ACTION: {intent.id} | push | やあ]",
         ])
         assert result["status"] == "skipped" and "上限" in result["reason"]
+
+
+class TestActionMenuLedger:
+    """行動メニュー台帳（ACTION_MENUS）の整合を検証するテストクラス。
+
+    メニューの定義はトグルキー・タグ・設問文・振り分け・相手・帰還の方式が7か所に散っていた
+    （2026-12-13 に台帳化）。台帳に1件足せば設問・タグ書式・設定フォームまで揃うことと、
+    設定画面のテンプレートにトグルが置かれていることを固定する。
+    """
+
+    def test_every_menu_is_in_question_and_tag(self):
+        """全メニューが ON なら、設問の説明行・中身の説明・タグの書式に全部出る。"""
+        from types import SimpleNamespace
+
+        from backend.services.actions.runner import (
+            ACTION_MENUS, _build_action_question, _enabled_menus,
+        )
+
+        char = SimpleNamespace(action_menu={m.toggle_key: True for m in ACTION_MENUS})
+        menus = _enabled_menus(char)
+        intent = SimpleNamespace(id=str(uuid.uuid4()), description="d", target=None)
+        question = _build_action_question([intent], menus, "もわ")
+        for m in ACTION_MENUS:
+            assert f"- {m.tag}:" in question
+            assert f"  - {m.tag} の中身 =" in question
+            assert _parse_action_choice(f"[ACTION: {intent.id[:8]} | {m.tag}]")["menu"] == m.tag
+
+    def test_settings_form_and_template_cover_all_toggles(self):
+        """設定フォームの組み立てとテンプレートのトグルが台帳のキーを全部持つ。"""
+        from pathlib import Path
+
+        from backend.api.ui.characters import _build_action_menu
+        from backend.services.actions import ACTION_MENU_KEYS
+
+        form = {f"action_menu_{k}": "1" for k in ACTION_MENU_KEYS}
+        assert _build_action_menu(form) == {k: True for k in ACTION_MENU_KEYS}
+        html = Path("backend/templates/character_edit.html").read_text(encoding="utf-8")
+        for k in ACTION_MENU_KEYS:
+            assert f'name="action_menu_{k}"' in html
+
+
+class TestCycleRouting:
+    """台帳化・作業ターン共通化で決め直した経路を検証するテストクラス（2026-12-13）。
+
+    - 意図 ID は短縮8桁で見せ、本人が8桁で書いても候補の中で解決される
+    - scene は相手を付けない（ふらっと出かけただけで対人接触・GM への働きかけにしない）
+    - research の作業ターンでも [INTENT_NEW] で意図を残せる（born_from はタグ値）
+    - 作業ターンが途切れたら実行に数えない（封筒なし → クールダウンも掛からない）
+    - 無効なメニューは実行上限を減らさず、決着の宣言は選んだ意図も含めて適用する
+    """
+
+    def _run(self, sqlite_store, char_id, responses, **kwargs):
+        mock = AsyncMock(side_effect=responses)
+        with patch("backend.services.actions.runner.ask_character_with_tools", new=mock):
+            result = asyncio.run(run_action_cycle(
+                char_id, sqlite_store, {}, memory_manager=MagicMock(), **kwargs,
+            ))
+        return result, mock
+
+    def test_short_id_shown_and_resolved(self, sqlite_store):
+        """設問には8桁だけが出て、8桁の ACTION / 帰還タグがそのまま通る。"""
+        char_id, _ = _make_character(sqlite_store, action_menu={"push": True})
+        intent = _make_hot_intent(sqlite_store, char_id)
+        short = intent.id[:8]
+        result, mock = self._run(sqlite_store, char_id, [
+            f"[ACTION: {short} | push | やあ]",
+            f"[INTENT_FULFILLED: {short}]",
+        ])
+        question = mock.await_args_list[0].kwargs["messages"][0]["content"]
+        assert f"[{short}]" in question and intent.id not in question
+        assert result["status"] == "executed" and result["fulfilled"] is True
+
+    def test_scene_has_no_counterpart(self, sqlite_store):
+        """相手が user の意図でも、scene の action.performed に相手は付かない。"""
+        char_id, _ = _make_character(sqlite_store, action_menu={"impromptu_scene": True})
+        intent = _make_hot_intent(sqlite_store, char_id, target="user")
+        with patch(
+            "backend.services.actions.runner._execute_scene",
+            new=AsyncMock(return_value={"summary": "ふらっと出かけてきた（3場面）"}),
+        ):
+            result, _ = self._run(sqlite_store, char_id, [
+                f"[ACTION: {intent.id} | scene]", "まだ。",
+            ])
+        assert result["status"] == "executed"
+        ev = sqlite_store.list_timeline_events(char_id, event_type_prefixes=["action.performed"])[0]
+        assert ev.counterpart is None
+
+    def test_research_can_leave_new_intent(self, sqlite_store):
+        """research の作業ターンに書いた [INTENT_NEW] が born_from="research" で意図になる。"""
+        char_id, _ = _make_character(sqlite_store, action_menu={"research": True})
+        intent = _make_hot_intent(sqlite_store, char_id, target="self")
+        result, _ = self._run(sqlite_store, char_id, [
+            f"[ACTION: {intent.id} | research | 石狩の朝市]",
+            "日曜の朝だけらしい。\n[INTENT_NEW: 日曜の朝に朝市まで歩いてみたい | self]",
+        ])
+        assert result["status"] == "executed"
+        born = [i for i in sqlite_store.list_intents(char_id) if i.born_from == "research"]
+        assert [i.description for i in born] == ["日曜の朝に朝市まで歩いてみたい"]
+
+    def test_interrupted_work_turn_is_not_counted(self, sqlite_store):
+        """作業ターンの返答が取れなければ封筒を残さず、次の評価でまた候補に出る。"""
+        char_id, _ = _make_character(sqlite_store, action_menu={"ponder": True})
+        intent = _make_hot_intent(sqlite_store, char_id)
+        result, mock = self._run(sqlite_store, char_id, [
+            f"[ACTION: {intent.id} | ponder | あれ]", None,
+        ])
+        assert result["status"] == "failed"
+        assert mock.await_count == 2  # 帰還は問わない
+        assert sqlite_store.list_timeline_events(
+            char_id, event_type_prefixes=["action.performed"],
+        ) == []
+        assert [i.id for i in evaluate_action_urge(sqlite_store, char_id)] == [intent.id]
+
+    def test_invalid_menu_keeps_exec_cap_and_applies_marks(self, sqlite_store):
+        """OFF のメニューを選ぶと見送り扱い。実行上限は減らず、選んだ意図の一区切りも効く。"""
+        char_id, _ = _make_character(sqlite_store, action_menu={"push": True})
+        intent = _make_hot_intent(sqlite_store, char_id)
+        result, _ = self._run(sqlite_store, char_id, [
+            f"[ACTION: {intent.id} | ponder | 考えたい]\n[INTENT_SETTLED: {intent.id}]",
+        ])
+        assert result["status"] == "declined"
+        assert result["settled"] == [intent.id]
+        today = datetime.now().date().isoformat()
+        assert sqlite_store.get_setting(f"action_exec_count_{today}", "0") == "0"

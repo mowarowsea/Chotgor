@@ -3,7 +3,7 @@
 「はるからのプッシュ送信」「はるからの対面ON」（2026-07-11 要件）:
     - reach_out: うつつ（無人日常）の中で「連絡したい」と思った瞬間に、現実として
       本当にメッセージを届けるためのツール。行動権の push（services/actions/runner.py
-      の _execute_push）と同じ経路 — 新規セッションを立ててキャラ発メッセージ＋
+      の push）と同じ経路 — 新規セッションを立ててキャラ発メッセージ＋
       ntfy プッシュ通知 — を通る。visit=true なら「会いに行く」= 対面モードON も伴う。
       **うつつ専用**（1on1 では露出しない。context_tools.py が出し分ける）。
     - visit_user: 1on1 のテキストモード中に、本人の意志で対面モードへ切り替える
@@ -141,7 +141,7 @@ VISIT_USER_TOOLS_HINT: str = """\
 class Messenger:
     """reach_out / visit_user の実書き込みを担うクラス。
 
-    reach_out は行動権 push（services/actions/runner._execute_push）を再利用して
+    reach_out は行動権 push（services/actions/runner.execute_push）を再利用して
     新規セッション＋キャラ発メッセージ＋ntfy 通知を実行し、うつつ経路なら
     ポーズ要求キーを書く。visit_user / visit=true は characters.face_to_face_mode を
     ON にする。記録（tool_call_events）は ToolExecutor.execute() で集約管理される。

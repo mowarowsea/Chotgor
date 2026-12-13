@@ -241,19 +241,15 @@ def _build_action_menu(form) -> dict | None:
     """フォームから会話外行動メニュー（めぐり Phase 6）の設定 dict を組み立てる。
 
     Args:
-        form: リクエストフォーム（action_menu_push / action_menu_research /
-            action_menu_impromptu_scene / action_menu_ponder のチェックボックス）。
+        form: リクエストフォーム（action_menu_<トグルキー> のチェックボックス。キーは行動メニュー台帳）。
 
     Returns:
-        {"push": bool, "research": bool, "impromptu_scene": bool, "ponder": bool}。
+        {トグルキー: bool}（キーは services.actions.ACTION_MENU_KEYS）。
         全 OFF なら None（NULL 保存 = オプトインの既定状態）。
     """
-    menu = {
-        "push": bool(form.get("action_menu_push")),
-        "research": bool(form.get("action_menu_research")),
-        "impromptu_scene": bool(form.get("action_menu_impromptu_scene")),
-        "ponder": bool(form.get("action_menu_ponder")),
-    }
+    from backend.services.actions import ACTION_MENU_KEYS
+
+    menu = {key: bool(form.get(f"action_menu_{key}")) for key in ACTION_MENU_KEYS}
     return menu if any(menu.values()) else None
 
 

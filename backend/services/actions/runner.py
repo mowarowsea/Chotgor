@@ -13,8 +13,20 @@ import re
 import uuid
 from datetime import datetime, timedelta
 
+from dataclasses import dataclass, field
+
 from backend.services.character_query import ask_character_with_tools
 from backend.services.intents.lifecycle import intent_pressure
+from backend.services.intents.marks import (
+    MAX_NEW_INTENTS,
+    NEW_INTENT_FORMAT_LINE,
+    apply_resolutions,
+    create_intents,
+    intent_ref,
+    parse_marks,
+    parse_new_intents,
+    resolve_intent_ref,
+)
 from backend.services.pressure import compute_pressures
 
 logger = logging.getLogger(__name__)
@@ -34,22 +46,95 @@ _JITTER_MAX_MINUTES = 60
 # 日次コストガードの既定値
 _DEFAULT_INQUIRY_CAP = 6
 _DEFAULT_EXEC_CAP = 3
-# 調べものの作業ターンの返答を action payload に残す上限文字数
-_RESEARCH_RESULT_MAX_CHARS = 2000
+# 作業ターンの返答を action payload に残す上限文字数
+_WORK_RESULT_MAX_CHARS = 2000
 # 調べものの回数の目安（設問に書くだけ。機械的な上限ではない — めぐり 設計判断）
 _RESEARCH_TOOL_HINT_COUNT = 10
-# 考える（ponder）の中で残せる新規意図の上限（拾い上げの新規上限と同じ値）
-_PONDER_MAX_NEW_INTENTS = 3
+
+
+@dataclass(frozen=True)
+class ActionMenu:
+    """行動メニュー1件の定義（めぐり §5.3 の台帳）。
+
+    タグの書式・設問文の説明行・実行の振り分け・相手・帰還の方式はすべてここから引く。
+    メニューを足すときはこの台帳に1件足し、kind に応じた実行が無ければ run_action_cycle に足す。
+
+    Attributes:
+        tag: `[ACTION: id | tag | 中身]` のタグ値。
+        toggle_key: characters.action_menu のキー（キャラ設定画面のトグル）。
+        line: 設問の説明行（{user_label} を埋める）。
+        body_help: 中身の説明。
+        kind: "push" / "scene" / "work"（作業ターン）。
+        counterpart: action.performed の相手。"user" / "intent"（意図の相手。self は除く）/ None。
+        work_opening / work_lines / work_closing / work_done: 作業ターンの設問と結果の要約（kind="work" のみ）。
+    """
+
+    tag: str
+    toggle_key: str
+    line: str
+    body_help: str
+    kind: str
+    counterpart: str | None
+    work_opening: str = ""
+    work_lines: tuple[str, ...] = field(default_factory=tuple)
+    work_closing: str = ""
+    work_done: str = ""
+
+
+ACTION_MENUS: tuple[ActionMenu, ...] = (
+    ActionMenu(
+        tag="push", toggle_key="push",
+        line="{user_label} に自分からメッセージを送る（新しい会話として届く）",
+        body_help="送るメッセージ本文（あなたの言葉のまま届く）",
+        kind="push", counterpart="user",
+    ),
+    ActionMenu(
+        tag="research", toggle_key="research",
+        line=(
+            "気になっていることを調べる・探す（何度検索してもいいし、ページを開いて読める。"
+            "答えだけでなく、次にやることの材料探しにも）"
+        ),
+        body_help="調べたいこと",
+        kind="work", counterpart="intent",
+        work_opening="調べよう。",
+        work_lines=(
+            "`web_search` で検索して、気になったページは `web_read` で開いて読める。"
+            f"納得するまで続けていい（目安は合わせて{_RESEARCH_TOOL_HINT_COUNT}回くらい）。",
+            "答えを探すだけでなく、次にやることの材料を探してもいい。",
+        ),
+        work_closing="調べ終えたら、わかったこと・わからなかったこと・次に気になったことを、自分の言葉で短く。",
+        work_done="「{theme}」を調べた",
+    ),
+    ActionMenu(
+        tag="scene", toggle_key="impromptu_scene",
+        line="予定外だけど、ちょっと出かける（日常のひとコマ）",
+        body_help="空でいい",
+        kind="scene", counterpart=None,
+    ),
+    ActionMenu(
+        tag="ponder", toggle_key="ponder",
+        line=(
+            "じっくり考える・考えをまとめる（外には出ない。"
+            "まとまったことを書き留めたり、新しい「〜したい」を見つけたりできる）"
+        ),
+        body_help="考えたいこと",
+        kind="work", counterpart=None,
+        work_opening="考えよう。",
+        work_lines=("外には出ない、ひとりで考える時間。じっくり考えて、考えをまとめていい。",),
+        work_closing="考え終えたら、どこまで考えたか・何が残ったかを、自分の言葉で短く。",
+        work_done="「{theme}」について考えた",
+    ),
+)
 
 # 行動メニューのトグルキー（characters.action_menu。スケジューラ・設定画面と共有）
-ACTION_MENU_KEYS = ("push", "research", "impromptu_scene", "ponder")
+ACTION_MENU_KEYS = tuple(m.toggle_key for m in ACTION_MENUS)
 
-# 本人の選択タグ（設問文と対で維持すること）
+# 本人の選択タグ（タグ値は台帳から作る。ID は短縮8桁・完全のどちらも受ける）
 _ACTION_RE = re.compile(
-    r"\[ACTION:\s*([0-9a-fA-F-]+)\s*\|\s*(push|research|scene|ponder)\s*(?:\|\s*([^\]]*?)\s*)?\]"
+    r"\[ACTION:\s*([0-9a-fA-F-]+)\s*\|\s*("
+    + "|".join(re.escape(m.tag) for m in ACTION_MENUS)
+    + r")\s*(?:\|\s*([^\]]*?)\s*)?\]"
 )
-_FULFILLED_RE = re.compile(r"\[INTENT_FULFILLED:\s*([0-9a-fA-F-]+)\s*\]")
-_SETTLED_RE = re.compile(r"\[INTENT_SETTLED:\s*([0-9a-fA-F-]+)\s*\]")
 
 
 def jittered_slot_time(character_id: str, slot_start: datetime) -> datetime:
@@ -145,26 +230,18 @@ def action_urge_snapshot(sqlite, character_id: str, now: datetime | None = None)
     }
 
 
-def _enabled_menu(char) -> dict:
-    """キャラの行動メニュー設定（ON のものだけ）を返す。"""
+def _enabled_menus(char) -> list[ActionMenu]:
+    """キャラの行動メニュー設定で ON のものを台帳順に返す。"""
     menu = getattr(char, "action_menu", None) or {}
     if not isinstance(menu, dict):
-        return {}
-    return {k: True for k in ACTION_MENU_KEYS if menu.get(k)}
+        return []
+    return [m for m in ACTION_MENUS if menu.get(m.toggle_key)]
 
 
-def _build_action_question(candidates: list, menu: dict, user_label: str) -> str:
+def _build_action_question(candidates: list, menus: list[ActionMenu], user_label: str) -> str:
     """行動問い合わせの設問文を組み立てる。
 
     「しないならしないでいい」を必ず添える（捏造・義務化の遮断）。
-
-    Args:
-        candidates: 閾値超えの意図リスト。
-        menu: _enabled_menu の結果。
-        user_label: ユーザの呼称（push の説明用）。
-
-    Returns:
-        本人へ渡す設問テキスト。
     """
     lines = [
         "ふと、時間ができた。",
@@ -173,7 +250,7 @@ def _build_action_question(candidates: list, menu: dict, user_label: str) -> str
     ]
     for intent in candidates:
         target = f"（相手: {intent.target}）" if intent.target else ""
-        lines.append(f"- [{intent.id}] {intent.description}{target}")
+        lines.append(f"- [{intent_ref(intent)}] {intent.description}{target}")
     lines += [
         "",
         "いま、これをする？　**しないならしないでいい。**",
@@ -181,31 +258,13 @@ def _build_action_question(candidates: list, menu: dict, user_label: str) -> str
         "",
         "いま取れる行動:",
     ]
-    if menu.get("push"):
-        lines.append(
-            f"- push: {user_label or '相手'} に自分からメッセージを送る"
-            "（新しい会話として届く）"
-        )
-    if menu.get("research"):
-        lines.append(
-            "- research: 気になっていることを調べる・探す（何度検索してもいいし、ページを開いて読める。"
-            "答えだけでなく、次にやることの材料探しにも）"
-        )
-    if menu.get("impromptu_scene"):
-        lines.append("- scene: 予定外だけど、ちょっと出かける（日常のひとコマ）")
-    if menu.get("ponder"):
-        lines.append(
-            "- ponder: じっくり考える・考えをまとめる（外には出ない。"
-            "まとまったことを書き留めたり、新しい「〜したい」を見つけたりできる）"
-        )
+    for m in menus:
+        lines.append(f"- {m.tag}: " + m.line.format(user_label=user_label or "相手"))
     lines += [
         "",
         "やるなら、返事のどこかにこう書いて:",
-        "  `[ACTION: 意図のid | push/research/scene/ponder | 中身]`",
-        "  - push の中身 = 送るメッセージ本文（あなたの言葉のまま届く）",
-        "  - research の中身 = 調べたいこと",
-        "  - scene の中身 = 空でいい",
-        "  - ponder の中身 = 考えたいこと",
+        f"  `[ACTION: 意図のid | {'/'.join(m.tag for m in menus)} | 中身]`",
+        *(f"  - {m.tag} の中身 = {m.body_help}" for m in menus),
         "やらないなら、タグは書かなくていい。",
         "",
         "やらないものの中に、もう決着がついているものがあれば（いくつでも）:",
@@ -216,45 +275,18 @@ def _build_action_question(candidates: list, menu: dict, user_label: str) -> str
     return "\n".join(lines)
 
 
-def _apply_inquiry_resolutions(
-    sqlite, text: str, candidate_ids: set, exclude_id: str | None = None,
-) -> dict:
-    """問い合わせ返答の一区切り／満ちたタグを候補へ適用する。
-
-    見送った意図は閾値を超えたまま残り、次のスロットでまた問われる。本人が
-    「今は落ち着いた」と言えればそこで意図圧の起点が移る（§5.3）。
-    実行を選んだ意図（exclude_id）は帰還で問うのでここでは触らない。
-    候補外の id は無視する（取り違えで別の意図を閉じない）。
-
-    Returns:
-        {"fulfilled": [id...], "settled": [id...]}（実際に遷移したものだけ）。
-    """
-    fulfilled: list[str] = []
-    settled: list[str] = []
-    targets = candidate_ids - {exclude_id} if exclude_id else candidate_ids
-    for m in _FULFILLED_RE.finditer(text or ""):
-        iid = m.group(1).strip()
-        if iid in targets and iid not in fulfilled and sqlite.resolve_intent(iid, "fulfilled"):
-            fulfilled.append(iid)
-    for m in _SETTLED_RE.finditer(text or ""):
-        iid = m.group(1).strip()
-        if iid in targets and iid not in fulfilled and iid not in settled and sqlite.settle_intent(iid):
-            settled.append(iid)
-    return {"fulfilled": fulfilled, "settled": settled}
-
-
 def _parse_action_choice(text: str) -> dict | None:
     """本人の返答から行動の選択を抽出する。
 
     Returns:
-        {"intent_id": str, "menu": str, "body": str} または None（見送り）。
+        {"intent_ref": str（本人が書いた ID 断片）, "menu": str, "body": str} または None（見送り）。
         複数書かれていても最初の1つだけ執行する（1サイクル1行動）。
     """
     m = _ACTION_RE.search(text or "")
     if not m:
         return None
     return {
-        "intent_id": m.group(1).strip(),
+        "intent_ref": m.group(1).strip(),
         "menu": m.group(2).strip(),
         "body": (m.group(3) or "").strip(),
     }
@@ -282,7 +314,7 @@ def execute_push(sqlite, char, preset, body: str) -> dict:
 
     既存セッションへの追記は文脈カーブ事故のもとになるため不採用（spec 判断）。
     chat.message(actor=character) 封筒が dual-write で載り、社会圧も減衰する。
-    行動権サイクル（_execute_push）と reach_out ツール（character_actions/messenger.py）が
+    行動権サイクル（run_action_cycle の push）と reach_out ツール（character_actions/messenger.py）が
     共有する唯一の push 実装。セッションタイトルもここで一元生成する
     （push_session_title — 経路によらず同じ形式にするため引数では受けない）。
 
@@ -315,144 +347,34 @@ def execute_push(sqlite, char, preset, body: str) -> dict:
     return {"summary": f"メッセージを送った: {body[:100]}", "session_id": session_id}
 
 
-async def _execute_push(sqlite, char, preset, body: str) -> dict:
-    """行動権サイクル用の async 入口（実体は execute_push へ委譲）。
-
-    run_action_cycle の実行ディスパッチ（await 前提）との互換のために残す薄いラッパ。
-    """
-    return execute_push(sqlite, char, preset, body)
-
-
-def _return_question_lines(intent_id: str) -> list[str]:
+def _return_question_lines(intent) -> list[str]:
     """帰還の三択（満ちた／一区切り／まだ）の設問行。"""
+    ref = intent_ref(intent)
     return [
         "これで満ちた？　それとも一区切りついただけ？　まだ？",
-        f"- もう出てこないなら: `[INTENT_FULFILLED: {intent_id}]`",
-        f"- まだ持っているけれど今は落ち着いたなら: `[INTENT_SETTLED: {intent_id}]`"
+        f"- もう出てこないなら: `[INTENT_FULFILLED: {ref}]`",
+        f"- まだ持っているけれど今は落ち着いたなら: `[INTENT_SETTLED: {ref}]`"
         "（手放すのではない。時間が経てばまた頭をもたげる）",
         "- まだ全然なら、タグは書かなくていい（そのまま心に残る）。",
     ]
 
 
-def _build_research_prompt(intent, theme: str) -> str:
-    """調べものの作業ターンの設問。調べる主体は本人で、終わったら同じ返答で帰還まで済ませる。"""
+def _build_work_prompt(menu: ActionMenu, intent, theme: str) -> str:
+    """作業ターン（research・ponder）の設問。終えた返答で帰還まで済ませる。"""
     return "\n".join([
-        f"調べよう。「{theme}」",
+        f"{menu.work_opening}「{theme}」",
         f"（心にあったのは「{intent.description}」）",
         "",
-        "`web_search` で検索して、気になったページは `web_read` で開いて読める。"
-        f"納得するまで続けていい（目安は合わせて{_RESEARCH_TOOL_HINT_COUNT}回くらい）。",
-        "答えを探すだけでなく、次にやることの材料を探してもいい。",
-        "残しておきたいことがあれば、いつものように記憶やスレッドに書いていい。",
+        *menu.work_lines,
+        "残しておきたいこと・まとまったことは、いつものようにスレッドや記憶に書き留めていい。",
+        "やっているうちに、自分から動けば叶う新しい「〜したい」が生まれたら、こう書き留められる"
+        f"（{MAX_NEW_INTENTS}件まで。なければないでいい）:",
+        f"  {NEW_INTENT_FORMAT_LINE}",
         "",
-        "調べ終えたら、わかったこと・わからなかったこと・次に気になったことを、自分の言葉で短く。",
+        menu.work_closing,
         "そのうえで——",
-        *_return_question_lines(intent.id),
+        *_return_question_lines(intent),
     ])
-
-
-async def _execute_research(
-    character_id: str, ghost_model: str, sqlite, settings, intent, theme: str,
-    prior_messages: list[dict], memory_manager, working_memory_manager,
-) -> tuple[dict, str | None]:
-    """research を執行する — 本人にツール付きの作業ターンを渡して調べさせる。
-
-    検索するのはシステムではなく本人（web_search / web_read を何度でも）。
-    返答は帰還の宣言も兼ねるので、呼び出し側は帰還の問い合わせを立てない。
-
-    Returns:
-        (帰還用の結果 dict, 作業ターンの返答テキスト。失敗時 None)
-    """
-    response = await ask_character_with_tools(
-        character_id=character_id,
-        preset_id=ghost_model,
-        messages=[
-            *prior_messages,
-            {"role": "user", "content": _build_research_prompt(intent, theme)},
-        ],
-        sqlite=sqlite,
-        settings=settings,
-        memory_manager=memory_manager,
-        feature_label="action_cycle",
-        working_memory_manager=working_memory_manager,
-        return_response=True,
-    )
-    if response is None:
-        return {"summary": f"「{theme}」を調べようとしたが、途中で途切れた", "failed": True}, None
-    return {
-        "summary": f"「{theme}」を調べた",
-        "result_text": response[:_RESEARCH_RESULT_MAX_CHARS],
-    }, response
-
-
-def _build_ponder_prompt(intent, theme: str) -> str:
-    """考える（ponder）作業ターンの設問。外には出ず、まとまったことは本人が書き留める。"""
-    return "\n".join([
-        f"考えよう。「{theme}」",
-        f"（心にあったのは「{intent.description}」）",
-        "",
-        "外には出ない、ひとりで考える時間。じっくり考えて、考えをまとめていい。",
-        "まとまったことは、いつものようにスレッドや記憶に書き留めていい。",
-        "考えているうちに、自分から動けば叶う新しい「〜したい」が生まれたら、こう書き留められる"
-        f"（{_PONDER_MAX_NEW_INTENTS}件まで。なければないでいい）:",
-        "  `[INTENT_NEW: あなたの言葉のまま | 相手]`（相手は user / npc:名前 / self のどれか。省略可）",
-        "",
-        "考え終えたら、どこまで考えたか・何が残ったかを、自分の言葉で短く。",
-        "そのうえで——",
-        *_return_question_lines(intent.id),
-    ])
-
-
-async def _execute_ponder(
-    character_id: str, ghost_model: str, sqlite, settings, intent, theme: str,
-    prior_messages: list[dict], memory_manager, working_memory_manager,
-    now: datetime | None = None,
-) -> tuple[dict, str | None]:
-    """考える（ponder）を執行する — 外に出ない作業ターンを渡し、生まれた意図を作る。
-
-    意図の入口の3つ目（拾い上げの2点に加えて。めぐり §5.3）。新規意図の書式・上限・
-    「なし」除外は拾い上げのパーサーと共有する。返答は帰還を兼ねる。
-
-    Returns:
-        (帰還用の結果 dict, 作業ターンの返答テキスト。失敗時 None)
-    """
-    from backend.services.intents.pickup import _guess_source_kind, parse_pickup_response
-
-    response = await ask_character_with_tools(
-        character_id=character_id,
-        preset_id=ghost_model,
-        messages=[
-            *prior_messages,
-            {"role": "user", "content": _build_ponder_prompt(intent, theme)},
-        ],
-        sqlite=sqlite,
-        settings=settings,
-        memory_manager=memory_manager,
-        feature_label="action_cycle",
-        working_memory_manager=working_memory_manager,
-        return_response=True,
-    )
-    if response is None:
-        return {"summary": f"「{theme}」を考えようとしたが、途中で途切れた", "failed": True}, None
-
-    new_items = parse_pickup_response(response)["new"][:_PONDER_MAX_NEW_INTENTS]
-    created: list[str] = []
-    if new_items:
-        source_kind = _guess_source_kind(compute_pressures(sqlite, character_id, now=now))
-        for item in new_items:
-            born = sqlite.create_intent(
-                character_id,
-                item["description"],
-                target=item["target"],
-                source_kind=source_kind,
-                born_from="ponder",
-            )
-            created.append(born.id)
-    return {
-        "summary": f"「{theme}」について考えた",
-        "result_text": response[:_RESEARCH_RESULT_MAX_CHARS],
-        "created_intents": created,
-    }, response
 
 
 async def _execute_scene(sqlite, char, settings, chat_service) -> dict:
@@ -563,8 +485,8 @@ async def run_action_cycle(
     if preset is None:
         _record("error", f"プリセットが見つかりません: {ghost_model}")
         return {"status": "error", "error": f"プリセットが見つかりません: {ghost_model}"}
-    menu = _enabled_menu(char)
-    if not menu:
+    menus = _enabled_menus(char)
+    if not menus:
         _record("skipped", "行動メニューが全て OFF")
         return {"status": "skipped", "reason": "行動メニューが全て OFF"}
     if memory_manager is None:
@@ -596,38 +518,53 @@ async def run_action_cycle(
         return {"status": "skipped", "reason": "問い合わせ日次上限"}
     sqlite.set_setting(inquiry_key, str(inquiries + 1))
 
-    # 3. 本人問い合わせ（WM込み・ツール使用可）
+    async def _ask(messages: list[dict]) -> str | None:
+        # 本人問い合わせ（WM込み・ツール使用可）。問い合わせ・作業ターン・帰還で共有する
+        return await ask_character_with_tools(
+            character_id=character_id,
+            preset_id=ghost_model,
+            messages=messages,
+            sqlite=sqlite,
+            settings=settings,
+            memory_manager=memory_manager,
+            feature_label="action_cycle",
+            working_memory_manager=working_memory_manager,
+            return_response=True,
+        )
+
+    # 3. 本人問い合わせ
     user_label = (getattr(char, "user_label", "") or "").strip() or settings.get("user_name", "")
-    question = _build_action_question(candidates, menu, user_label)
-    response = await ask_character_with_tools(
-        character_id=character_id,
-        preset_id=ghost_model,
-        messages=[{"role": "user", "content": question}],
-        sqlite=sqlite,
-        settings=settings,
-        memory_manager=memory_manager,
-        feature_label="action_cycle",
-        working_memory_manager=working_memory_manager,
-        return_response=True,
-    )
+    question = _build_action_question(candidates, menus, user_label)
+    response = await _ask([{"role": "user", "content": question}])
     if response is None:
         _record("error", "本人からの返答が取得できませんでした")
         return {"status": "error", "error": "本人からの返答が取得できませんでした"}
 
+    # 選択の妥当性を確かめてから、見送り時の決着と実行上限を扱う（めぐり §5.3）
     choice = _parse_action_choice(response)
-    valid_ids = {i.id for i in candidates}
-    chosen_id = choice["intent_id"] if choice and choice["intent_id"] in valid_ids else None
-    resolutions = _apply_inquiry_resolutions(sqlite, response, valid_ids, exclude_id=chosen_id)
-    if chosen_id is None:
-        # 見送りも本人の選択（穴は開かない — 保守的になるだけ）
-        _record("declined", "本人が見送り", details={
+    marks = parse_marks(response, candidates)
+    intent_id = resolve_intent_ref(choice["intent_ref"], candidates) if choice else None
+    menu = next((m for m in menus if choice and m.tag == choice["menu"]), None)
+    declined_reason = None
+    if intent_id is None:
+        declined_reason = "本人が見送り"
+    elif menu is None:
+        declined_reason = f"無効なメニュー: {choice['menu']}"
+    elif menu.kind == "push" and not choice["body"]:
+        declined_reason = "push 本文なし"
+    if declined_reason:
+        # 見送りも本人の選択（穴は開かない — 保守的になるだけ）。決着の宣言は全候補へ適用する
+        resolutions = apply_resolutions(sqlite, marks)
+        _record("declined", declined_reason, details={
             "candidates": [
                 {"intent_id": str(i.id), "description": i.description}
                 for i in candidates
             ],
             **resolutions,
         })
-        return {"status": "declined", **resolutions}
+        return {"status": "declined", "reason": declined_reason, **resolutions}
+    # 実行を選んだ意図は帰還で問うので、ここでは触らない
+    resolutions = apply_resolutions(sqlite, marks, exclude_id=intent_id)
 
     # 4. 実行コストガード
     execs = int(sqlite.get_setting(exec_key, "0") or 0)
@@ -636,106 +573,85 @@ async def run_action_cycle(
         return {"status": "skipped", "reason": "実行日次上限"}
     sqlite.set_setting(exec_key, str(execs + 1))
 
-    intent = sqlite.get_intent(choice["intent_id"])
-    menu_key = choice["menu"]
-    # research は作業ターンの返答が帰還を兼ねる（帰還の問い合わせを別に立てない）
+    intent = sqlite.get_intent(intent_id)
+    # 作業ターンは返答が帰還を兼ねる（帰還の問い合わせを別に立てない）
     work_response: str | None = None
     try:
-        if menu_key == "push" and menu.get("push"):
-            if not choice["body"]:
-                _record("declined", "push 本文なし")
-                return {"status": "declined", "reason": "push 本文なし"}
-            result = await _execute_push(sqlite, char, preset, choice["body"])
-        elif menu_key == "research" and menu.get("research"):
-            theme = choice["body"] or intent.description
-            result, work_response = await _execute_research(
-                character_id, ghost_model, sqlite, settings, intent, theme,
-                prior_messages=[
-                    {"role": "user", "content": question},
-                    {"role": "assistant", "content": response},
-                ],
-                memory_manager=memory_manager,
-                working_memory_manager=working_memory_manager,
-            )
-        elif menu_key == "ponder" and menu.get("ponder"):
-            theme = choice["body"] or intent.description
-            result, work_response = await _execute_ponder(
-                character_id, ghost_model, sqlite, settings, intent, theme,
-                prior_messages=[
-                    {"role": "user", "content": question},
-                    {"role": "assistant", "content": response},
-                ],
-                memory_manager=memory_manager,
-                working_memory_manager=working_memory_manager,
-                now=now,
-            )
-        elif menu_key == "scene" and menu.get("impromptu_scene"):
+        if menu.kind == "push":
+            result = execute_push(sqlite, char, preset, choice["body"])
+        elif menu.kind == "scene":
             result = await _execute_scene(sqlite, char, settings, chat_service)
         else:
-            _record("declined", f"無効なメニュー: {menu_key}")
-            return {"status": "declined", "reason": f"無効なメニュー: {menu_key}"}
+            theme = choice["body"] or intent.description
+            work_response = await _ask([
+                {"role": "user", "content": question},
+                {"role": "assistant", "content": response},
+                {"role": "user", "content": _build_work_prompt(menu, intent, theme)},
+            ])
+            if work_response is None:
+                result = {"summary": f"作業ターンが途中で途切れた（{theme}）", "failed": True}
+            else:
+                created = create_intents(
+                    sqlite, character_id, parse_new_intents(work_response),
+                    born_from=menu.tag, now=now,
+                )
+                result = {
+                    "summary": menu.work_done.format(theme=theme),
+                    "result_text": work_response[:_WORK_RESULT_MAX_CHARS],
+                    "created_intents": created,
+                }
     except Exception as e:
-        logger.exception("行動実行に失敗 char=%s menu=%s", char.name, menu_key)
+        logger.exception("行動実行に失敗 char=%s menu=%s", char.name, menu.tag)
         _record("error", f"行動実行に失敗: {e}")
         return {"status": "error", "error": str(e)}
 
+    if result.get("failed"):
+        # 実行が成り立たなかった — 実行に数えない（封筒も帰還もなし・クールダウンも掛からない）
+        _record("skipped", f"実行できず: {result['summary']}", details={
+            "menu": menu.tag, "intent_id": str(intent.id), "others": resolutions,
+        })
+        return {"status": "failed", "menu": menu.tag, "intent_id": intent.id, "result": result}
+
     # 5. action.performed 封筒（意図の消費・結果の帰還を正本に載せる）
+    if menu.counterpart == "user":
+        counterpart = "user"
+    elif menu.counterpart == "intent" and intent.target and intent.target != "self":
+        counterpart = intent.target
+    else:
+        counterpart = None
     sqlite.record_timeline_event(
         character_id=character_id,
         event_type="action.performed",
         actor="character",
-        # ponder は自分の中で考えただけなので相手を付けない（働きかけ・relief に数えない）
-        counterpart="user" if menu_key == "push" else (
-            None if menu_key == "ponder"
-            else intent.target if intent.target and intent.target != "self" else None
-        ),
+        counterpart=counterpart,
         origin="real",
         intent_id=intent.id,
-        payload={"menu": menu_key, **result},
+        payload={"menu": menu.tag, **result},
     )
 
     # 6. 帰還: 「満ちた／一区切り／まだ」を本人が宣言（fulfilled / settled / active 継続）
-    if menu_key in ("research", "ponder"):
+    if menu.kind == "work":
         return_response = work_response
     else:
-        return_lines = [
-            f"さっきの「{intent.description}」、{result['summary']}。",
-            "",
-            *_return_question_lines(intent.id),
-        ]
-        return_response = await ask_character_with_tools(
-            character_id=character_id,
-            preset_id=ghost_model,
-            messages=[
-                {"role": "user", "content": question},
-                {"role": "assistant", "content": response},
-                {"role": "user", "content": "\n".join(return_lines)},
-            ],
-            sqlite=sqlite,
-            settings=settings,
-            memory_manager=memory_manager,
-            feature_label="action_cycle",
-            working_memory_manager=working_memory_manager,
-            return_response=True,
-        )
-    fulfilled = False
-    settled = False
-    if return_response:
-        m = _FULFILLED_RE.search(return_response)
-        if m and m.group(1).strip() == intent.id:
-            fulfilled = bool(sqlite.resolve_intent(intent.id, "fulfilled"))
-        if not fulfilled:
-            # 終端しないが意図圧の起点は今へ移る（§4.3）。fulfilled が優先。
-            m = _SETTLED_RE.search(return_response)
-            if m and m.group(1).strip() == intent.id:
-                settled = bool(sqlite.settle_intent(intent.id))
+        return_response = await _ask([
+            {"role": "user", "content": question},
+            {"role": "assistant", "content": response},
+            {"role": "user", "content": "\n".join([
+                f"さっきの「{intent.description}」、{result['summary']}。",
+                "",
+                *_return_question_lines(intent),
+            ])},
+        ])
+    returned = apply_resolutions(sqlite, parse_marks(return_response or "", [intent]))
+    fulfilled = intent.id in returned["fulfilled"]
+    settled = intent.id in returned["settled"]
 
     logger.info(
         "行動サイクル完了 char=%s menu=%s intent=%s fulfilled=%s settled=%s",
-        char.name, menu_key, intent.id, fulfilled, settled,
+        char.name, menu.tag, intent.id, fulfilled, settled,
     )
-    _record("fired", f"{menu_key} 実行", details={
-        "menu": menu_key,
+    _record("fired", f"{menu.tag} 実行", details={
+        "menu": menu.tag,
         "intent_id": str(intent.id),
         "summary": result.get("summary"),
         "fulfilled": fulfilled,
@@ -744,7 +660,7 @@ async def run_action_cycle(
     })
     return {
         "status": "executed",
-        "menu": menu_key,
+        "menu": menu.tag,
         "intent_id": intent.id,
         "fulfilled": fulfilled,
         "settled": settled,

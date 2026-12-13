@@ -20,17 +20,22 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from backend.character_actions.intent_settler import (
     apply_intent_marks,
     extract_intent_marks,
-    resolve_intent_ref,
 )
+from backend.services.intents.marks import parse_marks, resolve_intent_ref
 from backend.services.intents.lifecycle import (
     intent_pressure,
     stale_candidates,
 )
 from backend.services.intents.pickup import (
     build_pickup_question,
-    parse_pickup_response,
     run_intent_pickup,
 )
+
+
+def _shown(*ids):
+    """設問で見せた意図の代わり（ID だけ持つ）。parse_marks の解決対象に渡す。"""
+    from types import SimpleNamespace
+    return [SimpleNamespace(id=i) for i in ids]
 
 
 def _make_character(sqlite_store, name="はるテスト", ghost_model=None):
@@ -223,7 +228,9 @@ class TestPickupParsing:
         active = sqlite_store.create_intent(char_id, "歌の練習を続けたい")
         question = build_pickup_question([active], [active])
         assert "歌の練習を続けたい" in question
-        assert active.id in question
+        # ID は短縮8桁で見せる（1on1・行動問い合わせと共通。完全な UUID は出さない）
+        assert f"[{active.id[:8]}]" in question
+        assert active.id not in question
         assert "なければないでいい" in question
         for tag in ("INTENT_NEW", "INTENT_FULFILLED", "INTENT_RELEASE", "INTENT_SOURED"):
             assert tag in question
@@ -237,7 +244,7 @@ class TestPickupParsing:
             "[INTENT_NEW: 店主さんと話したい | 店主]\n"
             "[INTENT_NEW: ただ思っただけ]"
         )
-        parsed = parse_pickup_response(text)
+        parsed = parse_marks(text, [])
         assert parsed["new"][:3] == [
             {"description": "海を見に行きたい", "target": "self"},
             {"description": "もわに絵を見せたい", "target": "user"},
@@ -251,14 +258,14 @@ class TestPickupParsing:
         iid = str(uuid.uuid4())
         iid2 = str(uuid.uuid4())
         text = f"[INTENT_RELEASE: {iid}]\n[INTENT_SOURED: {iid2} | ずっと叶わなくてもどかしい]"
-        parsed = parse_pickup_response(text)
+        parsed = parse_marks(text, _shown(iid, iid2))
         assert parsed["release"] == [iid]
         assert parsed["soured"] == [{"id": iid2, "words": "ずっと叶わなくてもどかしい"}]
 
     def test_parse_fulfilled(self):
         """INTENT_FULFILLED（もう果たした）を RELEASE と混同せずパースできる。"""
         iid = str(uuid.uuid4())
-        parsed = parse_pickup_response(f"あれはもわに話せたよ。[INTENT_FULFILLED: {iid}]")
+        parsed = parse_marks(f"あれはもわに話せたよ。[INTENT_FULFILLED: {iid}]", _shown(iid))
         assert parsed["fulfilled"] == [iid]
         assert parsed["release"] == []
 
@@ -270,7 +277,7 @@ class TestPickupParsing:
         別枠で返ることを固定する。
         """
         iid = str(uuid.uuid4())
-        parsed = parse_pickup_response(f"ひとまず落ち着いた。[INTENT_SETTLED: {iid}]")
+        parsed = parse_marks(f"ひとまず落ち着いた。[INTENT_SETTLED: {iid}]", _shown(iid))
         assert parsed["settled"] == [iid]
         assert parsed["fulfilled"] == []
 
@@ -281,12 +288,13 @@ class TestPickupParsing:
         `[INTENT_NEW: なし]` と答えることがある。これをそのまま登録すると、
         捏造遮断の文言が逆に在庫を増やす（はるの実データで1件混入していた）。
         """
-        parsed = parse_pickup_response(
+        parsed = parse_marks(
             "\n".join([
                 "[INTENT_NEW: なし]",
                 "[INTENT_NEW: 特になし | self]",
                 "[INTENT_NEW: 星を見たい]",
-            ])
+            ]),
+            [],
         )
         assert parsed["new"] == [{"description": "星を見たい", "target": None}]
 
@@ -333,7 +341,7 @@ class TestPickupParsing:
 
     def test_parse_no_tags_is_empty(self):
         """タグなし（なければないでいい）は何も適用されない。"""
-        parsed = parse_pickup_response("今日は特にないかな。穏やかな一日だった。")
+        parsed = parse_marks("今日は特にないかな。穏やかな一日だった。", [])
         assert parsed == {
             "new": [], "fulfilled": [], "settled": [], "release": [], "soured": [],
         }
@@ -377,6 +385,13 @@ class TestRunIntentPickup:
         result = self._run(sqlite_store, char_id, f"[INTENT_FULFILLED: {intent.id}]")
         assert result["fulfilled"] == 1
         assert sqlite_store.get_intent(intent.id).status == "fulfilled"
+
+    def test_short_id_is_resolved(self, sqlite_store):
+        """設問で見せた短縮8桁のまま書かれた ID も解決される（全経路で8桁にそろえた。2026-12-13）。"""
+        char_id, _ = _make_character(sqlite_store, ghost_model="p1")
+        intent = sqlite_store.create_intent(char_id, "もわに実験結果を見せたい")
+        result = self._run(sqlite_store, char_id, f"[INTENT_SETTLED: {intent.id[:8]}]")
+        assert result["settled"] == 1
 
     def test_release_resolves_expired(self, sqlite_store):
         """INTENT_RELEASE で本人が手放した意図が expired になる。"""

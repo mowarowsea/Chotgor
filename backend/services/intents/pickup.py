@@ -21,55 +21,25 @@
 """
 
 import logging
-import re
 from datetime import datetime
 
 from backend.services.character_query import ask_character
 from backend.services.memory.format import short_date
 from backend.services.intents.lifecycle import stale_candidates
-from backend.services.pressure import compute_pressures
+from backend.services.intents.marks import (
+    MAX_NEW_INTENTS,
+    NEW_INTENT_FORMAT_LINE,
+    apply_resolutions,
+    create_intents,
+    intent_ref,
+    parse_marks,
+)
 
 logger = logging.getLogger(__name__)
-
-# 返答から意図操作を拾うタグ。書式は本人向け設問文と対で維持すること。
-_NEW_RE = re.compile(r"\[INTENT_NEW:\s*([^|\]]+?)\s*(?:\|\s*([^\]]*?)\s*)?\]")
-_FULFILLED_RE = re.compile(r"\[INTENT_FULFILLED:\s*([0-9a-fA-F-]+)\s*\]")
-_SETTLED_RE = re.compile(r"\[INTENT_SETTLED:\s*([0-9a-fA-F-]+)\s*\]")
-_RELEASE_RE = re.compile(r"\[INTENT_RELEASE:\s*([0-9a-fA-F-]+)\s*\]")
-_SOURED_RE = re.compile(r"\[INTENT_SOURED:\s*([0-9a-fA-F-]+)\s*\|\s*([^\]]+?)\s*\]")
-
-# 新規意図の source_kind 推定に使う閾値（現在圧が最も高い源を当てる。全部低ければ none）
-_SOURCE_KIND_MIN = 0.5
-
-# 一晩に拾い上げる新規意図の上限（暴走ガード）。整理側（終端・一区切り）には上限を置かない
-# — 入口と出口が同じ枠を奪い合うと在庫が減らなくなる（めぐり §4.3）。
-_MAX_NEW_INTENTS = 3
 
 # この件数を超えて抱えているときは、設問に「整理していい」の一行を添える。
 # 促すだけで、何を残すかを決めるのは本人（機械は候補を挙げ、本人が裁く）。
 _TIDY_HINT_THRESHOLD = 10
-
-# 「なければないでいい」への素直な返答が、そのまま意図として登録される事故を塞ぐ。
-# description がこれらだけの [INTENT_NEW] は捨てる。
-_EMPTY_DESCRIPTIONS = {
-    "なし", "無し", "特になし", "特に無し", "ない", "無い",
-    "なかった", "特にない", "特にありません", "ありません", "none", "-", "—",
-}
-
-
-def _guess_source_kind(pressures: dict) -> str:
-    """新規意図の source_kind を現在圧から推定する。
-
-    本人に圧の名前を聞くのは過機械化なので、拾い上げ時点で最も高い圧を
-    源とみなす（全部低ければ "none"）。誤推定のコストは意図圧の増減カーブが
-    少しずれるだけで、意味層（description）は本人の言葉のまま保たれる。
-    """
-    best_kind, best_value = "none", _SOURCE_KIND_MIN
-    for kind in ("social", "boredom", "body"):
-        value = float(pressures.get(kind, 0.0))
-        if value >= best_value:
-            best_kind, best_value = kind, value
-    return best_kind
 
 
 def build_pickup_question(
@@ -109,7 +79,7 @@ def build_pickup_question(
             if since:
                 bits.append(f"{since}から")
             suffix = "（" + "・".join(bits) + "）" if bits else ""
-            lines.append(f"- [{intent.id}] {intent.description}{suffix}")
+            lines.append(f"- [{intent_ref(intent)}] {intent.description}{suffix}")
         lines += [
             "新しく挙げるものが上のどれかと同じ・ほぼ同じなら、挙げ直さなくていい。",
             "上のうち、待つものになっているものがあれば手放していい"
@@ -134,13 +104,11 @@ def build_pickup_question(
             # 手放す／果たした／もどかしい の裁定は、経った長さが分かって初めて選べる。
             since = short_date(getattr(intent, "created_at", None))
             suffix = f"（{since}から）" if since else ""
-            lines.append(f"- [{intent.id}] {intent.description}{suffix}")
+            lines.append(f"- [{intent_ref(intent)}] {intent.description}{suffix}")
     lines += [
         "",
         "答え方（当てはまるものだけ）:",
-        "- 新しく残したい: `[INTENT_NEW: あなたの言葉のまま | 相手]`"
-        "（相手は user / npc:名前 / self のどれか。省略可）"
-        f"— **{_MAX_NEW_INTENTS}件まで**",
+        f"- 新しく残したい: {NEW_INTENT_FORMAT_LINE}— **{MAX_NEW_INTENTS}件まで**",
         "- もう果たした・満ちた: `[INTENT_FULFILLED: id]`",
         "- まだ持っているけれど、今は落ち着いた: `[INTENT_SETTLED: id]`"
         "（手放すのではない。時間が経てばまた頭をもたげる）",
@@ -152,47 +120,6 @@ def build_pickup_question(
         "（触れなかったものは、そのまま持ち続ける扱いになる）。",
     ]
     return "\n".join(lines)
-
-
-def parse_pickup_response(text: str) -> dict:
-    """本人の返答から意図操作を抽出する。
-
-    Args:
-        text: 本人の返答テキスト。
-
-    Returns:
-        {"new": [{"description": str, "target": str|None}],
-         "fulfilled": [id, ...],
-         "settled": [id, ...],
-         "release": [id, ...],
-         "soured": [{"id": str, "words": str}]} の辞書。
-        new 以外に件数上限は無い（整理を3件で頭打ちにすると在庫が減らない）。
-    """
-    text = text or ""
-    new: list[dict] = []
-    for m in _NEW_RE.finditer(text):
-        description = m.group(1).strip()
-        target = (m.group(2) or "").strip() or None
-        if target and target not in ("user", "self") and not target.startswith("npc:"):
-            # 書式外の相手表記は npc 扱いに正規化する（本人の言葉は description 側にある）
-            target = f"npc:{target}"
-        # 「なければないでいい」への素直な返答が意図として登録される事故を塞ぐ
-        if description and description.strip("。．.!！ 　").lower() not in _EMPTY_DESCRIPTIONS:
-            new.append({"description": description, "target": target})
-    fulfilled = [m.group(1).strip() for m in _FULFILLED_RE.finditer(text)]
-    settled = [m.group(1).strip() for m in _SETTLED_RE.finditer(text)]
-    release = [m.group(1).strip() for m in _RELEASE_RE.finditer(text)]
-    soured = [
-        {"id": m.group(1).strip(), "words": m.group(2).strip()}
-        for m in _SOURED_RE.finditer(text)
-    ]
-    return {
-        "new": new[:_MAX_NEW_INTENTS],
-        "fulfilled": fulfilled,
-        "settled": settled,
-        "release": release,
-        "soured": soured,
-    }
 
 
 async def run_intent_pickup(
@@ -238,8 +165,6 @@ async def run_intent_pickup(
         return {"status": "skipped", "reason": "ghost_model 未設定"}
 
     active = sqlite.list_intents(character_id, status="active")
-    # 圧力は新規意図の source_kind 推定（由来の記録）にだけ使う。意図圧には掛からない
-    pressures = compute_pressures(sqlite, character_id, now=now)
     # 一区切り済みの意図は起点が移っているため裁定候補から外れる（めぐり §4.3）
     settled_map = sqlite.latest_settled_map(character_id)
     stale = stale_candidates(active, now=now, settled_map=settled_map)
@@ -258,37 +183,23 @@ async def run_intent_pickup(
     if not response:
         return {"status": "error", "error": "本人からの返答が取得できませんでした"}
 
-    parsed = parse_pickup_response(response)
-    valid_ids = {i.id for i in active}
-    created = 0
-    for item in parsed["new"]:
-        sqlite.create_intent(
-            character_id,
-            item["description"],
-            target=item["target"],
-            source_kind=_guess_source_kind(pressures),
-            born_from=born_from,
-        )
-        created += 1
-    fulfilled_count = 0
-    for intent_id in parsed["fulfilled"]:
-        if intent_id in valid_ids and sqlite.resolve_intent(intent_id, "fulfilled"):
-            fulfilled_count += 1
-    settled_count = 0
-    for intent_id in parsed["settled"]:
-        # 終端ではない — status は active のまま、意図圧の起点だけが今へ移る
-        if intent_id in valid_ids and sqlite.settle_intent(intent_id):
-            settled_count += 1
+    # ID は設問で見せた active の中で解決する（短縮8桁の前方一致。めぐり §4.3）
+    parsed = parse_marks(response, active)
+    created = len(create_intents(
+        sqlite, character_id, parsed["new"], born_from=born_from, now=now,
+    ))
+    # settled は終端ではない — status は active のまま、意図圧の起点だけが今へ移る
+    resolved = apply_resolutions(sqlite, parsed)
+    fulfilled_count = len(resolved["fulfilled"])
+    settled_count = len(resolved["settled"])
     expired_count = 0
     for intent_id in parsed["release"]:
-        if intent_id in valid_ids and sqlite.resolve_intent(intent_id, "expired"):
+        if sqlite.resolve_intent(intent_id, "expired"):
             expired_count += 1
     soured_count = 0
     for item in parsed["soured"]:
-        if item["id"] not in valid_ids:
-            continue
-        resolved = sqlite.resolve_intent(item["id"], "soured", words=item["words"])
-        if resolved is None:
+        soured_intent = sqlite.resolve_intent(item["id"], "soured", words=item["words"])
+        if soured_intent is None:
             continue
         soured_count += 1
         # 不満の言葉を記憶へ刻む（不満化＝利害と合流）。embedding 障害等で失敗しても
@@ -297,7 +208,7 @@ async def run_intent_pickup(
             try:
                 memory_manager.write_inscribed_memory(
                     character_id=character_id,
-                    content=f"叶わなかった「{resolved.description}」への不満: {item['words']}",
+                    content=f"叶わなかった「{soured_intent.description}」への不満: {item['words']}",
                     category="contextual",
                     contextual_importance=0.7,
                     user_importance=0.5,
