@@ -69,15 +69,18 @@ def _no_real_notifications(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def _no_real_docker(monkeypatch):
-    """テストから本物の Docker（playground のコンテナ）を叩かない autouse フィクスチャ。
+def _no_real_docker(monkeypatch, tmp_path):
+    """テストから本物の Docker（playground のコンテナ）と実データの /keep を触らない autouse フィクスチャ。
 
     キャラ削除のテストは delete_character_playground まで届き、止めないと実機の
     WSL の Docker へ `rm -f` / `volume rm` が飛ぶ。Docker CLI が見つからない扱い
     （FileNotFoundError）にしておく。shell 自体の検証は tests/test_playground.py が
     自前の偽 _run に差し替えて行う。
+    /keep の実体フォルダ（data/playground/）も作成・削除されるので、ルートを tmp_path へ逃がす。
     """
     import backend.character_actions.playground as playground_mod
+
+    monkeypatch.setenv("CHOTGOR_PLAYGROUND_DIR", str(tmp_path / "playground"))
 
     def _refuse(*args, **kwargs):
         raise FileNotFoundError("tests では Docker を叩かない")

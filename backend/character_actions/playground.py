@@ -1,7 +1,8 @@
 """playground — キャラ専用の Docker コンテナでシェルを叩く shell ツールの実装。
 
-docs/spec/playground.md。キャラごとにコンテナ・ボリューム `chotgor-playground-{character_id}` を持ち、
-ネットワークは切ってある。中では root で何をしてもよい。残るのはボリュームを載せた /keep だけ。
+docs/spec/playground.md。キャラごとにコンテナ `chotgor-playground-{character_id}` を持ち、
+ネットワークは切ってある。中では root で何をしてもよい。残るのは /keep だけで、その実体はホストの
+data/playground/{character_id}/（バインドマウント。ユーザがエクスプローラーから受け渡しできるように）。
 
 落とし穴:
 - 最大 60 秒ブロックする。イベントループ上で呼ばず、ToolExecutor.aexecute 経由で別スレッドから呼ぶ
@@ -15,10 +16,14 @@ import logging
 import os
 import secrets
 import shlex
+import shutil
 import subprocess
 import threading
+from pathlib import Path
 
 logger = logging.getLogger(__name__)
+
+_PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 
 IMAGE = "chotgor-playground:latest"
 KEEP_DIR = "/keep"
@@ -90,6 +95,29 @@ def container_name(character_id: str) -> str:
     return f"chotgor-playground-{character_id}"
 
 
+def playground_dir() -> Path:
+    """/keep の実体を置くホスト側のルート。環境変数 CHOTGOR_PLAYGROUND_DIR で差し替えられる。"""
+    return Path(os.getenv("CHOTGOR_PLAYGROUND_DIR", str(_PROJECT_ROOT / "data" / "playground")))
+
+
+def keep_host_dir(character_id: str) -> Path:
+    return playground_dir() / character_id
+
+
+def _mount_source(path: Path) -> str:
+    """docker run -v に渡すホスト側のパス。
+
+    既定の呼び方（Windows から WSL の Docker）では Docker が見るのは WSL のファイルシステムなので、
+    C:\\... を /mnt/c/... に読み替える。CHOTGOR_PLAYGROUND_DOCKER で差し替えたときはそのまま渡す。
+    """
+    resolved = path.resolve()
+    if os.name == "nt" and not os.getenv("CHOTGOR_PLAYGROUND_DOCKER", "").strip():
+        drive, rest = os.path.splitdrive(str(resolved))
+        if drive.endswith(":"):
+            return f"/mnt/{drive[0].lower()}" + rest.replace("\\", "/")
+    return str(resolved)
+
+
 def docker_cmd() -> list[str]:
     """Docker CLI の呼び方。環境変数 CHOTGOR_PLAYGROUND_DOCKER（空白区切り）で差し替えられる。"""
     raw = os.getenv("CHOTGOR_PLAYGROUND_DOCKER", "").strip()
@@ -115,7 +143,7 @@ def _decode(raw: bytes) -> str:
     return (raw or b"").decode("utf-8", errors="replace")
 
 
-def _create_args(name: str) -> list[str]:
+def _create_args(name: str, keep_source: str) -> list[str]:
     args = [
         "run", "-d",
         "--name", name,
@@ -131,13 +159,13 @@ def _create_args(name: str) -> list[str]:
     args += [
         "--security-opt", "no-new-privileges",
         "--restart", "unless-stopped",
-        "-v", f"{name}:{KEEP_DIR}",
+        "-v", f"{keep_source}:{KEEP_DIR}",
         IMAGE,
     ]
     return args
 
 
-def _ensure_running(name: str) -> str | None:
+def _ensure_running(name: str, character_id: str) -> str | None:
     """コンテナを動いている状態にする。できなければ理由の文字列を返す。"""
     probe = _run(["container", "inspect", "-f", "{{.State.Running}}", name], timeout=_CONTROL_TIMEOUT_SEC)
     state = _decode(probe.stdout).strip()
@@ -148,7 +176,12 @@ def _ensure_running(name: str) -> str | None:
         if started.returncode != 0:
             return f"コンテナを起こせませんでした ({_decode(started.stdout).strip()})"
         return None
-    created = _run(_create_args(name), timeout=_CONTROL_TIMEOUT_SEC)
+    keep_dir = keep_host_dir(character_id)
+    try:
+        keep_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        return f"{KEEP_DIR} の置き場を作れませんでした ({e})"
+    created = _run(_create_args(name, _mount_source(keep_dir)), timeout=_CONTROL_TIMEOUT_SEC)
     if created.returncode != 0:
         return f"playground を用意できませんでした ({_decode(created.stdout).strip()[:500]})"
     return None
@@ -207,7 +240,7 @@ def shell(character_id: str, command: str, reset: bool = False, budget: dict | N
     try:
         if reset:
             _run(["rm", "-f", name], timeout=_CONTROL_TIMEOUT_SEC)
-        problem = _ensure_running(name)
+        problem = _ensure_running(name, character_id)
         if problem:
             return f"[shell error: {problem}]"
         if not command.strip():
@@ -236,9 +269,13 @@ def shell(character_id: str, command: str, reset: bool = False, budget: dict | N
 
 
 def delete_character_playground(character_id: str) -> None:
-    """キャラ削除時にコンテナとボリュームを消す。Docker に届かなくても例外は投げない。"""
+    """キャラ削除時にコンテナと /keep の実体フォルダを消す。Docker に届かなくても例外は投げない。
+
+    ボリュームの rm はバインドマウント化より前に作った箱の名残を消すため。
+    """
     if not character_id:
         return
+    shutil.rmtree(keep_host_dir(character_id), ignore_errors=True)
     name = container_name(character_id)
     for args in (["rm", "-f", name], ["volume", "rm", "-f", name]):
         try:

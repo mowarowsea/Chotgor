@@ -269,7 +269,7 @@ def test_manager_removes_attachment_files(sqlite_store, tmp_path):
 
 
 def test_manager_removes_playground(sqlite_store, monkeypatch):
-    """MemoryManager 経由の削除で、そのキャラの playground（Docker のコンテナとボリューム）も消しに行くことを検証する。
+    """MemoryManager 経由の削除で、そのキャラの playground（Docker のコンテナと /keep の実体フォルダ）も消しに行くことを検証する。
 
     本物の Docker は叩かず、delete_character_playground を差し替えて呼ばれた ID だけを見る。
     消すのは削除したキャラ（Alice）の分だけで、Bob の分には触れない。

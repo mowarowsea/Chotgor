@@ -164,9 +164,10 @@ class TestContainerLifecycle:
     """コンテナの用意と作り直しを検証する。
 
     - 動いていればそのまま exec。止まっていれば start、無ければ run で作る
-    - 作るときはネット無し・/keep だけをキャラ名義のボリュームへ・cap-drop ALL から必要な cap だけ戻す・
-      no-new-privileges・資源の上限つき。privileged にはしない
-    - reset は箱を消して作り直す（ボリュームは消さない）。command が空なら作り直しだけ
+    - 作るときはネット無し・/keep だけをホストのキャラ別フォルダ（data/playground/{id}）へバインドマウント・
+      cap-drop ALL から必要な cap だけ戻す・no-new-privileges・資源の上限つき。privileged にはしない
+    - 作るときにホスト側のフォルダが無ければ作る
+    - reset は箱を消して作り直す（/keep の実体フォルダは消さない）。command が空なら作り直しだけ
     - 作れない（イメージが無い等）・Docker に届かない・詰まった、はエラー文で返す（例外にしない）
     """
 
@@ -186,7 +187,9 @@ class TestContainerLifecycle:
         run_args = fake.calls[1][0]
         joined = " ".join(run_args)
         assert "--network none" in joined
-        assert "-v chotgor-playground-c1:/keep" in joined
+        keep_src = run_args[run_args.index("-v") + 1]
+        assert keep_src.endswith("/c1:/keep") or keep_src.endswith("\\c1:/keep")
+        assert playground.keep_host_dir("c1").is_dir()
         assert ":/root" not in joined
         assert "--cap-drop ALL" in joined
         assert "--cap-add SYS_PTRACE" in joined
@@ -195,11 +198,15 @@ class TestContainerLifecycle:
         assert "--privileged" not in run_args
         assert run_args[-1] == playground.IMAGE
 
-    def test_reset_recreates_keeping_volume(self, fake):
+    def test_reset_recreates_keeping_keep_dir(self, fake):
+        keep = playground.keep_host_dir("c1")
+        keep.mkdir(parents=True)
+        (keep / "memo.txt").write_text("残す", encoding="utf-8")
         out = playground.shell("c1", "", reset=True)
         assert fake.heads() == ["rm", "container", "run"]
         assert fake.calls[0][0] == ["rm", "-f", "chotgor-playground-c1"]
         assert not any(a[0] == "volume" for a, _ in fake.calls)
+        assert (keep / "memo.txt").read_text(encoding="utf-8") == "残す"
         assert "作り直した" in out
 
     def test_reset_then_command(self, fake):
@@ -265,9 +272,10 @@ class TestBudget:
 
 
 class TestDelete:
-    """キャラ削除でコンテナとボリュームを消すことを検証する。
+    """キャラ削除でコンテナと /keep の実体フォルダを消すことを検証する。
 
-    - rm -f とボリュームの rm -f を両方出す（名前はキャラ ID 入り）
+    - rm -f とボリュームの rm -f を両方出す（名前はキャラ ID 入り。ボリュームはバインドマウント化前の名残）
+    - ホストの data/playground/{id} を消す。ほかのキャラのフォルダには触れない
     - Docker に届かなくても例外を投げない（キャラ削除を止めない）
     - キャラ ID が空なら何もしない（全消しの事故を防ぐ）
     """
@@ -279,13 +287,44 @@ class TestDelete:
             ["volume", "rm", "-f", "chotgor-playground-c1"],
         ]
 
+    def test_removes_keep_dir_only_for_that_character(self, fake):
+        for cid in ("c1", "c2"):
+            d = playground.keep_host_dir(cid)
+            d.mkdir(parents=True)
+            (d / "chall").write_bytes(b"x")
+        playground.delete_character_playground("c1")
+        assert not playground.keep_host_dir("c1").exists()
+        assert (playground.keep_host_dir("c2") / "chall").exists()
+
     def test_unreachable_is_swallowed(self):
         # conftest の autouse で _run は FileNotFoundError を投げる
         playground.delete_character_playground("c1")
 
     def test_empty_id_does_nothing(self, fake):
+        root = playground.playground_dir()
+        (root / "c1").mkdir(parents=True)
         playground.delete_character_playground("")
         assert fake.calls == []
+        assert (root / "c1").is_dir()
+
+
+class TestMountSource:
+    """docker run -v に渡すホスト側パスの読み替えを検証する。
+
+    - Windows で既定の呼び方（WSL の Docker）なら C:\\... を /mnt/c/... にする
+    - CHOTGOR_PLAYGROUND_DOCKER で呼び方を差し替えたときは読み替えずにそのまま渡す
+    """
+
+    @pytest.mark.skipif(os.name != "nt", reason="Windows のパスでだけ意味がある")
+    def test_windows_default_maps_to_wsl(self, monkeypatch, tmp_path):
+        monkeypatch.delenv("CHOTGOR_PLAYGROUND_DOCKER", raising=False)
+        src = playground._mount_source(tmp_path)
+        drive = str(tmp_path.resolve())[0].lower()
+        assert src.startswith(f"/mnt/{drive}/") and "\\" not in src
+
+    def test_override_passes_path_through(self, monkeypatch, tmp_path):
+        monkeypatch.setenv("CHOTGOR_PLAYGROUND_DOCKER", "docker")
+        assert playground._mount_source(tmp_path) == str(tmp_path.resolve())
 
 
 class TestWiring:

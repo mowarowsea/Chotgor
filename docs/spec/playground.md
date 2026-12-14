@@ -1,7 +1,7 @@
 # playground（シェルで遊べる場）
 
 > 状態: 稼働中
-> 最終更新: 2026-12-14（/keep・reset・出力の全文保存・cap-drop・行動メニュー play と手数の予算）
+> 最終更新: 2026-12-14（/keep を Windows 側のフォルダに直結）
 > 主なコード: `backend/character_actions/playground.py`, `backend/character_actions/executor.py`, `docker/playground/Dockerfile`, `backend/services/actions/runner.py`（play）
 > 関連: [character_resident_rules.md](character_resident_rules.md)（本人から見た条件）, [aliveness.md](aliveness.md) §5.3（行動メニュー play）, [ARCHITECTURE.md](ARCHITECTURE.md) §2（キャラ削除）
 
@@ -13,6 +13,7 @@
 - キャラごとに Docker コンテナを1つ持つ。中では root で、何をしてもよい
 - ネットワークは切ってある（`--network none`）。外の世界へは `web_search` / `web_read` で触れる
 - 残るのは `/keep` だけ。箱（コンテナ）は本人がいつでも丸ごと作り直せる。`/keep` に何を置くかは本人が決める
+- `/keep` の実体はホスト側のフォルダ `data/playground/{character_id}/`。ユーザはエクスプローラーから中を見たり、ファイルを置いたりできる
 
 ## 仕様
 
@@ -61,8 +62,8 @@
 | 項目 | 値 |
 |---|---|
 | イメージ | `chotgor-playground:latest`（`docker/playground/Dockerfile` から作る） |
-| コンテナ名・ボリューム名 | `chotgor-playground-{character_id}` |
-| マウント | ボリューム → `/keep`（ホストのフォルダはマウントしない） |
+| コンテナ名 | `chotgor-playground-{character_id}` |
+| マウント | ホストの `data/playground/{character_id}/` → `/keep`（バインドマウント。ほかのホストのフォルダはマウントしない） |
 | 制限 | `--network none` / `--memory 2g` / `--cpus 2` / `--pids-limit 512` |
 | 権限 | `--cap-drop ALL` のうえで CHOWN・DAC_OVERRIDE・FOWNER・FSETID・KILL・SETUID・SETGID・NET_BIND_SERVICE・SYS_PTRACE（gdb・strace）だけ戻す。`--security-opt no-new-privileges`。privileged にはしない |
 | seccomp | Docker の既定のまま。gdb の ASLR 無効化（`personality`）は拒否され、警告を出してそのまま動く |
@@ -80,19 +81,24 @@ wsl -d Ubuntu --exec docker build -t chotgor-playground:latest /mnt/c/Users/seam
 wsl -d Ubuntu --exec docker rm -f chotgor-playground-{character_id}
 ```
 
-コンテナを消しても `/keep` はボリュームに残り、次の `shell` で新しいイメージから作り直される。
+コンテナを消しても `/keep` はホスト側のフォルダに残り、次の `shell` で新しいイメージから作り直される。
 
 ### 問題ファイルの持ち込み
 
-ネットワークが無いので、CTF の問題などは外から入れる（仕組み化しない）。`/keep` に入れれば reset でも消えない。
+ネットワークが無いので、CTF の問題などは外から入れる（仕組み化しない）。
+ホストの `data/playground/{character_id}/` に置けば、箱の中の `/keep` にそのまま現れ、reset でも消えない。
 
-```
-wsl -d Ubuntu --exec docker cp /mnt/c/path/to/chall chotgor-playground-{character_id}:/keep/
-```
+- ホストのフォルダは、ルートを環境変数 `CHOTGOR_PLAYGROUND_DIR` で差し替えられる（既定は `data/playground`）
+- Docker が WSL の中にある既定の呼び方（`CHOTGOR_PLAYGROUND_DOCKER` 未設定の Windows）では、
+  `C:\...` を `/mnt/c/...` に読み替えてマウントする。それ以外ではパスをそのまま渡す
+- フォルダは初回の箱作りのときに作る
+- Windows 側のフォルダを経由するので、`/keep` の中のファイル操作は箱の中のほかの場所より遅い。
+  パーミッションも Windows 側の都合に従う（`chmod` が効かないことがある）
 
 ### キャラ削除
 
-コンテナとボリューム `chotgor-playground-{character_id}` を消す（`memory/manager.delete_character_with_inscribed_memories`）。
+コンテナとホストのフォルダ `data/playground/{character_id}/` を消す（`memory/manager.delete_character_with_inscribed_memories`）。
+バインドマウント化より前に作ったボリューム `chotgor-playground-{character_id}` が残っていれば、それも消す。
 Docker に届かないときは警告ログだけ残して削除は続ける。
 
 ## 制約・将来枠
@@ -106,3 +112,4 @@ Docker に届かないときは警告ログだけ残して削除は続ける。
 - 2026-12-13 実装
 - 2026-12-14 本人の要望で: 残る場所を `/root` から `/keep` へ・`reset`・出力の全文保存と切り詰めの縮小（1万字→4000バイト）・
   cap-drop と no-new-privileges・行動メニュー play と手数の予算
+- 2026-12-14 `/keep` をボリュームからホスト側のフォルダ `data/playground/{character_id}/` へのバインドマウントに変更（ユーザが楽に受け渡しできるように）
