@@ -1,7 +1,7 @@
 """設定 UI — 計器パネル（instruments）ページ。
 
 めぐり（巡り / Aliveness）の計器層（docs/spec/aliveness.md §3）の表示口。
-3層別（Tier 1 アラーム / Tier 2 スメル / Tier 3 判定巡回）＋静音期間（無事故N日）＋
+層別（Tier 1 アラーム / Tier 2 スメル）＋静音期間（無事故N日）＋
 メーターの最新スナップショットを表示する。計器はダイヤル非依存で常時稼働し、
 このパネルの数字が「窓を閉じてよい」というユーザの確信を支える。
 """
@@ -27,7 +27,8 @@ _INVARIANT_LABELS = {
     "scheduler_heartbeat": "無人ループの停止（heartbeat 鮮度）",
     "chronicle_backlog": "蒸留漏れ",
     "envelope_integrity": "正本性の破れ（封筒突合）",
-    "judgement_patrol": "判定巡回（Tier 3）",
+    "scheduler_error": "無人の処理の失敗（決定ログの error）",
+    "tool_call_error": "ツールの失敗",
     "instrument_error": "計器自体の故障",
 }
 
@@ -62,7 +63,7 @@ def _attach_alarm_details_text(alarms: list) -> list:
 
 @router.get("/instruments", response_class=HTMLResponse)
 async def instruments_panel(request: Request):
-    """計器パネル。静音期間・3層別アラーム・メーターの最新値を表示する。"""
+    """計器パネル。静音期間・層別アラーム・メーターの最新値を表示する。"""
     sqlite = request.app.state.sqlite
     since_30d = datetime.now() - timedelta(days=30)
 
@@ -96,7 +97,6 @@ async def instruments_panel(request: Request):
         })
 
     last_patrol = sqlite.get_setting("instruments_last_run_date", "")
-    judge_preset_id = sqlite.get_setting("instruments_judge_preset_id", "")
 
     return get_templates().TemplateResponse(
         request,
@@ -109,7 +109,6 @@ async def instruments_panel(request: Request):
             "meter_rows": meter_rows,
             "invariant_labels": _INVARIANT_LABELS,
             "last_patrol": last_patrol,
-            "judge_preset_id": judge_preset_id,
         },
     )
 

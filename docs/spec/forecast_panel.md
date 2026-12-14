@@ -50,11 +50,13 @@
     | `escrow_delivery`（能動配達） | 実行・例外 | `services/gate/delivery.py` |
     | `speech_reservation`（発話予約） | 発火・見送り・スキップ・エラー | `services/gate/speech_reservation.py` |
     | `weekly_schedule`（週次バッチ） | 完了・例外・手動再生成 | `services/schedule/weekly_batch.py`, `api/characters.py` |
-    | `forget`（Forget） | 候補ゼロのスキップ（封筒が残らない夜の生存記録。計器 `night_batch_heartbeat` が読む） | `batch/forget_job.py` |
+    | `forget`（Forget） | 候補ゼロのスキップ（封筒が残らない夜の生存記録。計器 `night_batch_heartbeat` が読む）・エラー | `batch/forget_job.py` |
+    | `chronicle`（Chronicle） | エラーだけ（成功は `night.chronicle` 封筒が残る） | `batch/chronicle_job.py` |
 
 - **heartbeat**: settings キー `scheduler_heartbeat_{name}` を、`main.py` の共通ループ
   （`_run_daily` / `_run_every_minute`）が1周ごとに上書きする（`_beat_scheduler`）。行が増えない生存確認で、
   決定ログの「最終行が古い」と「ループ停止」を区別する。
+- **Tier 1 `scheduler_error`**: 計器巡回で直近24時間の `error` を数えてアラームにする（[aliveness.md](aliveness.md) の Tier 1 の表）。
 - **Tier 1 `scheduler_heartbeat`**: 計器巡回で鮮度1時間超をアラームにする（一度も記録の無いキーは発火しない）。
   監視対象は action / usual_days / sudden_event / escrow_delivery / weekly_schedule / chronicle / forget /
   instruments（`tier1.py` と `forecast._HEARTBEAT_SCHEDULERS` の2か所に同じリストを持つ）。
@@ -106,3 +108,4 @@
 - 2026-12-12 意図圧カーブ・★・行動権スロットの予報が一区切り（settled）を無視して本番より高く出ていたのを修正
 - 2026-12-12 Forget の候補ゼロスキップを決定ログに記録
 - 2026-12-12 予報パネルの突発イベントの表記を「突発イベント」へ統一
+- 2026-12-15 Chronicle / Forget の失敗を `error` で記録するようにし、計器 `scheduler_error` が読むようにした

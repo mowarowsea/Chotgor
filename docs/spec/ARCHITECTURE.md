@@ -34,7 +34,7 @@
 | 聖域化 | 対面中は突発イベント・自主リスケを保留し、予定から選んだうつつシーンを捨てる保護 |
 | 発話予約（speak_later） | キャラ発の時限発話。`speech_reservations` に時刻＋用件メモを仕掛け、時刻到来で本人が発話を生成（キャラ向け文言では「予約」と言わない） |
 | リアクション（react） | 1on1 のメッセージへの絵文字バッジ（両方向）。ユーザのものは待ち時間後か次の送信でキャラに届き、返事をするかは本人が決める。詳細 [message_reactions.md](message_reactions.md) |
-| 計器（instruments） | 監査層（Tier 1 インバリアント / Tier 2 スメル / Tier 3 判定巡回） |
+| 計器（instruments） | 監査層（Tier 1 インバリアント / Tier 2 スメル） |
 | 決定ログ | `scheduler_decisions`。無人機構の評価1回ごとの結果と理由（追記型） |
 | ダイヤル | `characters.timeline_dial`（0〜3）。めぐり機構の強度切替 |
 
@@ -168,7 +168,7 @@
 | `services/memory/` | 記憶管理。`manager.py`（InscribedMemoryManager: SQLite=メタデータ source of truth、LanceDB=ベクトルの協調。キャラ削除時の LanceDB 側の掃除も持つ）、`working_memory_manager.py`（WMスレッド）、`decay.py`（時間減衰の共通数式）、`format.py`（記憶ブロックの整形）、`reindex_service.py`（embedding変更時の全再構築） |
 | `services/character_query.py` | **「キャラクターに聞く」共通入口**。バッチ処理など通常チャット以外からの問い合わせを、1on1同等のシステムプロンプト（WMブロック込み）で実行する（§3.4） |
 | `services/timeline/` | **めぐり（巡り / Aliveness）の投影層＋予報層**。封筒正本（timeline_events）を観測者クラス（self / world_frame / user_ui）別の可視性ポリシーでフィルタする `projector.py`。GM への「現実の接触の記録」ブロックもここ。`forecast.py` は予報パネルの集約純関数（診断・カレンダー・圧力の無風外挿・配達シミュレータ。LLM 不使用） |
-| `services/instruments/` | 計器（監査層）。Tier 1 巡回インバリアント・Tier 2 スメル検知器（正規表現）・Tier 3 判定巡回（LLM サンプリング。判定プリセットは設定キー `instruments_judge_preset_id`、未設定ならスキップ）。アラームは `lib/instrument_recorder.py` 経由でどこからでも発火できる |
+| `services/instruments/` | 計器（監査層）。Tier 1 巡回インバリアント・Tier 2 スメル検知器（正規表現）。アラームは `lib/instrument_recorder.py` 経由でどこからでも発火できる |
 | `services/pressure/` | 圧力（社会圧・退屈圧・体調圧）。封筒の導関数として毎回計算する純関数（保存しない）＋体質インタビュー（`pressure_profile` 初期化） |
 | `services/intents/` | 意図（「〜したい」の経済層）。意図圧の読み取り時計算（**起点からの経過日数のみ・源圧は掛けない**。起点＝created_at と最終 `intent.settled` の遅いほう）・終端遷移の候補挙げ（settled 起点で14日超 active）・拾い上げ（Chronicle 同乗＋うつつ完走後）・意図タグの解釈（`marks.py`: 書式・短縮8桁 ID の解決・新規意図の作成。拾い上げ・行動権・1on1 が共有）・計器メーター（在庫/settled発生数/最大意図圧） |
 | `services/gate/` | 応答可能性ゲート。`check_availability` 純関数（従来経路: away > 対面 > うつつ進行中 > 生活時間割 ／ 生活カレンダー経路: away > 対面 > schedule_entries 占有圧最大 > OnTime。本人の離席 away は対面中でも効く。就寝中に始めた対面は本人が `wake_up` するまで offline＝眠ったまま — `face_to_face_sleep.py`・schedule.md「寝ているところを対面で起こす」）・メッセージ預かり（escrow）・能動配達（従来: 復帰＋ジッター ／ 生活カレンダー: チェック間隔格子＋決定論 reply_rate 判定 `resolve_delivery_due`）・発話予約の発火（`speech_reservation.py` — 能動配達の `_deliver_session` を共用）・疲労離席の発火式 |
@@ -815,7 +815,7 @@ ANTICIPATE_RESPONSE ガイドは付与しない（予想は次ターンを受け
 |---|---|---|---|
 | 日次 | `chronicle` | `chronicle_time`（既定 03:00） | Chronicle（WM 棚卸し・蒸留。§3.6）＋意図の拾い上げ |
 | 日次 | `forget` | 04:00 固定 | Forget（長期記憶の忘却。§3.6） |
-| 日次 | `instruments` | `instruments_patrol_time`（既定 05:00） | 計器巡回（Tier 1 インバリアント・Tier 3 判定巡回） |
+| 日次 | `instruments` | `instruments_patrol_time`（既定 05:00） | 計器巡回（Tier 1 インバリアント・メーター） |
 | 日次 | `debug_archive` | 05:30 固定 | デバッグログの月次退避（当月・前月より古い月が無ければ空振り） |
 | 毎分 | `usual_days` | 毎分 | うつつシーン起動（§3.3）＋ reach_out 後の push 再開 `_run_pending_push_resumes` |
 | 毎分 | `action` | 2時間格子＋決定論ジッター | 行動権の評価（冪等キー `action_eval_{character_id}`） |
@@ -978,7 +978,6 @@ Ollama の思考を切る `ollama_no_think` はプリセットではなくグロ
 | `context_window_max_chronicled` | 1on1 で LLM へ渡す chronicle 済み発話の件数（0〜200、§3.1「履歴の長さ」） | `10` |
 | `spontaneous_initiative_daily_cap` | キャラ自発リクエスト（reach_out・行動権 push・発話予約）の日次上限（0〜200。0 で自発接触オフ） | `12`（`DEFAULT_DAILY_CAP`） |
 | `translation_preset_id` | 翻訳（§3.10）に使うプリセット | 空 |
-| `instruments_judge_preset_id` | 計器の判定モデル（Tier 3 判定巡回のプリセット）。空なら Tier 3 はスキップ | 空 |
 | `ollama_base_url` | Ollama の接続先 | `http://localhost:11434` |
 | `ollama_no_think` | Ollama で思考を切る | `false` |
 | `embedding_provider` / `embedding_model` / `infinity_base_url` | embedding の設定（embedding フォーム。保存すると全記憶を再インデックスする） | `infinity` / 空 / `http://localhost:7997` |

@@ -1117,6 +1117,16 @@ async def run_chronicle(
     return {"status": "success", "counts": counts}
 
 
+def record_night_error(sqlite, scheduler: str, character_id: str, error) -> None:
+    """夜間処理の失敗を決定ログへ残す。記録の失敗で夜間処理を止めない。"""
+    try:
+        sqlite.record_scheduler_decision(
+            scheduler, "error", character_id=character_id, reason=str(error or "")[:500],
+        )
+    except Exception:
+        logger.exception("決定ログへの記録に失敗 scheduler=%s char=%s", scheduler, character_id)
+
+
 async def run_pending_chronicles(
     sqlite: SQLiteStore,
     vector_store: "LanceStore" | None = None,
@@ -1150,7 +1160,7 @@ async def run_pending_chronicles(
         current_log_feature.set("chronicle")
         current_log_target.set(char.name)
         try:
-            await run_chronicle(
+            result = await run_chronicle(
                 character_id=char.id,
                 sqlite=sqlite,
                 settings=settings,
@@ -1161,5 +1171,9 @@ async def run_pending_chronicles(
             )
         except Exception as e:
             logger.warning("失敗 char=%s: %s", char.id, e)
+            result = {"status": "error", "error": f"{type(e).__name__}: {e}"}
+        if result.get("status") == "error":
+            # 計器 scheduler_error が拾う（成功は night.chronicle 封筒が残るので記録しない）
+            record_night_error(sqlite, "chronicle", char.id, result.get("error"))
 
     logger.info("完了")

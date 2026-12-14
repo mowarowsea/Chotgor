@@ -8,6 +8,8 @@
     - usual_slot_completion : うつつ有効キャラの生活が前日丸ごと止まっていないか
     - chronicle_backlog     : chronicled_at IS NULL の3日超滞留がないか
     - envelope_integrity    : 源テーブルと封筒の件数突合（ID 突合はしない）
+    - scheduler_error       : 直近24時間の決定ログの error（無人の処理の失敗）
+    - tool_call_error       : 直近24時間のツール実行の error
 
 巡回は 05:00（Chronicle 03:00 → Forget 04:00 の後）に main.py のスケジューラから
 呼ばれる。各チェックは真偽確定 — 発火したら幻想の穴が開いた証拠であり調査する。
@@ -218,6 +220,67 @@ def _check_envelope_integrity(sqlite) -> list[dict]:
     return fired
 
 
+# 巡回の見返し幅。巡回は1日1回なので、前回の巡回以降をほぼ過不足なく見る。
+_ERROR_WINDOW = timedelta(hours=24)
+# アラーム1件に載せる直近の理由・エラー文の数と長さ
+_MAX_SAMPLES = 3
+_MAX_SAMPLE_CHARS = 200
+# 即時アラームを別に持つスケジューラ（二重に鳴らさない）
+_SCHEDULERS_WITH_OWN_ALARM = {"usual_days"}  # usual_scene_error
+
+
+def _check_scheduler_error(sqlite) -> list[dict]:
+    """無人の処理の失敗を見張る — 直近24時間の決定ログに error が無いか。
+
+    遅配・行動・突発イベント・発話予約・リアクション配達・週次バッチ・夜間処理は、
+    失敗を決定ログへ outcome="error" で残す。ユーザの見ていないところで起きるので、
+    ここで数えてアラームにする。スケジューラ×キャラごとに1件にまとめる。
+    """
+    rows = sqlite.list_scheduler_decisions(
+        outcome="error", since=datetime.now() - _ERROR_WINDOW, limit=500,
+    )
+    names = {c.id: c.name for c in sqlite.list_characters()}
+    groups: dict[tuple, list] = {}
+    for r in rows:
+        if r.scheduler in _SCHEDULERS_WITH_OWN_ALARM:
+            continue
+        groups.setdefault((r.scheduler, r.character_id), []).append(r)
+    fired: list[dict] = []
+    for (scheduler, char_id), items in groups.items():
+        fired.append({
+            "scheduler": scheduler,
+            "character": names.get(char_id, char_id),
+            "count": len(items),
+            # rows は新しい順
+            "reasons": [(r.reason or "")[:_MAX_SAMPLE_CHARS] for r in items[:_MAX_SAMPLES]],
+            "note": "直近24時間に無人の処理が失敗している",
+        })
+    return fired
+
+
+def _check_tool_call_error(sqlite) -> list[dict]:
+    """ツールの失敗を見張る — 直近24時間のツール実行に error が無いか。
+
+    ツールの失敗は本人にだけ返り、ユーザの画面には出ない。会話中のものも含めて数える。
+    機能×ツールごとに1件にまとめる。
+    """
+    rows = sqlite.list_tool_call_errors(since=datetime.now() - _ERROR_WINDOW)
+    groups: dict[tuple, list] = {}
+    for r in rows:
+        groups.setdefault((r.feature, r.tool_name), []).append(r)
+    fired: list[dict] = []
+    for (feature, tool_name), items in groups.items():
+        fired.append({
+            "feature": feature,
+            "tool": tool_name,
+            "count": len(items),
+            "targets": sorted({r.target for r in items if r.target}),
+            "errors": [(r.error_message or "")[:_MAX_SAMPLE_CHARS] for r in items[:_MAX_SAMPLES]],
+            "note": "直近24時間にツールの実行が失敗している",
+        })
+    return fired
+
+
 # 巡回チェックの一覧: invariant_id → チェック関数
 _PATROL_CHECKS = {
     "night_batch_heartbeat": _check_night_batch_heartbeat,
@@ -226,6 +289,8 @@ _PATROL_CHECKS = {
     "scheduler_heartbeat": _check_scheduler_heartbeat,
     "chronicle_backlog": _check_chronicle_backlog,
     "envelope_integrity": _check_envelope_integrity,
+    "scheduler_error": _check_scheduler_error,
+    "tool_call_error": _check_tool_call_error,
 }
 
 

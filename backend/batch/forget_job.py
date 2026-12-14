@@ -18,6 +18,7 @@ inner_narrative が肥大しないよう、追記ではなく既存の物語と�
 import logging
 import re
 from backend.lib.log_context import new_message_id, current_log_feature, current_log_target
+from backend.batch.chronicle_job import record_night_error
 from backend.services.memory.manager import InscribedMemoryManager
 from backend.services.memory.working_memory_manager import WorkingMemoryManager
 from backend.repositories.sqlite.store import SQLiteStore
@@ -288,7 +289,7 @@ async def run_pending_forget(sqlite: SQLiteStore, memory_manager: InscribedMemor
         current_log_target.set(char.name)
         threshold = 0.2
         try:
-            await run_forget_process(
+            result = await run_forget_process(
                 character_id=char.id,
                 character_name=char.name,
                 memory_manager=memory_manager,
@@ -297,8 +298,13 @@ async def run_pending_forget(sqlite: SQLiteStore, memory_manager: InscribedMemor
                 threshold=threshold,
                 ghost_model=char.ghost_model,
             )
-        except Exception:
+        except Exception as e:
             logger.exception("エラー char=%s", char.name)
+            result = {"status": "error", "error": f"{type(e).__name__}: {e}"}
+        # ghost_model 未設定のキャラは Forget の対象外（error を返すが失敗ではない）
+        if char.ghost_model and (result or {}).get("status") == "error":
+            # 計器 scheduler_error が拾う
+            record_night_error(sqlite, "forget", char.id, result.get("error"))
 
     logger.info("完了")
 

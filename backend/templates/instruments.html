@@ -111,16 +111,15 @@
                     <span class="ch-card__title">巡回状態</span>
                 </div>
                 <div class="ch-card__meta">
-                    最終巡回: {{ last_patrol or "未実行" }}<br>
-                    Tier 3 判定: {% if judge_preset_id %}有効{% else %}未設定{% endif %}
+                    最終巡回: {{ last_patrol or "未実行" }}
                 </div>
             </div>
         </div>
     </section>
 
-    {# ── Tier 1 / Tier 3: アラーム ─────────────────────── #}
+    {# ── Tier 1: アラーム ─────────────────────── #}
     <section class="ch-section">
-        <div class="ch-section__head"><h2 class="ch-section-title">アラーム（Tier 1 インバリアント / Tier 3 判定巡回）</h2></div>
+        <div class="ch-section__head"><h2 class="ch-section-title">アラーム（Tier 1 インバリアント）</h2></div>
         {{ alarm_table(alarms, "直近30日、アラームの発火はありません。", ack=True, table_id="alarms-table") }}
     </section>
 

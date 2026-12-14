@@ -82,7 +82,6 @@ GENERAL_SETTING_KEYS = (
     "context_window_max_chronicled",
     CAP_SETTING_KEY,
     "translation_preset_id",
-    "instruments_judge_preset_id",
     "ollama_base_url",
     "ollama_no_think",
 )

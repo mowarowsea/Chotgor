@@ -82,6 +82,19 @@ class ToolEventStoreMixin:
                     )
             session.commit()
 
+    def list_tool_call_errors(self, since: datetime, limit: int = 500) -> list:
+        """since 以降に status="error" で終わったツール実行を新しい順で返す（計器 tool_call_error 用）。"""
+        from backend.repositories.sqlite.models import ToolCallEvent
+
+        with self.get_session() as session:
+            return (
+                session.query(ToolCallEvent)
+                .filter(ToolCallEvent.created_at >= since, ToolCallEvent.status == "error")
+                .order_by(ToolCallEvent.created_at.desc())
+                .limit(limit)
+                .all()
+            )
+
     def get_tool_call_events_by_dir_ids(
         self, dir_ids: list[str]
     ) -> dict[str, list[dict]]:

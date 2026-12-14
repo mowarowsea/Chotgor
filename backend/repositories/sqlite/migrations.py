@@ -1685,3 +1685,18 @@ class SQLiteMigrationsMixin:
             conn.exec_driver_sql(
                 "UPDATE schedule_entries SET source = 'character' WHERE source = 'haru'"
             )
+
+    def _migrate_drop_instruments_judge_setting(self) -> None:
+        """計器の判定巡回（Tier 3）撤去に伴い、設定キー `instruments_judge_preset_id` を消す。冪等。"""
+        with self.engine.begin() as conn:
+            tables = {
+                r[0]
+                for r in conn.exec_driver_sql(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                ).fetchall()
+            }
+            if "global_settings" not in tables:
+                return
+            conn.exec_driver_sql(
+                "DELETE FROM global_settings WHERE key = 'instruments_judge_preset_id'"
+            )

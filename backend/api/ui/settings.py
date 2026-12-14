@@ -102,7 +102,6 @@ async def save_general_settings(request: Request):
     # 翻訳モデル設定の保存
     store.set_setting("translation_preset_id", form.get("translation_preset_id") or "")
     # 計器の判定モデル（Tier 3 判定巡回）。空なら判定巡回はスキップされる
-    store.set_setting("instruments_judge_preset_id", form.get("instruments_judge_preset_id") or "")
 
     # Ollama 設定の保存
     store.set_setting("ollama_base_url", (form.get("ollama_base_url") or "http://localhost:11434").strip())

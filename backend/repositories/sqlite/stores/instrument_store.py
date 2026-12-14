@@ -331,38 +331,3 @@ class InstrumentStoreMixin:
             "inscribed_memories": {"source": mem_source, "envelope": mem_envelope},
             "chat_messages": {"source": chat_source, "envelope": chat_envelope},
         }
-
-    def sample_recent_responses(self, limit: int = 10, hours: int = 24) -> list:
-        """Tier 3 判定巡回のサンプル — 直近 hours 時間のキャラ応答ログを返す。
-
-        巡回は早朝（既定 05:00）に動くため、「当日 0:00 以降」で切ると深夜帯しか
-        拾えない。日付ではなく経過時間で切る。
-
-        debug_log_entries から source_type が chat / scenario でエラーなし・
-        応答本文ありの行を新しい順に集め、Python 側の乱択に使えるよう
-        limit の3倍まで返す（呼び出し側でサンプリングする）。
-
-        Args:
-            limit: 判定対象のサンプル数（返す行数はその3倍まで）。
-            hours: さかのぼる時間幅。
-
-        Returns:
-            DebugLogEntry ORM オブジェクトのリスト。
-        """
-        from backend.repositories.sqlite.models import DebugLogEntry
-
-        since = datetime.now() - timedelta(hours=hours)
-        with self.get_session() as session:
-            return (
-                session.query(DebugLogEntry)
-                .filter(
-                    DebugLogEntry.created_at >= since,
-                    DebugLogEntry.source_type.in_(["chat", "scenario"]),
-                    DebugLogEntry.has_error == 0,
-                    DebugLogEntry.response.isnot(None),
-                    DebugLogEntry.response != "",
-                )
-                .order_by(DebugLogEntry.created_at.desc())
-                .limit(limit * 3)
-                .all()
-            )

@@ -202,6 +202,8 @@ world_frame 注入の2箇所。
 | `scheduler_heartbeat` | 無人ループの停止 | 監視対象スケジューラの heartbeat 鮮度が1時間超（一度も記録が無いキーは発火しない）。監視対象: action / usual_days / sudden_event / escrow_delivery / weekly_schedule / chronicle / forget / instruments | 巡回 |
 | `chronicle_backlog` | 蒸留漏れ | **蒸留対象キャラ**の `chronicled_at IS NULL` が3日超滞留 | 巡回 |
 | `envelope_integrity` | 正本性の破れ | 源テーブルより封筒の**件数**が少ない（ID突合はしない）。突合対象は `inscribed_memories` / `chat_messages` | 巡回 |
+| `scheduler_error` | 無人の処理の失敗 | 直近24時間の決定ログに `outcome="error"` がある（うつつは `usual_scene_error` が即時で見るので除く）。スケジューラ×キャラごとに1件、件数と直近の理由（最大3つ）を載せる。夜間処理（`chronicle` / `forget`）も失敗を決定ログへ `error` で残すので、ここで拾う | 巡回 |
+| `tool_call_error` | ツールの失敗 | 直近24時間の `tool_call_events` に `status="error"` がある。機能×ツールごとに1件、件数と直近のエラー文（最大3つ）を載せる。ツールの失敗は本人にだけ返り、ユーザには見えないので、会話中のものも含める | 巡回 |
 | `instrument_error` | 計器自体の故障 | 巡回チェック関数が例外を出した（1つの失敗が他のチェックを止めないよう個別に隔離） | 巡回 |
 
 `chronicle_backlog` の「蒸留対象キャラ」は **Chronicle 実処理と同じ定義**（`ghost_model` 設定済み・
@@ -209,7 +211,7 @@ world_frame 注入の2箇所。
 `unchronicled_*_filters` の1箇所に集約する。
 
 巡回（`instruments`、05:00 = Chronicle 03:00 → Forget 04:00 の後）は Tier 1 巡回系・Tier 2 メーター・
-圧力メーター・意図メーター・Tier 3 判定巡回をまとめて走らせる。
+圧力メーター・意図メーターをまとめて走らせる。
 
 #### Tier 2: スメル検知器（毎応答・正規表現/長さ・LLM不使用・誤検知許容）
 
@@ -227,14 +229,6 @@ world_frame 注入の2箇所。
 | `inner_narrative_len` / `self_history_len` / `relationship_state_len` / `wm_thread_count` / `memory_count` | 肥大の傾向 | `tier2.py` |
 | `pressure_social` / `pressure_boredom` / `pressure_body` | 圧力3変数（§4.1。発話閾値の分位点の材料を兼ねる） | `pressure.engine.record_pressure_meters` |
 | `intent_active` / `intent_settled_1d` / `intent_pressure_max` | 意図の在庫・直近1日の一区切り数・最大意図圧（在庫が単調増加して最大圧が 1.0 に張り付けば出口の詰まり） | `intents.lifecycle.record_intent_meters` |
-
-#### Tier 3: 判定巡回（LLM・サンプリング）
-
-日次で直近24時間のキャラ応答から `_SAMPLE_SIZE`（= 10）件をサンプリングし、判定LLMがルーブリック
-（OOC度・フォーマット清浄度・隠れエラー・指示逸脱）で採点する。逸脱があれば `judgement_patrol`
-アラーム＋該当応答への参照。判定プリセットは global_settings の `instruments_judge_preset_id`（設定画面の「計器の判定モデル」）
-（未設定なら Tier 3 はスキップ。安いモデルから始める想定）。判定器は「人格なき環境」扱い
-（キャラ哲学と干渉しない）。キャラ本人の内省（修復装置）とは別物 — こちらはユーザの確信のための装置。
 
 #### ラチェット原則
 
@@ -625,7 +619,7 @@ settings キーは `spontaneous_initiative_daily_cap`（既定12）／カウン�
 | `intent_no_exit` 計器 — 高圧のまま長期間遷移しない意図がない（「出口のない欲求を作らない」の計器化） | 未実装 |
 | ダイヤルの自動昇段（静音期間連動） | 未実装（手動のみ） |
 | 体質の緩やかな変化（月次などの低頻度再インタビュー＋移動平均の慣性） | 未実装（管理UIからの手動聞き直しはある） |
-| **無自覚な矛盾ゼロ** — 夜間バッチで本人が「らしくなかった」発話を内省・事後修復。かつての自己参照ループ（reflector）は撤去済みのため、巡回検知→アラーム→修復問い合わせ型の Tier 3 として裁定する | 未実装 |
+| **無自覚な矛盾ゼロ** — 夜間バッチで本人が「らしくなかった」発話を内省・事後修復。かつての自己参照ループ（reflector）は撤去済みのため、巡回検知→アラーム→修復問い合わせ型として裁定する | 未実装 |
 | **社会圧の独立発火** — 「誰でもいいから話したい」を意図の有無と独立した発火源として行動権へつなぐ（意図圧との OR）。決めること: 閾値（社会圧は 2026-12-13 に平常比の対数へ再定式化し、発話閾値も日数で意味づけた固定値にした。発火閾値も同じ物差しで決められる）、発火時の中身の選び方（手近な意図・WM から。`intent_id` を持たない行動になる）、cap との関係（非特異的な話しかけを `action_*_daily_cap` と Spontaneous Initiative のどちらの枠で数えるか）。社会圧の現在の出口は1on1の淡白な一行と予報パネル表示だけ | 未実装 |
 | 預かりの能動配達 | 実装済（2026-07-07） |
 | digest 実行経路の削除 | 完了（Chronicle へ移行済み・残存コードなし） |
@@ -646,8 +640,6 @@ settings キーは `spontaneous_initiative_daily_cap`（既定12）／カウン�
 - **退席理由・意図本文の中身が引けない**: `fetch_timeline_source_contents` は chat_messages / scenario_turns /
   inscribed_memories / tool_call_events の4表しか引かず、`chat_sessions`（退席）・`intents` の封筒は content が空。
   projector の退席理由分岐に到達せず、`/ui/timeline` に退席理由・意図本文が出ない。
-- **Tier 3 のサンプル対象が「当日0時以降」**: 巡回が 05:00 なので 0〜5時の応答しか採点されない
-  （意図は直近1日の応答）。
 - **heartbeat 監視リストの漏れ**: `tier1.py` / `forecast.py` の監視対象に `speech_reservation`・`debug_archive` が無い。
 - **`usual_slot_completion` の監視の穴**: `usual_config.slots` が空のシナリオは判定しないため、生活カレンダーで
   シーンを導出しているキャラ（slots 未設定）は監視されない。
@@ -695,3 +687,4 @@ settings キーは `spontaneous_initiative_daily_cap`（既定12）／カウン�
 - 2026-12-13 設計判断と棄却案の節を `docs/adr/` へ移す（導入前の分は `2026-12-13_aliveness_legacy.md`、当日の判断は1件1ファイル）
 - 2026-12-14 行動メニューに「遊ぶ（play）」を追加。作業ターンの中だけ `shell` に手数の予算（§5.3・設計判断）
 - 2026-12-15 push の新規セッションが、開いている画面の一覧へリロードなしで出るようにした（history_windowing.md）
+- 2026-12-15 Tier 3（判定巡回）と設定「計器の判定モデル」を撤去。Tier 1 に `scheduler_error`（決定ログの error）・`tool_call_error`（ツールの失敗）を追加し、Chronicle / Forget の失敗を決定ログへ残すようにした

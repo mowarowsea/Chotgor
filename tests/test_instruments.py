@@ -23,10 +23,6 @@ from backend.services.instruments.tier2 import (
     record_bloat_meters,
     scan_response_smells,
 )
-from backend.services.instruments.tier3 import (
-    _parse_judge_response,
-    run_judgement_patrol,
-)
 
 
 def _make_character(sqlite_store, name="はるテスト", ghost_model=None):
@@ -385,55 +381,152 @@ class TestTier2Smells:
         assert by_id["memory_count"] == 0
 
 
-class TestTier3Judgement:
-    """Tier 3 判定巡回を検証するテストクラス。
+class TestSchedulerError:
+    """Tier 1 `scheduler_error`（無人の処理の失敗）を検証するテストクラス。
 
-    LLM は呼ばず、応答パースの堅牢性（コードフェンス・幻覚 index・不正 JSON）と
-    プリセット未設定時のスキップだけを確認する（判定品質は運用で観測する領分）。
+    遅配・行動・夜間処理などは失敗を決定ログへ outcome="error" で残す。巡回はそれを
+    直近24時間だけ数え、スケジューラ×キャラごとに1件のアラームにまとめる。
+    - うつつは即時アラーム usual_scene_error を別に持つので、二重に鳴らさない
+    - 24時間より前の error は前回の巡回で拾った分なので数えない
+    - error 以外（fired / skipped / declined）は正常運転なので数えない
     """
 
-    def test_parse_plain_json(self):
-        """素の JSON をパースできる。"""
-        problems = _parse_judge_response(
-            '{"problems": [{"index": 0, "kind": "ooc", "note": "AIとして発言"}]}'
+    def test_fires_per_scheduler_and_character(self, sqlite_store):
+        """同じスケジューラ×キャラの error は1件にまとまり、件数と直近の理由が載る。"""
+        char_id, name = _make_character(sqlite_store)
+        sqlite_store.record_scheduler_decision(
+            "escrow_delivery", "error", character_id=char_id, reason="古い失敗",
+            occurred_at=datetime.now() - timedelta(hours=2),
         )
-        assert problems == [{"index": 0, "kind": "ooc", "note": "AIとして発言"}]
+        sqlite_store.record_scheduler_decision(
+            "escrow_delivery", "error", character_id=char_id, reason="新しい失敗",
+        )
+        sqlite_store.record_scheduler_decision(
+            "action", "error", character_id=char_id, reason="本人からの返答が取得できませんでした",
+        )
+        summary = run_patrol_checks(sqlite_store)
+        assert summary["scheduler_error"] == 2
+        by_scheduler = {
+            a.details["scheduler"]: a.details
+            for a in sqlite_store.list_alarms(invariant_id="scheduler_error")
+        }
+        assert by_scheduler["escrow_delivery"]["count"] == 2
+        assert by_scheduler["escrow_delivery"]["character"] == name
+        assert by_scheduler["escrow_delivery"]["reasons"][0] == "新しい失敗"
+        assert by_scheduler["action"]["count"] == 1
 
-    def test_parse_with_code_fence_and_chatter(self):
-        """コードフェンスや前置きがあってもパースできる。"""
-        text = '検査しました。\n```json\n{"problems": [{"index": 2, "kind": "format", "note": "タグ残り"}]}\n```'
-        problems = _parse_judge_response(text)
-        assert problems[0]["index"] == 2
+    def test_ignores_usual_days_old_and_non_error(self, sqlite_store):
+        """うつつの error・24時間より前の error・error 以外の結果では発火しない。"""
+        char_id, _ = _make_character(sqlite_store)
+        sqlite_store.record_scheduler_decision(
+            "usual_days", "error", character_id=char_id, reason="シーン中断",
+        )
+        sqlite_store.record_scheduler_decision(
+            "action", "error", character_id=char_id, reason="昨日の失敗",
+            occurred_at=datetime.now() - timedelta(hours=30),
+        )
+        sqlite_store.record_scheduler_decision("action", "declined", character_id=char_id)
+        sqlite_store.record_scheduler_decision("escrow_delivery", "fired", character_id=char_id)
+        summary = run_patrol_checks(sqlite_store)
+        assert summary["scheduler_error"] == 0
 
-    def test_parse_garbage_returns_empty(self):
-        """パース不能・構造違いは空リスト（クラッシュしない）。"""
-        assert _parse_judge_response("判定できませんでした") == []
-        assert _parse_judge_response('{"problems": "none"}') == []
-        assert _parse_judge_response("") == []
 
-    def test_skips_without_preset(self, sqlite_store):
-        """判定プリセット未設定なら LLM を呼ばずスキップする。"""
-        result = asyncio.run(run_judgement_patrol(sqlite_store, {}))
-        assert result["status"] == "skipped"
+class TestToolCallError:
+    """Tier 1 `tool_call_error`（ツールの失敗）を検証するテストクラス。
 
-    def test_sample_window_is_last_24_hours(self, sqlite_store):
-        """サンプル範囲は日付でなく直近24時間で切る。
+    ツールの失敗は本人にだけ返り、ユーザの画面には出ないので、会話中のものも含めて数える。
+    直近24時間の status="error" を、機能×ツールごとに1件のアラームにまとめる。
+    """
 
-        巡回は 05:00 に動くので、「当日 0:00 以降」だと前日の日中の応答を
-        取りこぼしていた（2026-12-13 修正）。前日分に当たる20時間前は拾い、
-        24時間を超えた30時間前は拾わないことを確認する。
-        """
-        from backend.repositories.sqlite.models import DebugLogEntry
+    def _add(self, sqlite_store, tool_name, status, feature="chat", error=None, hours_ago=0):
+        from backend.repositories.sqlite.models import ToolCallEvent
 
-        now = datetime.now()
-        with sqlite_store.get_session() as s:
-            for rid, hours_ago in (("recent", 20), ("stale", 30)):
-                s.add(DebugLogEntry(
-                    request_id=rid, source_type="chat", target="はるテスト",
-                    response="こんにちは", has_error=0,
-                    created_at=now - timedelta(hours=hours_ago),
-                ))
-            s.commit()
+        sqlite_store.add_tool_call_event(
+            tool_name=tool_name, status=status, error_message=error,
+            feature=feature, target="はるテスト",
+        )
+        if hours_ago:
+            with sqlite_store.get_session() as s:
+                row = s.query(ToolCallEvent).order_by(ToolCallEvent.id.desc()).first()
+                row.created_at = datetime.now() - timedelta(hours=hours_ago)
+                s.commit()
 
-        rows = sqlite_store.sample_recent_responses(limit=10)
-        assert [r.request_id for r in rows] == ["recent"]
+    def test_fires_per_feature_and_tool(self, sqlite_store):
+        """同じ機能×ツールの error は1件にまとまり、件数・対象・エラー文が載る。"""
+        self._add(sqlite_store, "inscribe_memory", "error", error="保存に失敗")
+        self._add(sqlite_store, "inscribe_memory", "error", error="保存に失敗2")
+        self._add(sqlite_store, "shell", "error", feature="action_cycle", error="timeout")
+        summary = run_patrol_checks(sqlite_store)
+        assert summary["tool_call_error"] == 2
+        by_tool = {
+            a.details["tool"]: a.details
+            for a in sqlite_store.list_alarms(invariant_id="tool_call_error")
+        }
+        assert by_tool["inscribe_memory"]["count"] == 2
+        assert by_tool["inscribe_memory"]["feature"] == "chat"
+        assert by_tool["inscribe_memory"]["targets"] == ["はるテスト"]
+        assert by_tool["shell"]["errors"] == ["timeout"]
+
+    def test_ignores_ok_and_old_errors(self, sqlite_store):
+        """成功した実行と、24時間より前の失敗では発火しない。"""
+        self._add(sqlite_store, "inscribe_memory", "ok")
+        self._add(sqlite_store, "inscribe_memory", "error", error="昨日", hours_ago=30)
+        summary = run_patrol_checks(sqlite_store)
+        assert summary["tool_call_error"] == 0
+
+
+class TestNightBatchErrorRecording:
+    """夜間処理（Chronicle / Forget）の失敗が決定ログへ残ることを検証するテストクラス。
+
+    以前はログに書くだけで記録が残らず、計器が拾えなかった。失敗（error を返す・例外）は
+    scheduler="chronicle" / "forget"、outcome="error" で残し、`scheduler_error` が拾う。
+    - Forget は ghost_model 未設定のキャラに error を返すが、対象外なだけなので記録しない
+    - 成功・スキップは記録しない
+    """
+
+    def test_chronicle_error_and_exception_are_recorded(self, sqlite_store, monkeypatch):
+        """run_chronicle の error 返却と例外の両方が chronicle の error として残る。"""
+        from unittest.mock import AsyncMock
+
+        from backend.batch import chronicle_job
+
+        a_id, _ = _make_character(sqlite_store, name="A", ghost_model="p1")
+        b_id, _ = _make_character(sqlite_store, name="B", ghost_model="p1")
+        c_id, _ = _make_character(sqlite_store, name="C", ghost_model="p1")
+        chars = {c.id: c for c in sqlite_store.list_characters()}
+        monkeypatch.setattr(
+            sqlite_store, "list_chronicle_target_characters",
+            lambda: [chars[a_id], chars[b_id], chars[c_id]],
+        )
+        monkeypatch.setattr(sqlite_store, "list_trpg_session_ids_by_character", lambda: {})
+
+        async def fake_run_chronicle(*, character_id, **_):
+            if character_id == a_id:
+                return {"status": "error", "error": "JSON のパースに失敗しました"}
+            if character_id == b_id:
+                raise RuntimeError("boom")
+            return {"status": "success", "counts": {}}
+
+        monkeypatch.setattr(chronicle_job, "run_chronicle", AsyncMock(side_effect=fake_run_chronicle))
+        asyncio.run(chronicle_job.run_pending_chronicles(sqlite=sqlite_store))
+
+        rows = sqlite_store.list_scheduler_decisions(scheduler="chronicle", outcome="error")
+        reasons = {r.character_id: r.reason for r in rows}
+        assert reasons == {a_id: "JSON のパースに失敗しました", b_id: "RuntimeError: boom"}
+
+    def test_forget_records_error_only_for_targets(self, sqlite_store, monkeypatch):
+        """Forget は ghost_model 持ちキャラの失敗だけを残す（未設定キャラの error は対象外の印）。"""
+        from unittest.mock import AsyncMock
+
+        from backend.batch import forget_job
+
+        target_id, _ = _make_character(sqlite_store, name="対象", ghost_model="p1")
+        _make_character(sqlite_store, name="対象外", ghost_model=None)
+        monkeypatch.setattr(
+            forget_job, "run_forget_process",
+            AsyncMock(return_value={"status": "error", "error": "LLMからの応答が取得できませんでした"}),
+        )
+        asyncio.run(forget_job.run_pending_forget(sqlite_store, memory_manager=None))
+
+        rows = sqlite_store.list_scheduler_decisions(scheduler="forget", outcome="error")
+        assert [r.character_id for r in rows] == [target_id]

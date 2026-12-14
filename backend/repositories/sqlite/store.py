@@ -160,6 +160,7 @@ class SQLiteStore(
         self._migrate_add_preset_context_window_tokens()
         self._migrate_drop_scenario_history_max_chars()
         self._migrate_rename_schedule_source_character()
+        self._migrate_drop_instruments_judge_setting()
 
     def get_session(self) -> Session:
         """新しい DB セッションを返す。Mixin クラスが共通して使用する。"""
