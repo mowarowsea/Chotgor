@@ -20,6 +20,7 @@ import shlex
 import shutil
 import subprocess
 import threading
+import time
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -34,6 +35,11 @@ TIMEOUT_SEC = 60
 # 中の timeout が効かなかったとき（docker 自体が詰まった等）の外側の打ち切り
 _OUTER_TIMEOUT_SEC = TIMEOUT_SEC + 30
 _CONTROL_TIMEOUT_SEC = 60
+# 箱の様子見（inspect）は短く区切って問い合わせ直す。WSL が起きた直後、dockerd が立ち上がりきる前の
+# 接続は返ってこないことがあるため（この環境の dockerd は systemd の docker.socket を引き継がない）。
+# 立ち上がったあとの新しい接続ならすぐ返る
+_PROBE_TIMEOUT_SEC = 10
+_WAKE_DEADLINE_SEC = 90
 # 返す出力の上限（バイト）。超えたら先頭と末尾だけ返す。切り詰めは箱の中で行う
 MAX_OUTPUT_BYTES = 4000
 _HEAD_BYTES = 1500
@@ -170,9 +176,21 @@ def _create_args(name: str, keep_source: str) -> list[str]:
     return args
 
 
+def _probe(name: str) -> subprocess.CompletedProcess:
+    """inspect を短い時間で区切り、返ってくるまで問い直す。期限を過ぎたら TimeoutExpired を投げる。"""
+    deadline = time.monotonic() + _WAKE_DEADLINE_SEC
+    while True:
+        try:
+            return _run(["container", "inspect", "-f", "{{.State.Running}}", name], timeout=_PROBE_TIMEOUT_SEC)
+        except subprocess.TimeoutExpired:
+            if time.monotonic() >= deadline:
+                raise
+            logger.info("playground: docker の様子見が返らないので問い直す box=%s", name)
+
+
 def _ensure_running(name: str, character_id: str) -> str | None:
     """コンテナを動いている状態にする。できなければ理由の文字列を返す。"""
-    probe = _run(["container", "inspect", "-f", "{{.State.Running}}", name], timeout=_CONTROL_TIMEOUT_SEC)
+    probe = _probe(name)
     state = _decode(probe.stdout).strip()
     if probe.returncode == 0 and state == "true":
         return None

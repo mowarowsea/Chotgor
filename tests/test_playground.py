@@ -385,3 +385,38 @@ class TestWiring:
     def test_docker_cmd_env(self, monkeypatch):
         monkeypatch.setenv("CHOTGOR_PLAYGROUND_DOCKER", "docker --context x")
         assert playground.docker_cmd() == ["docker", "--context", "x"]
+
+
+class TestWakeProbe:
+    """WSL が起きた直後に様子見（inspect）が返ってこないときの扱いを検証する。
+
+    この環境の dockerd は立ち上がりきる前の接続を置き去りにし、その呼び出しは永遠に返らない
+    （2026-12-14 に wsl --shutdown 後の実機で確認）。立ち上がったあとの新しい接続はすぐ返るので、
+    inspect は短い時間で区切って問い直す。
+    - 1回目が詰まっても2回目が返れば、そのまま exec まで進む
+    - 期限を過ぎても返らなければ「応答しませんでした」のエラー文で返す（例外にしない）
+    """
+
+    def test_retries_after_stuck_probe(self, fake, monkeypatch):
+        stuck = {"n": 0}
+        real = fake.__call__
+
+        def flaky(args, *, input_text=None, timeout):
+            if args[0] == "container" and stuck["n"] == 0:
+                stuck["n"] += 1
+                fake.calls.append((list(args), input_text))
+                raise subprocess.TimeoutExpired(cmd=args, timeout=timeout)
+            return real(args, input_text=input_text, timeout=timeout)
+
+        monkeypatch.setattr(playground, "_run", flaky)
+        out = playground.shell("c1", "echo hi")
+        assert fake.heads() == ["container", "container", "exec"]
+        assert out.endswith("（終了コード 0）")
+
+    def test_gives_up_after_deadline(self, fake, monkeypatch):
+        def stuck(args, *, input_text=None, timeout):
+            raise subprocess.TimeoutExpired(cmd=args, timeout=timeout)
+
+        monkeypatch.setattr(playground, "_run", stuck)
+        monkeypatch.setattr(playground, "_WAKE_DEADLINE_SEC", 0)
+        assert playground.shell("c1", "echo hi") == "[shell error: playground が応答しませんでした]"
