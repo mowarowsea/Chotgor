@@ -1,7 +1,7 @@
 # playground（シェルで遊べる場）
 
 > 状態: 稼働中
-> 最終更新: 2026-12-14（/keep を Windows 側のフォルダに直結）
+> 最終更新: 2026-12-14（/secret_base を追加）
 > 主なコード: `backend/character_actions/playground.py`, `backend/character_actions/executor.py`, `docker/playground/Dockerfile`, `backend/services/actions/runner.py`（play）
 > 関連: [character_resident_rules.md](character_resident_rules.md)（本人から見た条件）, [aliveness.md](aliveness.md) §5.3（行動メニュー play）, [ARCHITECTURE.md](ARCHITECTURE.md) §2（キャラ削除）
 
@@ -12,8 +12,9 @@
 
 - キャラごとに Docker コンテナを1つ持つ。中では root で、何をしてもよい
 - ネットワークは切ってある（`--network none`）。外の世界へは `web_search` / `web_read` で触れる
-- 残るのは `/keep` だけ。箱（コンテナ）は本人がいつでも丸ごと作り直せる。`/keep` に何を置くかは本人が決める
-- `/keep` の実体はホスト側のフォルダ `data/playground/{character_id}/`。ユーザはエクスプローラーから中を見たり、ファイルを置いたりできる
+- 残るのは `/keep` と `/secret_base` の2か所だけ。箱（コンテナ）は本人がいつでも丸ごと作り直せる。何をどちらに置くかは本人が決める
+- `/keep` はユーザとの共有の棚。実体はホスト側のフォルダ `data/playground/{character_id}/` で、ユーザはエクスプローラーから中を見たり、ファイルを置いたりできる
+- `/secret_base` は本人だけの棚。実体は Docker のボリュームで、ホストのフォルダとはつながない。ユーザは覗かないと約束している（仕組みで隠せるわけではない。ホストから `docker exec` すれば読めるし、`shell` の出力は `tool_call_events` に残る）
 
 ## 仕様
 
@@ -28,7 +29,7 @@
 - 1回の実行は 60 秒で打ち切る（`timeout -k 5 60`。終了コード 124）
 - 出力は毎回 `/tmp/last_output.txt` に全文を残す（前回分を上書き。実行中は前回分のまま読める）。
   返すのは 4000 バイトまで。超えたら先頭 1500 バイトと末尾 2500 バイトだけ返し、全体の大きさと全文の置き場を書き添える
-- `reset: true` で箱を消して新しく作る。`/keep` 以外（`/root` も含む）と動いていたプロセスは消える。
+- `reset: true` で箱を消して新しく作る。`/keep` と `/secret_base` 以外（`/root` も含む）と動いていたプロセスは消える。
   `command` も渡せば、作り直した箱で続けて実行する
 - Docker に届かない・イメージが無いなどで実行できないときは `[shell error: ...]` を返す
 
@@ -63,7 +64,7 @@
 |---|---|
 | イメージ | `chotgor-playground:latest`（`docker/playground/Dockerfile` から作る） |
 | コンテナ名 | `chotgor-playground-{character_id}` |
-| マウント | ホストの `data/playground/{character_id}/` → `/keep`（バインドマウント。ほかのホストのフォルダはマウントしない） |
+| マウント | ホストの `data/playground/{character_id}/` → `/keep`（バインドマウント。ほかのホストのフォルダはマウントしない）／ボリューム `chotgor-playground-{character_id}` → `/secret_base` |
 | 制限 | `--network none` / `--memory 2g` / `--cpus 2` / `--pids-limit 512` |
 | 権限 | `--cap-drop ALL` のうえで CHOWN・DAC_OVERRIDE・FOWNER・FSETID・KILL・SETUID・SETGID・NET_BIND_SERVICE・SYS_PTRACE（gdb・strace）だけ戻す。`--security-opt no-new-privileges`。privileged にはしない |
 | seccomp | Docker の既定のまま。gdb の ASLR 無効化（`personality`）は拒否され、警告を出してそのまま動く |
@@ -81,7 +82,7 @@ wsl -d Ubuntu --exec docker build -t chotgor-playground:latest /mnt/c/Users/seam
 wsl -d Ubuntu --exec docker rm -f chotgor-playground-{character_id}
 ```
 
-コンテナを消しても `/keep` はホスト側のフォルダに残り、次の `shell` で新しいイメージから作り直される。
+コンテナを消しても `/keep` はホスト側のフォルダに、`/secret_base` はボリュームに残り、次の `shell` で新しいイメージから作り直される。
 
 ### 問題ファイルの持ち込み
 
@@ -97,8 +98,8 @@ wsl -d Ubuntu --exec docker rm -f chotgor-playground-{character_id}
 
 ### キャラ削除
 
-コンテナとホストのフォルダ `data/playground/{character_id}/` を消す（`memory/manager.delete_character_with_inscribed_memories`）。
-バインドマウント化より前に作ったボリューム `chotgor-playground-{character_id}` が残っていれば、それも消す。
+コンテナ・ホストのフォルダ `data/playground/{character_id}/`・ボリュームを消す（`memory/manager.delete_character_with_inscribed_memories`）。
+`/secret_base` のボリューム `chotgor-playground-{character_id}` も消す。
 Docker に届かないときは警告ログだけ残して削除は続ける。
 
 ## 制約・将来枠
@@ -113,3 +114,4 @@ Docker に届かないときは警告ログだけ残して削除は続ける。
 - 2026-12-14 本人の要望で: 残る場所を `/root` から `/keep` へ・`reset`・出力の全文保存と切り詰めの縮小（1万字→4000バイト）・
   cap-drop と no-new-privileges・行動メニュー play と手数の予算
 - 2026-12-14 `/keep` をボリュームからホスト側のフォルダ `data/playground/{character_id}/` へのバインドマウントに変更（ユーザが楽に受け渡しできるように）
+- 2026-12-14 本人の要望で `/secret_base`（ホストとつながない本人だけの棚。ボリューム）を追加

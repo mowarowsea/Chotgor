@@ -1,8 +1,9 @@
 """playground — キャラ専用の Docker コンテナでシェルを叩く shell ツールの実装。
 
 docs/spec/playground.md。キャラごとにコンテナ `chotgor-playground-{character_id}` を持ち、
-ネットワークは切ってある。中では root で何をしてもよい。残るのは /keep だけで、その実体はホストの
-data/playground/{character_id}/（バインドマウント。ユーザがエクスプローラーから受け渡しできるように）。
+ネットワークは切ってある。中では root で何をしてもよい。残るのは2か所だけ:
+- /keep: ユーザとの共有の棚。実体はホストの data/playground/{character_id}/（バインドマウント）
+- /secret_base: 本人だけの棚。実体はボリューム chotgor-playground-{character_id}。ホストのフォルダとつながない
 
 落とし穴:
 - 最大 60 秒ブロックする。イベントループ上で呼ばず、ToolExecutor.aexecute 経由で別スレッドから呼ぶ
@@ -27,6 +28,7 @@ _PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 
 IMAGE = "chotgor-playground:latest"
 KEEP_DIR = "/keep"
+SECRET_DIR = "/secret_base"
 LAST_OUTPUT_PATH = "/tmp/last_output.txt"
 TIMEOUT_SEC = 60
 # 中の timeout が効かなかったとき（docker 自体が詰まった等）の外側の打ち切り
@@ -52,7 +54,7 @@ SHELL_SCHEMA: dict = {
         },
         "reset": {
             "type": "boolean",
-            "description": "true なら箱を丸ごと作り直してから実行する（/keep 以外は消える）。command は省いてもよい",
+            "description": "true なら箱を丸ごと作り直してから実行する（/keep と /secret_base 以外は消える）。command は省いてもよい",
         },
     },
     "required": ["command"],
@@ -62,7 +64,9 @@ SHELL_TOOL_DESCRIPTION: str = (
     "あなた専用の Linux 環境（playground）でシェルを叩く。中では root で、何をしてもかまわない。"
     "CTF を解く・スクリプトを書く・ファイルを作って置いておく、何でも。"
     "毎回新しい bash で /root から始まる（cd は1回の中で `cd x && ...` とつなげる）。"
-    f"残るのは {KEEP_DIR} に置いたものだけ。reset で箱を丸ごと作り直せる。"
+    f"残るのは {KEEP_DIR} と {SECRET_DIR} に置いたものだけ。reset で箱を丸ごと作り直せる。"
+    f"{KEEP_DIR} は相手の側のフォルダとつながっていて、相手も見られるし、ファイルを置いてくれる。"
+    f"{SECRET_DIR} は相手の側とつながっていない、あなただけの棚。"
     "箱は動き続けているので、gdb のように状態を持ちたいときは tmux のセッションを立てて"
     " `tmux send-keys -t s '...' Enter; sleep 1; tmux capture-pane -p -t s` で往復できる。"
     f"出力は {MAX_OUTPUT_BYTES} バイトまで返り、超えたら先頭と末尾だけになる（全文は {LAST_OUTPUT_PATH}）。"
@@ -160,6 +164,7 @@ def _create_args(name: str, keep_source: str) -> list[str]:
         "--security-opt", "no-new-privileges",
         "--restart", "unless-stopped",
         "-v", f"{keep_source}:{KEEP_DIR}",
+        "-v", f"{name}:{SECRET_DIR}",
         IMAGE,
     ]
     return args
@@ -244,7 +249,7 @@ def shell(character_id: str, command: str, reset: bool = False, budget: dict | N
         if problem:
             return f"[shell error: {problem}]"
         if not command.strip():
-            result = f"箱を作り直した（{KEEP_DIR} だけ残っている）。"
+            result = f"箱を作り直した（{KEEP_DIR} と {SECRET_DIR} だけ残っている）。"
         else:
             done = _run(
                 ["exec", "-i", "-w", "/root", name, "bash", "-s"],
@@ -256,7 +261,7 @@ def shell(character_id: str, command: str, reset: bool = False, budget: dict | N
             tail = f"（{TIMEOUT_SEC} 秒で打ち切った）" if code == 124 else f"（終了コード {code}）"
             result = f"{output.rstrip()}\n{tail}" if output.strip() else tail
             if reset:
-                result = f"箱を作り直した（{KEEP_DIR} だけ残っている）。\n{result}"
+                result = f"箱を作り直した（{KEEP_DIR} と {SECRET_DIR} だけ残っている）。\n{result}"
     except FileNotFoundError as e:
         logger.warning("playground: Docker CLI が見つからない (%s)", e)
         return f"[shell error: Docker に届きません ({e})]"
@@ -269,9 +274,9 @@ def shell(character_id: str, command: str, reset: bool = False, budget: dict | N
 
 
 def delete_character_playground(character_id: str) -> None:
-    """キャラ削除時にコンテナと /keep の実体フォルダを消す。Docker に届かなくても例外は投げない。
+    """キャラ削除時にコンテナ・/keep の実体フォルダ・/secret_base のボリュームを消す。
 
-    ボリュームの rm はバインドマウント化より前に作った箱の名残を消すため。
+    Docker に届かなくても例外は投げない。
     """
     if not character_id:
         return

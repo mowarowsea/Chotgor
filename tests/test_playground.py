@@ -164,10 +164,11 @@ class TestContainerLifecycle:
     """コンテナの用意と作り直しを検証する。
 
     - 動いていればそのまま exec。止まっていれば start、無ければ run で作る
-    - 作るときはネット無し・/keep だけをホストのキャラ別フォルダ（data/playground/{id}）へバインドマウント・
+    - 作るときはネット無し・/keep をホストのキャラ別フォルダ（data/playground/{id}）へバインドマウント・
+      /secret_base をキャラ名義のボリュームへ（ホストのフォルダとはつながない）・
       cap-drop ALL から必要な cap だけ戻す・no-new-privileges・資源の上限つき。privileged にはしない
     - 作るときにホスト側のフォルダが無ければ作る
-    - reset は箱を消して作り直す（/keep の実体フォルダは消さない）。command が空なら作り直しだけ
+    - reset は箱を消して作り直す（/keep の実体フォルダも /secret_base のボリュームも消さない）。command が空なら作り直しだけ
     - 作れない（イメージが無い等）・Docker に届かない・詰まった、はエラー文で返す（例外にしない）
     """
 
@@ -190,6 +191,9 @@ class TestContainerLifecycle:
         keep_src = run_args[run_args.index("-v") + 1]
         assert keep_src.endswith("/c1:/keep") or keep_src.endswith("\\c1:/keep")
         assert playground.keep_host_dir("c1").is_dir()
+        assert "-v chotgor-playground-c1:/secret_base" in joined
+        mounts = [run_args[i + 1] for i, a in enumerate(run_args) if a == "-v"]
+        assert len(mounts) == 2
         assert ":/root" not in joined
         assert "--cap-drop ALL" in joined
         assert "--cap-add SYS_PTRACE" in joined
@@ -274,7 +278,7 @@ class TestBudget:
 class TestDelete:
     """キャラ削除でコンテナと /keep の実体フォルダを消すことを検証する。
 
-    - rm -f とボリュームの rm -f を両方出す（名前はキャラ ID 入り。ボリュームはバインドマウント化前の名残）
+    - rm -f と /secret_base のボリュームの rm -f を両方出す（名前はキャラ ID 入り）
     - ホストの data/playground/{id} を消す。ほかのキャラのフォルダには触れない
     - Docker に届かなくても例外を投げない（キャラ削除を止めない）
     - キャラ ID が空なら何もしない（全消しの事故を防ぐ）

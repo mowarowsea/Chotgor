@@ -136,7 +136,7 @@ ACTION_MENUS: tuple[ActionMenu, ...] = (
         work_lines=(
             f"`shell` で自分の playground を好きに叩いていい。この時間は {PLAY_SHELL_BUDGET} 手まで"
             "（残りが少なくなったら知らせる。使い切ったら続きは次の機会に）。",
-            "続きをやりたいものは、メモやスクリプトを /keep に置いておけば次も残っている。",
+            "続きをやりたいものは、メモやスクリプトを /keep か /secret_base に置いておけば次も残っている。",
         ),
         work_closing="遊び終えたら、何をやったか・どこまで行ったか・続きにやりたいことを、自分の言葉で短く。",
         work_done="「{theme}」で遊んだ",
