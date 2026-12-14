@@ -2,7 +2,7 @@
  * アプリルートコンポーネント。
  * セッション管理・モデル取得・メッセージ送受信のロジックを担当する。
  */
-import { useEffect, useState, useCallback, useMemo } from "react";
+import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import {
   fetchModels,
   fetchSessions,
@@ -49,6 +49,7 @@ import { useSessions } from "./hooks/useSessions";
 import { useChat } from "./hooks/useChat";
 import { useMessageWindow } from "./hooks/useMessageWindow";
 import { useReactions } from "./hooks/useReactions";
+import { useAutoRefresh } from "./hooks/useAutoRefresh";
 import { useScenarioChat } from "./hooks/useScenarioChat";
 
 /**
@@ -397,6 +398,7 @@ export default function App() {
     reactionsByMessage,
     palette: reactionPalette,
     react: handleReact,
+    reload: reloadReactions,
   } = useReactions({
     sessionId: activeSessionId && !isScenarioSession ? activeSessionId : null,
     sending,
@@ -404,6 +406,30 @@ export default function App() {
     refreshMessages: refreshMessagesForReactions,
     setError,
   });
+
+  /**
+   * 開いている画面の自動の取り直し（docs/spec/history_windowing.md）。
+   * キャラ発のメッセージ（能動配達の返信・speak_later・push・リアクション）をリロードなしで出す。
+   * 増えた ID が無ければ画面へ反映しない（中身の同じ配列で再描画しない）。
+   */
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
+  const isScenarioSessionRef = useRef(isScenarioSession);
+  isScenarioSessionRef.current = isScenarioSession;
+  const sessionsRef = useRef(sessions);
+  sessionsRef.current = sessions;
+  const refreshOpenChat = useCallback(async () => {
+    const list = await fetchSessions();
+    if (JSON.stringify(list) !== JSON.stringify(sessionsRef.current)) setSessions(list);
+    const sid = activeSessionIdRef.current;
+    if (!sid || isScenarioSessionRef.current) return;
+    const detail = await fetchSession(sid, { limit: MESSAGE_PAGE_SIZE });
+    if (activeSessionIdRef.current !== sid) return;
+    const known = new Set(messagesRef.current.map((m) => m.id));
+    if (detail.messages.some((m) => !known.has(m.id))) applyMessageWindow(detail);
+    await reloadReactions();
+  }, [activeSessionIdRef, applyMessageWindow, reloadReactions, setSessions]);
+  useAutoRefresh({ sending, refresh: refreshOpenChat });
 
   /**
    * 初期データ取得。URL ハッシュに対応するセッションがあれば自動選択する。

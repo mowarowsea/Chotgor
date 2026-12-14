@@ -611,7 +611,8 @@ settings キーは `spontaneous_initiative_daily_cap`（既定12）／カウン�
 ### 意図的な簡略化（据え置き）
 - `envelope_integrity` の突合対象は `inscribed_memories` / `chat_messages` の2テーブルのみ。
 - ダイヤルの適用面は `/ui/timeline` のみ（logs / memories 等の旧 UI は全開のまま）。ダイヤルは手動。
-- push の未読通知 UI は新規セッション出現のみ（スマホ・PC への到着通知は ntfy で追加済み）。
+- push の未読通知 UI は新規セッション出現のみ（スマホ・PC への到着通知は ntfy で追加済み）。新規セッションは
+  開いている画面のセッション一覧に自動の取り直しで出る（[history_windowing.md](history_windowing.md)「開いている画面の自動の取り直し（1on1）」）。
 - 行動権候補の並びの落とし穴: 意図圧は経過日数の単調増加なので、圧降順は実質「古い順」になる。14日で
   1.0 に飽和すると同値が並び、`list_intents` が created_at 降順を返す関係で安定ソートのタイブレークが
   「飽和組のうち新しい順」へ反転する。どちらも設計された規則ではない。settled による起点リセットで
@@ -692,3 +693,4 @@ settings キーは `spontaneous_initiative_daily_cap`（既定12）／カウン�
 - 2026-12-13 社会圧を `clamp(1 − relief)` から平常比の対数へ再定式化。richness を対数に、発話閾値を固定値（0.8 / 0.6 / 0.4）に
 - 2026-12-13 設計判断と棄却案の節を `docs/adr/` へ移す（導入前の分は `2026-12-13_aliveness_legacy.md`、当日の判断は1件1ファイル）
 - 2026-12-14 行動メニューに「遊ぶ（play）」を追加。作業ターンの中だけ `shell` に手数の予算（§5.3・設計判断）
+- 2026-12-15 push の新規セッションが、開いている画面の一覧へリロードなしで出るようにした（history_windowing.md）

@@ -35,6 +35,8 @@ export interface UseReactionsResult {
   palette: string[] | undefined;
   /** ユーザのリアクションを付ける（emoji=null で外す）。 */
   react: (messageId: string, emoji: string | null) => Promise<void>;
+  /** 開いているセッションのリアクション一覧を取り直す（自動の取り直しから呼ぶ）。 */
+  reload: () => Promise<void>;
 }
 
 export function useReactions(deps: UseReactionsDeps): UseReactionsResult {
@@ -142,9 +144,15 @@ export function useReactions(deps: UseReactionsDeps): UseReactionsResult {
     return map;
   }, [reactions]);
 
+  const reload = useCallback(async () => {
+    const sid = sessionRef.current;
+    if (sid) await load(sid);
+  }, [load]);
+
   return {
     reactionsByMessage,
     palette: enabled && palette.length > 0 ? palette : undefined,
     react,
+    reload,
   };
 }

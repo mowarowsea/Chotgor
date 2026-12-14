@@ -120,6 +120,21 @@ response_key = sha1(raw_response.encode("utf-8")).hexdigest()[:16]   # None は 
 - スナップショット（`lib/sessionSnapshot.ts`）は `hasOlderMessages` を持つ。無い古い退避は「1 ページ以上あれば上がある」と
   みなし、API 応答で正す
 
+### 8. 開いている画面の自動の取り直し（1on1）
+
+キャラ発のメッセージは、ユーザの送信と関係なく届くことがある。能動配達の返信、`speak_later`、push（新規セッション）、
+キャラのリアクションがそれにあたる。これらをリロードせずに画面へ出すため、1on1 の画面は自分で取り直す（`hooks/useAutoRefresh.ts`）。
+
+- **タブが見えている間は 30 秒ごと**に、セッション一覧と、開いている 1on1 の直近ウィンドウ・リアクション一覧を取り直す。
+  見えていないタブでは取り直さない
+- **タブが見える状態に戻ったら（`visibilitychange` / `focus`）すぐ取り直す**。ntfy の通知から開いたときに、待たずに出るように。
+  続けて起きた契機は 2 秒以内なら 1 回にまとめる
+- **送信中は取り直さない**（楽観バブル・ストリーミングとの取り合いを避ける。リアクションの再取得と同じ）
+- 直近ウィンドウに表示中に無い ID が無ければ反映しない（中身の同じ配列で再描画しない）。反映は §6 のマージ
+- push の新規セッションは一覧に出るだけで、開いているセッションは切り替えない
+- 新しいメッセージが増えると末尾 ID が変わるので、自動スクロールは §5 の 3 に従って最下端へ追従する
+- シナリオのセッションは対象外（キャラ発のメッセージが単独で届く経路が無い）
+
 ### 7. エクスポート
 
 表示中の一覧はウィンドウ内しか持たないので、エクスポートダイアログを開くときに `limit` 無しで**全件を取り直す**
@@ -146,3 +161,4 @@ response_key = sha1(raw_response.encode("utf-8")).hexdigest()[:16]   # None は 
 - 2026-07-31 シナリオ: 遡りをボタンから無限スクロール（センチネル＋`IntersectionObserver`）へ差し替え（`b0a11cd`）。当時の自動スクロールは「末尾ターン ID が変わったときだけ最下端へ」で、1on1 の `MessageList` は `scrollIntoView` を使っていた
 - 2026-11-03 1on1 への横展開: `GET /api/chat/sessions/{id}?limit=`・`GET .../messages?before=&limit=`・`(created_at, rowid)` カーソル・`useMessageWindow`・`useInfiniteScrollTop`（`ScenarioChatView` から抽出）・スナップショットの `hasOlderMessages`。テストは `tests/test_sqlite_chat.py` と `tests/test_chat_api.py`
 - 2026-12-10 1on1 とシナリオの自動スクロールを `useAnchorScroll` へ一本化。`scrollIntoView` を撤去し、開いた直後の起点の留め直し・出揃ったときの起点寄せ・生成中の最下端追従を共通化（`d507f28`）。本書をテンプレ整形し、旧題「シナリオ履歴の転送・描画コスト削減」（旧ファイル名 scenario_history_perf_plan）から改めた
+- 2026-12-15 1on1 の画面が自分で取り直すようにした（§8）。キャラ発のメッセージがリロードなしで出る

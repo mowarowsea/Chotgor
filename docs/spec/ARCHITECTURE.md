@@ -228,7 +228,7 @@
 |---|---|
 | `App.tsx` | ルートコンポーネント（状態はフックへ抽出済み。キャラの吹き出し色 `bubble_color` の解決もここ） |
 | `api/` | backend 呼び出し層。`index.ts`（バレル）/ `chat.ts` / `scenario.ts` / `logs.ts` / `translate.ts` / `sse.ts`（SSE共通処理） |
-| `hooks/` | 状態管理フック。`useSessions` / `useChat` / `useScenarioChat` / `useMessageWindow`（1on1 履歴ウィンドウの取得層）/ `useInfiniteScrollTop`（遡り読み込みのセンチネル監視と位置補正。1on1・シナリオ共用）/ `useAnchorScroll`（生成中の最下端追従・応答完了時と開いた直後の起点寄せ。`lib/scrollAnchor.ts` を使う。1on1・シナリオ共用。応答完了は `sending` の解除で判定するので、確定直後に落とし後追いの再取得は待たない）/ `useDraft`（下書き）/ `useEditingLock`（編集ロック）/ `useExportFormat`（エクスポート書式）/ `useTheme` ほか |
+| `hooks/` | 状態管理フック。`useSessions` / `useChat` / `useScenarioChat` / `useMessageWindow`（1on1 履歴ウィンドウの取得層）/ `useInfiniteScrollTop`（遡り読み込みのセンチネル監視と位置補正。1on1・シナリオ共用）/ `useAnchorScroll`（生成中の最下端追従・応答完了時と開いた直後の起点寄せ。`lib/scrollAnchor.ts` を使う。1on1・シナリオ共用。応答完了は `sending` の解除で判定するので、確定直後に落とし後追いの再取得は待たない）/ `useAutoRefresh`（開いている 1on1 画面の自動の取り直し。キャラ発のメッセージをリロードなしで出す）/ `useDraft`（下書き）/ `useEditingLock`（編集ロック）/ `useExportFormat`（エクスポート書式）/ `useTheme` ほか |
 | `components/` | UI。`ChatBubbles/` と `ScenarioChatView/` は責務別ディレクトリに分割済み |
 | `theme.css` + `index.css` | 色・字・寸法（下の「チャットUIの見た目」） |
 | `lib/` | UI に依存しない補助。`sessionSnapshot.ts`（1on1 の画面状態を sessionStorage へ退避し、リロード復帰で API 応答を待たずに即描画する。スクロール位置は退避しない）、`scrollAnchor.ts`（応答完了時・セッションを開いた時（リロード・サイドバーからの切替）に、直近の送信の起点＝最後のユーザ発話を画面上端へ寄せる。開いた直後は上側の高さが後から伸びても起点を上端に留め直す（ユーザ操作か一定時間で解除）。1on1 とシナリオで共有）、`attachments.ts`（添付の種別判定。`backend/lib/attachments.py` のフロント側対応物で、FileDialog の accept と選択直後の検査に使う。受け入れ可否の正は backend） |
