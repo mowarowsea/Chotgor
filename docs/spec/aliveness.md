@@ -506,6 +506,7 @@ settings キーは `spontaneous_initiative_daily_cap`（既定12）／カウン�
   退去挨拶のシステムメッセージを保存（**LLM で生成しない**。`farewell_config["farewell_message"]["fatigue"]`
   があればその文面、無ければ固定の淡白な掲示）→ `chat.farewell` 封筒（payload に `farewell_type="fatigue"`・
   体調圧・engagement・away_until）。
+  退去挨拶は、戻った本人が次に返した時点で 1on1 の画面から消える（[schedule.md](schedule.md)「配達値」の受信路の節）。
 
 のめりこみは疲労を「忘れさせる」が「消さない」— 疲労成分は裏で溜まり続けるため、
 夢中で夜更かしした翌日は体調圧が高い状態から始まる（「後でどっと来る」は追加実装なしに創発）。

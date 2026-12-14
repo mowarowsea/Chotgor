@@ -150,6 +150,11 @@ export default function MessageList({
         findSettleAnchor: lastUserBubble,
     });
 
+    let lastNormalIdx = -1;
+    for (let i = messages.length - 1; i >= 0; i--) {
+        if (!messages[i].is_system_message) { lastNormalIdx = i; break; }
+    }
+
     return (
         <div
             ref={scrollRef}
@@ -174,6 +179,9 @@ export default function MessageList({
             )}
 
             {messages.map((msg, idx) => {
+                // システムメッセージ（預かり通知・退席通知など）は、後ろに通常の発言が続いたら出さない
+                // （docs/spec/schedule.md）。配列からは外さない: 再生成などが元の添字で前後を探すため。
+                if (msg.is_system_message && idx < lastNormalIdx) return null;
                 if (msg.role === "user") {
                     // ゴミ箱はセッション末尾のユーザ発話にだけ出す。削除 API は「以降まとめて」しか
                     // 持たないので、後続のある発話に出すと巻き添えで消えてしまうため。
