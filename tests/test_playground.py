@@ -337,6 +337,8 @@ class TestWiring:
     - shell は全文脈共通の台帳（BASE_TOOL_SPECS）に載る
     - executor は本人の character_id で shell を呼ぶ（他キャラの playground には入れない）
     - executor は reset（文字列の "true" も）と batch_context の shell_budget を shell へ渡す
+    - スキーマは command を必須にしない（reset だけの呼び出しを、厳密なプロバイダーでも通すため）。
+      command を省いた呼び出しは空文字として shell へ渡る
     - aexecute は shell を別スレッドで回す（イベントループを止めない）
     - Docker CLI の呼び方は環境変数で差し替えられる
     """
@@ -367,6 +369,16 @@ class TestWiring:
             "shell", {"command": "", "reset": "true"}, record=False,
         )
         assert got == {"cid": "c9", "reset": True, "budget": budget}
+
+    def test_reset_only_call_without_command(self, monkeypatch):
+        assert "command" not in playground.SHELL_SCHEMA.get("required", [])
+        got = {}
+        monkeypatch.setattr(
+            playground, "shell",
+            lambda cid, cmd, reset=False, budget=None: got.update(cmd=cmd, reset=reset) or "ok",
+        )
+        self._executor().execute("shell", {"reset": True}, record=False)
+        assert got == {"cmd": "", "reset": True}
 
     def test_aexecute_runs_shell_in_thread(self, monkeypatch):
         import threading

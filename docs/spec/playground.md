@@ -1,7 +1,7 @@
 # playground（シェルで遊べる場）
 
 > 状態: 稼働中
-> 最終更新: 2026-12-14（/secret_base を追加）
+> 最終更新: 2026-12-16（reset だけの呼び出し・削除の別スレッド化）
 > 主なコード: `backend/character_actions/playground.py`, `backend/character_actions/executor.py`, `docker/playground/Dockerfile`, `backend/services/actions/runner.py`（play）
 > 関連: [character_resident_rules.md](character_resident_rules.md)（本人から見た条件）, [aliveness.md](aliveness.md) §5.3（行動メニュー play）, [ARCHITECTURE.md](ARCHITECTURE.md) §2（キャラ削除）
 
@@ -29,7 +29,7 @@
 - 1回の実行は 60 秒で打ち切る（`timeout -k 5 60`。終了コード 124）
 - 出力は毎回 `/tmp/last_output.txt` に全文を残す（前回分を上書き。実行中は前回分のまま読める）。
   返すのは 4000 バイトまで。超えたら先頭 1500 バイトと末尾 2500 バイトだけ返し、全体の大きさと全文の置き場を書き添える
-- `reset: true` で箱を消して新しく作る。`/keep` と `/secret_base` 以外（`/root` も含む）と動いていたプロセスは消える。
+- `reset: true` で箱を消して新しく作る（このとき `command` は省ける。スキーマ上はどちらも必須にしていない）。`/keep` と `/secret_base` 以外（`/root` も含む）と動いていたプロセスは消える。
   `command` も渡せば、作り直した箱で続けて実行する
 - Docker に届かない・イメージが無いなどで実行できないときは `[shell error: ...]` を返す
 
@@ -104,6 +104,8 @@ wsl -d Ubuntu --exec docker rm -f chotgor-playground-{character_id}
 コンテナ・ホストのフォルダ `data/playground/{character_id}/`・ボリュームを消す（`memory/manager.delete_character_with_inscribed_memories`）。
 `/secret_base` のボリューム `chotgor-playground-{character_id}` も消す。
 Docker に届かないときは警告ログだけ残して削除は続ける。
+削除の API は、この後片付けを含む削除全体を別スレッドで回す（WSL が寝ていると docker の呼び出しが長く返らず、
+イベントループ上で待つと backend 全体が止まるため）。
 
 ## 制約・将来枠
 
@@ -119,3 +121,4 @@ Docker に届かないときは警告ログだけ残して削除は続ける。
 - 2026-12-14 `/keep` をボリュームからホスト側のフォルダ `data/playground/{character_id}/` へのバインドマウントに変更（ユーザが楽に受け渡しできるように）
 - 2026-12-14 本人の要望で `/secret_base`（ホストとつながない本人だけの棚。ボリューム）を追加
 - 2026-12-14 WSL が起きた直後に `shell` が返らなくなる問題を修正（様子見を短く区切って問い直す）
+- 2026-12-16 `command` をスキーマの必須から外した（ツール説明どおり reset だけで呼べるように）。キャラ削除をイベントループの外で回すようにした

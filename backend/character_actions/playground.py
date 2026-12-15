@@ -63,7 +63,8 @@ SHELL_SCHEMA: dict = {
             "description": "true なら箱を丸ごと作り直してから実行する（/keep と /secret_base 以外は消える）。command は省いてもよい",
         },
     },
-    "required": ["command"],
+    # reset だけの呼び出しを許すため command も必須にしない（両方空なら shell() がエラー文を返す）
+    "required": [],
 }
 
 SHELL_TOOL_DESCRIPTION: str = (
