@@ -431,15 +431,19 @@ export default function App() {
   isScenarioSessionRef.current = isScenarioSession;
   const sessionsRef = useRef(sessions);
   sessionsRef.current = sessions;
+  const sendingRef = useRef(sending);
+  sendingRef.current = sending;
   const refreshOpenChat = useCallback(async () => {
     const list = await fetchSessions();
     if (JSON.stringify(list) !== JSON.stringify(sessionsRef.current)) setSessions(list);
     const sid = activeSessionIdRef.current;
     if (!sid || isScenarioSessionRef.current) return;
     const detail = await fetchSession(sid, { limit: MESSAGE_PAGE_SIZE });
-    if (activeSessionIdRef.current !== sid) return;
+    // 取得中に送信が始まったら捨てる（反映すると末尾の楽観バブルが取得結果で置き換わる）
+    if (activeSessionIdRef.current !== sid || sendingRef.current) return;
     const known = new Set(messagesRef.current.map((m) => m.id));
     if (detail.messages.some((m) => !known.has(m.id))) applyMessageWindow(detail);
+    if (sendingRef.current) return;
     await reloadReactions();
   }, [activeSessionIdRef, applyMessageWindow, reloadReactions, setSessions]);
   useAutoRefresh({ sending, refresh: refreshOpenChat });
@@ -579,16 +583,28 @@ export default function App() {
    * 自分で書き換えたハッシュ（handleSelectSession）は開いているセッションと同じなので素通りする。
    */
   useEffect(() => {
-    const onHashChange = () => {
+    const onHashChange = async () => {
       const { sessionId: id, messageId } = takeLocationHash();
       // 開いているセッションを指されたときも、メッセージは寄せる（自動の取り直しで届いた時点で）
       if (messageId) setFocusMessageId(messageId);
       if (!id || id === activeSessionIdRef.current) return;
+      // ページを開いた後にできたシナリオ・うつつのセッションは一覧に無く、1on1 と取り違える。
+      // どちらの一覧にも無ければシナリオの一覧を取り直してから開く（1on1 は ID だけで開ける）
+      const known =
+        sessionsRef.current.some((s) => s.id === id)
+        || scenarioSessionsRef.current.some((s) => s.id === id);
+      if (!known) {
+        const sc = await fetchScenarioSessions().catch(() => null);
+        if (sc) {
+          setScenarioSessions(sc);
+          scenarioSessionsRef.current = sc;
+        }
+      }
       handleSelectSession(id);
     };
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
-  }, [handleSelectSession, activeSessionIdRef]);
+  }, [handleSelectSession, activeSessionIdRef, scenarioSessionsRef, setScenarioSessions]);
 
   /** セッション削除。session_type を判別して適切な API を呼ぶ。 */
   const handleDeleteSession = useCallback(async (sessionId: string) => {
@@ -698,7 +714,13 @@ export default function App() {
         activeSessionId={activeSessionId}
         isOpen={sidebarOpen}
         onToggle={() => setSidebarOpen((o) => !o)}
-        onSelectSession={(id) => { handleSelectSession(id); setSidebarOpen(window.innerWidth >= 640); }}
+        onSelectSession={(id) => {
+          // 通知で指したメッセージは使い終わっている。残すと、画面の作り直し（1on1 ⇔ シナリオ）の後に
+          // 同じセッションを開き直したとき、直近ではなくそのメッセージへ寄せてしまう
+          setFocusMessageId(null);
+          handleSelectSession(id);
+          setSidebarOpen(window.innerWidth >= 640);
+        }}
         onNewChat={(modelId) => { resetMessageWindow(); handleNewChat(modelId); }}
         onStartScenario={handleStartScenario}
         onDeleteSession={handleDeleteSession}
