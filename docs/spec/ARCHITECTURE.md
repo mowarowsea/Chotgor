@@ -276,7 +276,7 @@
   `memory/manager.delete_character_with_inscribed_memories`（REST・管理UIの両方から呼ぶ）。
   SQLite を `character_store.delete_character_cascade` で1トランザクションで消してから、
   LanceDB の4テーブルと `data/uploads/` の添付実体、`data/character_files/{character_id}/`、
-  playground の Docker コンテナ `chotgor-playground-{character_id}` と `data/playground/{character_id}/` を消す。
+  playground の Docker コンテナ `chotgor-playground-{character_id}`・同名のボリューム（`/secret_base`）・`data/playground/{character_id}/` を消す。
   - 消すもの（SQLite）: `characters` 本体、`inscribed_memories`、`working_memory_threads`＋`posts`、
     1on1 の `chat_sessions`（`model_id` が `キャラ名@…`）＋`chat_messages`／`chat_message_variants`／`chat_attachments`／`chat_message_reactions`、
     めぐり系の `intents`／`timeline_events`／`schedule_entries`／`speech_reservations`／`scheduler_decisions`／

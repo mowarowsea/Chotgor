@@ -632,9 +632,8 @@ settings キーは `spontaneous_initiative_daily_cap`（既定12）／カウン�
 
 ### 既知の不整合（2026-12-10 棚卸し・未対応）
 詳細は `docs/history/spec_audit_2026-12-10.md` を参照。
-- **予報が settled・クールダウンを無視する**: `forecast.py` が `intent_pressure()` に settled 起点を渡さず、
-  `_ACTION_COOLDOWN_DAYS` も見ないため、一区切り済み／3日内実行済みの意図でも fires・★が立つ
-  （`runner.py` の候補選びと不一致。`action_urge_snapshot` だけは反映済み）。
+- **予報がクールダウンを無視する**: `forecast.py` が `_ACTION_COOLDOWN_DAYS` を見ないため、3日内実行済みの意図でも
+  fires・★が立つ（`runner.py` の候補選びと不一致。`action_urge_snapshot` だけは反映済み）。settled は 2026-12-12 に反映済み。
 - **push は接触を二重計上する**: push は `chat.message` と `action.performed`（counterpart="user"）の両方で
   対人接触に数えられる。
 - **退席理由・意図本文の中身が引けない**: `fetch_timeline_source_contents` は chat_messages / scenario_turns /
