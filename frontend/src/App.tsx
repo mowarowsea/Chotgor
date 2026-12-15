@@ -559,6 +559,21 @@ export default function App() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /**
+   * 開いたままの画面でハッシュだけが変わったら、そのセッションへ切り替える。
+   * 通知を押して同じタブに来たときは再読み込みが起きないため、起動時の復元だけでは開かない。
+   * 自分で書き換えたハッシュ（handleSelectSession）は開いているセッションと同じなので素通りする。
+   */
+  useEffect(() => {
+    const onHashChange = () => {
+      const id = window.location.hash.slice(1);
+      if (!id || id === activeSessionIdRef.current) return;
+      handleSelectSession(id);
+    };
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, [handleSelectSession, activeSessionIdRef]);
+
   /** セッション削除。session_type を判別して適切な API を呼ぶ。 */
   const handleDeleteSession = useCallback(async (sessionId: string) => {
     setError(null);

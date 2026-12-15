@@ -420,7 +420,7 @@ async def _deliver_session(
         # リアクションだけを返した場合は、それも本人からの返事なので通知する。
         if sqlite.has_character_reaction_since(session.id, started_at):
             from backend.lib.notify import notify_character_spoke
-            notify_character_spoke(char.name, source="1on1")
+            notify_character_spoke(char.name, source="1on1", session_id=session.id)
             logger.info(
                 "能動配達: リアクションだけを返した char=%s session=%s",
                 char.name, session.id,
@@ -467,7 +467,7 @@ async def _deliver_session(
     # キャラクター回答到着完了（遅延返信の配達）→ ntfy プッシュ通知（ベストエフォート）。
     # 預かり配達もユーザ宛メッセージなので 1on1 扱い（うつつのシーン内発話とは区別する）。
     from backend.lib.notify import notify_character_spoke
-    notify_character_spoke(used_char_name, source="1on1")
+    notify_character_spoke(used_char_name, source="1on1", session_id=session.id)
 
     logger.info(
         "能動配達: 返信を保存 char=%s session=%s chars=%d",

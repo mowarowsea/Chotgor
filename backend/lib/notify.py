@@ -46,7 +46,7 @@ def _send(payload: dict) -> None:
         _log.warning("通知をハブへ渡せませんでした: %s (%s)", e, url)
 
 
-def notify_character_spoke(character_name: str, *, source: str) -> None:
+def notify_character_spoke(character_name: str, *, source: str, session_id: str) -> None:
     """キャラクターがユーザー宛に発話したことをハブへ非同期通知する。
 
     「キャラクター回答到着完了」の各経路（1on1 同期返信・預かり配達の遅延返信・
@@ -62,6 +62,7 @@ def notify_character_spoke(character_name: str, *, source: str) -> None:
             - "シナリオ": 対面シナリオプレイの PC 発話。
             必須キーワード引数にしているのは、将来の呼び出し元追加時に
             ラベル指定漏れで経路不明の通知が飛ぶのを防ぐため。
+        session_id: 発話のあったセッション（1on1 / シナリオ / うつつ）。押したらここを開く。
     """
     if not NOTIFY_ENABLED or not character_name:
         return
@@ -70,7 +71,8 @@ def notify_character_spoke(character_name: str, *, source: str) -> None:
         # 「Chotgor」は書かない。名前の出し方はハブが決める（書くとスマホで二重になる）
         "title": f"{character_name}が発話（{source}）",
         "emoji": "💬",
-        # 押したらチャット画面を開く。ハブが名簿の公開 URL を基準に絶対 URL にする
-        "click": "/app/",
+        # 押したら発話のあったセッションを開く（SPA はハッシュのセッションを開く）。
+        # ハブが名簿の公開 URL を基準に絶対 URL にする
+        "click": f"/app/#{session_id}",
     }
     threading.Thread(target=_send, args=(payload,), daemon=True).start()

@@ -72,6 +72,8 @@
   - 資産は内容ハッシュ付きファイル名なので immutable、`index.html` は `no-cache`
     （キャッシュさせると再ビルドしても古い JS を掴み続ける）。
   - dev server は `/static` も proxy する（ファビコン等の共有静的資産は backend の `/static` にしか無いため）。
+  - URL のハッシュ（`/app/#{セッションID}`）が開いているセッションを表す。読み込み時にそのセッションを開き、
+    開いたままの画面でハッシュだけが変わったとき（通知を押して同じタブに来た等）もそのセッションへ切り替える（`App.tsx`）。
 - **backendはWindowsホスト直実行**（Docker不可。uvicornのSelectorEventLoopでは
   `asyncio.create_subprocess_exec` が使えないため、subprocess は
   `asyncio.to_thread` の中で `subprocess.Popen` を起動して回避している — `providers/claude_cli_provider.py`）。
@@ -532,8 +534,9 @@ stream-json 入力が受け付けるのは user メッセージのみで、キ�
   持ち越す — 枝は 1 リクエスト単位なので、行を切るたびにリセットしてはならない。
 
 #### 通知が飛ぶタイミング
-`lib/notify.notify_character_spoke` を呼ぶのは「キャラクター本人の発話が届いた」瞬間だけ（タイトル「{名前}が発話（{経路}）」、
-押すと `/app/` を開く）。
+`lib/notify.notify_character_spoke` を呼ぶのは「キャラクター本人の発話が届いた」瞬間だけ（タイトル「{名前}が発話（{経路}）」）。
+押すと、発話のあったセッションを `/app/#{セッションID}` で開く（1on1・シナリオ・うつつ共通。push は立てた新規セッション）。
+開いた直後の位置は通常の開き方と同じ（[history_windowing.md](history_windowing.md)「自動スクロール」）なので、届いた発話は直近の位置に見える。
 
 | 経路 | ラベル | 呼び出し元 |
 |---|---|---|
@@ -1073,6 +1076,7 @@ Ollama の思考を切る `ollama_no_think` はプリセットではなくグロ
 - 2026-12-11 部屋と体の書き留め（`look` / `note`・`data/character_files/`）
 - 2026-12-11 1on1 のメッセージへのリアクション（両方向・`chat_message_reactions`・`react` ツール・`reaction_delivery` tick）
 - 2026-12-11 キャラ削除で紐づくデータを全部消すように（引き直し候補・添付実体・めぐり系・うつつシナリオ・キャラ別設定キー。ログ・計測系は残す）
+- 2026-12-15 通知を押すと発話のあったセッションを開くように（旧: `/app/` 固定）。ハッシュの変化でもセッションを切り替える
 - 2026-12-11 棚卸しの不具合を修正: うつつ PC 履歴窓の幕引きをレスポンス単位で数える、TRPG／うつつの棚卸し経路から非活性の枝を除く、`wake_up` を claude_cli の許可リストへ（`tests/test_tool_permissions.py` で突き合わせを固定）
 - 2026-12-11 1on1 の引き直し中にプロバイダーがエラーを返したら、旧応答を残して失敗を返すように
 - 2026-12-13 「設計メモ」7か所を `docs/adr/2026-12-13_architecture_legacy.md` へ移す

@@ -888,7 +888,7 @@ async def stream_message(request: Request, session_id: str, body: MessageCreate)
             and state.sqlite.has_character_reaction_since(session_id, turn_started_at)
         ):
             from backend.lib.notify import notify_character_spoke
-            notify_character_spoke(used_char_name, source="1on1")
+            notify_character_spoke(used_char_name, source="1on1", session_id=session_id)
             state.sqlite.update_chat_session(session_id, title=effective_title, model_id=effective_model_id)
             yield ("done", {
                 "log_message_id": log_msg_id,
@@ -926,7 +926,7 @@ async def stream_message(request: Request, session_id: str, body: MessageCreate)
 
         # キャラクター回答到着完了 → ntfy プッシュ通知（ベストエフォート）。
         from backend.lib.notify import notify_character_spoke
-        notify_character_spoke(used_char_name, source="1on1")
+        notify_character_spoke(used_char_name, source="1on1", session_id=session_id)
 
         state.sqlite.update_chat_session(session_id, title=effective_title, model_id=effective_model_id)
 

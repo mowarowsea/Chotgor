@@ -67,7 +67,9 @@ def _save_turn(
         from backend.lib.notify import notify_character_spoke
         sess = sqlite.get_scenario_session(session_id)
         is_usual = getattr(sess, "engine_type", "") == "usual_days"
-        notify_character_spoke(speaker_name, source="うつつ" if is_usual else "シナリオ")
+        notify_character_spoke(
+            speaker_name, source="うつつ" if is_usual else "シナリオ", session_id=session_id,
+        )
     return saved
 def parse_intro_to_turns(
     intro_text: str,

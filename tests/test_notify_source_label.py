@@ -57,28 +57,28 @@ class TestNotifyCharacterSpoke:
     def test_source_label_is_embedded(self, monkeypatch):
         """source ラベルが通知タイトルの末尾（全角括弧）に入る。"""
         sent = self._capture(monkeypatch)
-        notify_mod.notify_character_spoke("はる", source="うつつ")
+        notify_mod.notify_character_spoke("はる", source="うつつ", session_id="s1")
         assert [p["title"] for p in sent] == ["はるが発話（うつつ）"]
 
     def test_1on1_label(self, monkeypatch):
         """1on1 経路のラベル。ユーザ発への返信もキャラ発の話しかけも同一表記。"""
         sent = self._capture(monkeypatch)
-        notify_mod.notify_character_spoke("はる", source="1on1")
+        notify_mod.notify_character_spoke("はる", source="1on1", session_id="s1")
         assert [p["title"] for p in sent] == ["はるが発話（1on1）"]
 
     def test_payload_leaves_name_and_destination_to_hub(self, monkeypatch):
         """ハブの名簿上の ID で送り、「Chotgor」は書かない（ハブが付けるので二重になる）。
 
-        押した時の飛び先はチャット画面への相対パス。宛先トピックは書かない
+        押した時の飛び先は発話のあったセッションを指す相対パス（SPA はハッシュのセッションを開く）。宛先トピックは書かない
         （どのトピックへ届けるかは LocalLauncher の config.yaml が決める）。
         """
         sent = self._capture(monkeypatch)
-        notify_mod.notify_character_spoke("はる", source="1on1")
+        notify_mod.notify_character_spoke("はる", source="1on1", session_id="s1")
         (payload,) = sent
         assert payload["source"] == "chotgor-back"
         assert "Chotgor" not in payload["title"]
         assert payload["emoji"] == "💬"
-        assert payload["click"] == "/app/"
+        assert payload["click"] == "/app/#s1"
         assert "topic" not in payload
 
     def test_send_posts_to_hub_and_swallows_errors(self, monkeypatch):
@@ -103,13 +103,13 @@ class TestNotifyCharacterSpoke:
         """NOTIFY_ENABLED=False なら送信しない。"""
         sent = self._capture(monkeypatch)
         monkeypatch.setattr(notify_mod, "NOTIFY_ENABLED", False)
-        notify_mod.notify_character_spoke("はる", source="1on1")
+        notify_mod.notify_character_spoke("はる", source="1on1", session_id="s1")
         assert sent == []
 
     def test_empty_name_sends_nothing(self, monkeypatch):
         """キャラ名が空なら送信しない（従来挙動の維持）。"""
         sent = self._capture(monkeypatch)
-        notify_mod.notify_character_spoke("", source="1on1")
+        notify_mod.notify_character_spoke("", source="1on1", session_id="s1")
         assert sent == []
 
 
@@ -138,7 +138,7 @@ class TestSaveTurnNotifySource:
         return session_id
 
     def _capture_notify(self, monkeypatch):
-        """notify_character_spoke 呼び出しを (name, source) タプルで捕捉するヘルパ。
+        """notify_character_spoke 呼び出しを (name, source, session_id) タプルで捕捉するヘルパ。
 
         turns.py は関数内 import（from backend.lib.notify import ...）なので、
         notify モジュール側の属性を差し替えれば呼び出し時に反映される。
@@ -146,7 +146,7 @@ class TestSaveTurnNotifySource:
         calls = []
         monkeypatch.setattr(
             notify_mod, "notify_character_spoke",
-            lambda name, *, source: calls.append((name, source)),
+            lambda name, *, source, session_id: calls.append((name, source, session_id)),
         )
         return calls
 
@@ -161,7 +161,7 @@ class TestSaveTurnNotifySource:
             speaker_name="はる",
             content="……ん、今日はいい天気",
         )
-        assert calls == [("はる", "うつつ")]
+        assert calls == [("はる", "うつつ", session_id)]
 
     def test_ensemble_pc_session_labels_scenario(self, sqlite_store, monkeypatch):
         """engine_type="ensemble_pc"（対面プレイ）の PC 発話は「シナリオ」ラベル。"""
@@ -174,7 +174,7 @@ class TestSaveTurnNotifySource:
             speaker_name="はる",
             content="よし、行こうか",
         )
-        assert calls == [("はる", "シナリオ")]
+        assert calls == [("はる", "シナリオ", session_id)]
 
     def test_non_pc_speaker_does_not_notify(self, sqlite_store, monkeypatch):
         """GM / user 等の非 PC 話者では通知しない（従来挙動の維持）。"""
