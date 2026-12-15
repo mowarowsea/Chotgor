@@ -9,6 +9,7 @@ import { useCallback, useState } from "react";
 import type { ReactNode } from "react";
 
 import { translateText } from "../../api";
+import type { ReasoningParts } from "../../api";
 
 /** 記憶カテゴリの背景色・文字色マップ。 */
 const CATEGORY_COLORS: Record<string, { bg: string; text: string }> = {
@@ -98,12 +99,15 @@ function CollapsibleAuxBlock({
   streaming = false,
   autoExpand = true,
   translateSource,
+  onExpand,
   children,
 }: {
   label: string;
   streaming?: boolean;
   /** false ならストリーミング中も閉じたまま始め、ユーザが開いたときだけ開く。 */
   autoExpand?: boolean;
+  /** 開いたときに呼ぶ（中身の遅延取得）。 */
+  onExpand?: () => void;
   /** 翻訳ボタン押下時に送る原文。このブロックが担当する行のみを渡す。 */
   translateSource: string;
   children: ReactNode;
@@ -133,13 +137,16 @@ function CollapsibleAuxBlock({
       <div className="flex items-center">
         <button
           className="flex-1 flex items-center gap-1.5 px-3 py-1.5 text-ch-t3 hover:text-ch-t2 transition-colors text-left"
-          onClick={() => setExpanded((e) => !e)}
+          onClick={() => {
+            if (!expanded) onExpand?.();
+            setExpanded((e) => !e);
+          }}
         >
           <span className="text-2xs opacity-50">{expanded ? "▼" : "▶"}</span>
           <span className="tracking-wide">{label}</span>
           {streaming && <span className="animate-pulse ml-1 text-ch-accent-t text-2xs">●</span>}
         </button>
-        {expanded && !streaming && (
+        {expanded && !streaming && translateSource && (
           <button
             className="px-2 py-1 mr-1 text-2xs text-ch-t4 hover:text-ch-t2 transition-colors shrink-0 rounded"
             style={{ border: "1px solid var(--ch-sep)" }}
@@ -185,18 +192,29 @@ function CollapsibleAuxBlock({
  */
 export function ThinkingBlock({
   content,
+  parts,
+  onLoad,
   streaming = false,
 }: {
-  content: string;
+  /** reasoning の本文。履歴ウィンドウから開いた直後は無く、`parts` だけが来る。 */
+  content?: string;
+  /** 本文が無いときに見出しを出すための有無（サーバが同じ規則で仕分けたもの）。 */
+  parts?: ReasoningParts;
+  /** 本文が無いときに、ブロックを開いたら呼ぶ（本文の遅延取得）。 */
+  onLoad?: () => void;
   streaming?: boolean;
 }) {
-  const lines = content.split("\n").filter((l) => l !== "");
+  const lines = (content ?? "").split("\n").filter((l) => l !== "");
   const memoryLines = lines.filter(isMemoryLine);
   const threadLines = lines.filter(isThreadLine);
   const sketchLines = lines.filter((l) => !isMemoryLine(l) && !isThreadLine(l));
 
-  const hasRecall = memoryLines.length > 0 || threadLines.length > 0;
-  const hasSketch = sketchLines.length > 0;
+  // 本文が届くまでは parts で見出しを出す。届いた後も同じ順・同じ要素で描くので、開閉状態は保たれる
+  const loaded = content !== undefined;
+  const hasRecall = loaded ? memoryLines.length > 0 || threadLines.length > 0 : !!parts?.recall;
+  const hasSketch = loaded ? sketchLines.length > 0 : !!parts?.sketch;
+  const onExpand = loaded ? undefined : onLoad;
+  const loadingLine = <div className="text-ch-t4 text-2xs animate-pulse">読み込み中...</div>;
 
   if (!hasRecall && !hasSketch) return null;
 
@@ -208,7 +226,9 @@ export function ThinkingBlock({
           streaming={streaming}
           autoExpand={false}
           translateSource={[...memoryLines, ...threadLines].join("\n")}
+          onExpand={onExpand}
         >
+          {!loaded && loadingLine}
           {memoryLines.length > 0 && (
             <div className="mb-1.5">
               {memoryLines.map((line, i) => (
@@ -239,10 +259,14 @@ export function ThinkingBlock({
           label="スケッチ"
           streaming={streaming}
           translateSource={sketchLines.join("\n")}
+          onExpand={onExpand}
         >
-          <div className="text-ch-t3 whitespace-pre-wrap">
-            {sketchLines.join("\n")}
-          </div>
+          {!loaded && loadingLine}
+          {loaded && (
+            <div className="text-ch-t3 whitespace-pre-wrap">
+              {sketchLines.join("\n")}
+            </div>
+          )}
         </CollapsibleAuxBlock>
       )}
     </>

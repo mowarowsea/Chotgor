@@ -61,6 +61,8 @@ interface Props {
     ) => void | Promise<void>;
     /** 末尾ユーザメッセージの削除コールバック。渡された時だけ末尾バブルにゴミ箱を出す。 */
     onDeleteMessage?: (messageId: string) => void | Promise<void>;
+    /** 推論ブロックを開いたときに reasoning の本文を取る（履歴ウィンドウは本文を持たない）。 */
+    onLoadReasoning?: (messageId: string) => void;
     /**
      * 最新ターンの応答を index 番目（1始まり）の枝へ切り替えるコールバック。
      * 渡されていて、末尾のキャラ応答に variant_count >= 2 があるときだけ ◀ ▶ を出す。
@@ -103,6 +105,7 @@ export default function MessageList({
     onRetry,
     onRegenerate,
     onDeleteMessage,
+    onLoadReasoning,
     onSwitchVariant,
     msgLogIds = {},
     elapsedMap = {},
@@ -226,6 +229,8 @@ export default function MessageList({
                         presetName={msg.preset_name}
                         content={msg.content}
                         reasoning={reasoningMap[msg.id]}
+                        reasoningParts={msg.reasoning_parts}
+                        onLoadReasoning={onLoadReasoning ? () => onLoadReasoning(msg.id) : undefined}
                         colored={colored}
                         sending={sending}
                         logMessageId={msgLogIds[msg.id]}

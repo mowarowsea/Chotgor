@@ -10,7 +10,7 @@ import { Bubble } from "./Bubble";
 import { UserMessageActions } from "./buttons";
 import type { ActionHandler } from "./buttons";
 import { AttachmentGrid } from "./attachments";
-import type { Attachment, Reaction } from "../../api";
+import type { Attachment, Reaction, ReasoningParts } from "../../api";
 import { InlineEditor } from "./InlineEditor";
 import { MarkdownContent } from "./markdown";
 import { MessageActionBar } from "./MessageActionBar";
@@ -112,6 +112,8 @@ function CharacterBubbleImpl({
   presetName,
   content,
   reasoning,
+  reasoningParts,
+  onLoadReasoning,
   colored = false,
   hue,
   sending = false,
@@ -132,6 +134,10 @@ function CharacterBubbleImpl({
   presetName?: string;
   content: string;
   reasoning?: string;
+  /** reasoning の本文が無いときの見出しの有無（履歴ウィンドウから開いた行）。 */
+  reasoningParts?: ReasoningParts;
+  /** 推論ブロックを開いたときに本文を取る。 */
+  onLoadReasoning?: () => void;
   /** true のときキャラクター別配色バブル（cb0〜cb9）を使う（グループ/シナリオ向け）。 */
   colored?: boolean;
   /** アバターの色相。省略時はキャラクター名から導出する。 */
@@ -178,7 +184,11 @@ function CharacterBubbleImpl({
       style={{ contentVisibility: "auto", containIntrinsicSize: "auto 130px" }}
       {...rowProps}
     >
-      {reasoning && <div className="mb-1"><ThinkingBlock content={reasoning} /></div>}
+      {(reasoning || reasoningParts) && (
+        <div className="mb-1">
+          <ThinkingBlock content={reasoning} parts={reasoningParts} onLoad={onLoadReasoning} />
+        </div>
+      )}
 
       {/* バブル本体 */}
       <Bubble
@@ -355,6 +365,8 @@ export const CharacterBubble = React.memo(CharacterBubbleImpl, (prev, next) => {
     prev.presetName === next.presetName &&
     prev.content === next.content &&
     prev.reasoning === next.reasoning &&
+    prev.reasoningParts?.recall === next.reasoningParts?.recall &&
+    prev.reasoningParts?.sketch === next.reasoningParts?.sketch &&
     prev.colored === next.colored &&
     prev.hue === next.hue &&
     prev.sending === next.sending &&

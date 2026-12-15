@@ -4,6 +4,7 @@ session_to_dict / message_to_dict / char_to_dict を一元管理し、各エン�
 画像付きメッセージの vision 形式変換は core/chat/content.py で定義し、ここで再エクスポートする。
 """
 
+import re
 from datetime import datetime
 from backend.services.chat.content import build_1on1_history, build_message_content
 from backend.services.memory.format import format_recalled_memories
@@ -92,10 +93,33 @@ def _attachment_to_dict(attachment_id: str, sqlite) -> dict:
     return result
 
 
-def message_to_dict(m, sqlite=None) -> dict:
+# 推論ブロックの見出しの仕分け。フロントの ThinkingBlock と同じ規則にすること
+# （`(score: X)` で終わる行・スレッド行が「想起した記憶」、それ以外の空でない行が「スケッチ」）。
+_MEMORY_LINE_RE = re.compile(r"\(score: [\d.]+\)\s*$")
+_THREAD_LINE_PREFIX = "⟦thread⟧ "
+
+
+def reasoning_parts(reasoning: str) -> dict:
+    """reasoning に「想起した記憶」「スケッチ」の各ブロックがあるかを返す（中身なしで見出しを出すため）。"""
+    recall = sketch = False
+    for line in reasoning.split("\n"):
+        if not line:
+            continue
+        if _MEMORY_LINE_RE.search(line) or line.startswith(_THREAD_LINE_PREFIX):
+            recall = True
+        else:
+            sketch = True
+    return {"recall": recall, "sketch": sketch}
+
+
+def message_to_dict(m, sqlite=None, include_reasoning: bool = True) -> dict:
     """ChatMessage ORMオブジェクトを辞書に変換する。
 
     reasoning / attachments / character_name / is_system_message は None の場合は省略してレスポンスサイズを削減する。
+
+    `include_reasoning=False`（履歴ウィンドウ）では reasoning の中身を載せず、見出し用の
+    `reasoning_parts` だけを載せる。中身は推論ブロックを開いたときに別 API で取る
+    （docs/spec/history_windowing.md「reasoning の遅延取得（1on1）」）。
 
     attachments は `[{"id": ..., "mime_type": ...}]` の形で返す。フロントは
     mime から種別を導出して画像サムネと音声プレイヤーを出し分ける。
@@ -109,7 +133,10 @@ def message_to_dict(m, sqlite=None) -> dict:
         "created_at": fmt_dt(m.created_at),
     }
     if getattr(m, "reasoning", None):
-        result["reasoning"] = m.reasoning
+        if include_reasoning:
+            result["reasoning"] = m.reasoning
+        else:
+            result["reasoning_parts"] = reasoning_parts(m.reasoning)
     if getattr(m, "attachments", None):
         result["attachments"] = [
             _attachment_to_dict(att_id, sqlite) for att_id in m.attachments

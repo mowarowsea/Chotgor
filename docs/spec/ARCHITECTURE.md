@@ -388,6 +388,8 @@ OFF にすると時刻と経過の両方が出なくなる。
 #### 履歴の転送・描画 — シナリオと同じ直近ウィンドウ方式
 - SPA は `GET /sessions/{id}?limit=60` で末尾 60 件と `has_older_messages` を受け取り、上端に近づくと
   `GET /sessions/{id}/messages?before=<message_id>&limit=60` で 1 ページずつ遡る（無限スクロール）。
+- ウィンドウには reasoning を載せず、推論ブロックを開いたときに `GET /sessions/{id}/messages/{message_id}/reasoning` で取る
+  （詳細は [history_windowing.md](history_windowing.md)「reasoning の遅延取得（1on1）」）。
 - カーソルと並び順は `(created_at, rowid)` の複合キー（`chat_store._message_order` が唯一の定義で、
   ウィンドウ・全件・最新ターン判定・以降削除が同じ順を使う。理由は[経緯](../adr/2026-12-13_architecture_legacy.md)）。「まだ上があるか」は N+1 件取って余るかで厳密に出す。
 - ウィンドウがキャラ発話だけで埋まった場合、枝ナビの起点（最新ユーザ発話）はウィンドウ外から
@@ -944,7 +946,7 @@ Ollama の思考を切る `ollama_no_think` はプリセットではなくグロ
 
 | prefix | ファイル | 用途 |
 |---|---|---|
-| `/api/chat` | `api/chat.py`, `api/chat_attachments.py` | 1on1セッション・ストリーミング・添付（画像・音声・テキスト）・引き直し候補の切替。`GET /sessions/{id}?limit=` と `GET /sessions/{id}/messages?before=&limit=` が履歴ウィンドウ。`GET /settings/user-name` はユーザ呼称 |
+| `/api/chat` | `api/chat.py`, `api/chat_attachments.py` | 1on1セッション・ストリーミング・添付（画像・音声・テキスト）・引き直し候補の切替。`GET /sessions/{id}?limit=` と `GET /sessions/{id}/messages?before=&limit=` が履歴ウィンドウ。`GET /sessions/{id}/messages/{message_id}/reasoning` が推論の遅延取得。`GET /settings/user-name` はユーザ呼称 |
 | `/api/scenario_chat` | `api/scenario_chat/` | シナリオ（scenarios / sessions / stream / presets）。詳細は scenario_chat.md |
 | `/api/characters` | `api/characters.py` | キャラクターCRUD・アイコン画像 GET・対面背景画像 GET・`PUT /{id}/face_to_face_mode`・`POST /{id}/pressure_interview`（体質インタビュー）・`GET /{id}/pressures`・`POST /{id}/weekly_schedule/rebuild`。本人領域（`inner_narrative` / `farewell_config` / `relationship_status` 等）の PATCH はデバッグモード限定（403） |
 | `/api/inscribed_memories` | `api/inscribed_memories.py` | 記憶閲覧・手動バッチ（§3.6）。記憶の削除・復元はデバッグモード限定（外からの介入を塞ぐ） |

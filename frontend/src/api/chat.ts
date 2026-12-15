@@ -64,13 +64,22 @@ export interface Attachment {
   filename?: string;
 }
 
+/** 推論ブロックの各見出し（「想起した記憶」「スケッチ」）があるか。 */
+export interface ReasoningParts {
+  recall: boolean;
+  sketch: boolean;
+}
+
 export interface ChatMessage {
   id: string;
   session_id: string;
   role: "user" | "character";
   content: string;
-  /** 思考ブロック・想起記憶テキスト。キャラクターメッセージのみ存在する場合がある。 */
+  /** 思考ブロック・想起記憶テキスト。キャラクターメッセージのみ存在する場合がある。
+   *  履歴ウィンドウでは載らず、代わりに `reasoning_parts` が載る（開いたときに fetchMessageReasoning で取る）。 */
   reasoning?: string;
+  /** 推論ブロックの見出しの有無（履歴ウィンドウで reasoning の中身の代わりに載る）。 */
+  reasoning_parts?: ReasoningParts;
   /** 添付のリスト（画像・音声）。ユーザメッセージのみ存在する場合がある。 */
   attachments?: Attachment[];
   /** シナリオPC・うつつ発話時のキャラクター名。 */
@@ -181,6 +190,14 @@ export async function fetchSession(
   const res = await fetch(`/api/chat/sessions/${sessionId}${qs}`);
   if (!res.ok) throw new Error("セッションの取得に失敗しました");
   return res.json();
+}
+
+/** 1 件の reasoning を取る（推論ブロックを開いたときの遅延取得）。 */
+export async function fetchMessageReasoning(sessionId: string, messageId: string): Promise<string | null> {
+  const res = await fetch(`/api/chat/sessions/${sessionId}/messages/${messageId}/reasoning`);
+  if (!res.ok) throw new Error("推論の取得に失敗しました");
+  const data = (await res.json()) as { reasoning: string | null };
+  return data.reasoning;
 }
 
 /**

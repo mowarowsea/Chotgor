@@ -127,6 +127,22 @@ class TestChatMessageCRUD:
         assert len(messages) == 1
         assert messages[0].id == mid
 
+    def test_get_chat_message_reasoning(self, sqlite_store):
+        """推論の遅延取得: そのセッションのメッセージなら reasoning を、無ければ (False, None) を返す。
+
+        別セッションの ID を渡しても引けないこと（URL のセッションと食い違う取得を防ぐ）。
+        """
+        sid = self._make_session(sqlite_store)
+        other = self._make_session(sqlite_store)
+        sqlite_store.create_chat_message(
+            message_id="m1", session_id=sid, role="character", content="やあ", reasoning="考えたこと",
+        )
+        sqlite_store.create_chat_message(message_id="m2", session_id=sid, role="user", content="ねえ")
+        assert sqlite_store.get_chat_message_reasoning(sid, "m1") == (True, "考えたこと")
+        assert sqlite_store.get_chat_message_reasoning(sid, "m2") == (True, None)
+        assert sqlite_store.get_chat_message_reasoning(other, "m1") == (False, None)
+        assert sqlite_store.get_chat_message_reasoning(sid, "nope") == (False, None)
+
     def test_create_message_with_anticipation(self, sqlite_store):
         """anticipation（キャラクターの予想）を指定して作成すると保存・取得できること。"""
         sid = self._make_session(sqlite_store)

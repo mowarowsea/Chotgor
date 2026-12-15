@@ -351,6 +351,71 @@ class TestListMessages:
         assert res.status_code == 404
 
 
+class TestLazyReasoning:
+    """1on1 の reasoning の遅延取得（docs/spec/history_windowing.md「reasoning の遅延取得（1on1）」）。
+
+    直近ウィンドウはデータ量の 8〜9 割が reasoning なので、ウィンドウ取得（limit 付きの
+    GET /sessions/{id}・遡りの GET .../messages）では中身を載せず、見出し用の
+    reasoning_parts（想起・スケッチの有無）だけを載せる。中身は推論ブロックを開いたときに
+    GET .../messages/{id}/reasoning で取る。全件取得（エクスポート・/v1 互換）は従来どおり中身を載せる。
+    """
+
+    _REASONING = "[identity] 覚えていること  (score: 0.80)\n⟦thread⟧ [topic] 話の続き\n今日は何を話そう"
+
+    def _client_with(self, reasoning):
+        sid = "sess-1"
+        sqlite = MagicMock()
+        sqlite.get_chat_session.return_value = _fake_session(sid=sid)
+        msg = _fake_message(mid="m1", session_id=sid, role="character", content="やあ")
+        msg.reasoning = reasoning
+        sqlite.list_chat_messages.return_value = [msg]
+        return sid, sqlite, TestClient(_make_app(sqlite))
+
+    def test_window_omits_reasoning_and_sends_parts(self):
+        """limit 付きのセッション取得は reasoning を載せず、想起・スケッチの有無だけを返す。"""
+        sid, _, client = self._client_with(self._REASONING)
+        (m,) = client.get(f"/api/chat/sessions/{sid}?limit=10").json()["messages"]
+        assert "reasoning" not in m
+        assert m["reasoning_parts"] == {"recall": True, "sketch": True}
+
+    def test_older_page_omits_reasoning(self):
+        """遡りのページも同じく中身を載せない。"""
+        sid, _, client = self._client_with("[user] 呼び名  (score: 0.50)")
+        (m,) = client.get(f"/api/chat/sessions/{sid}/messages?limit=10").json()["messages"]
+        assert "reasoning" not in m
+        assert m["reasoning_parts"] == {"recall": True, "sketch": False}
+
+    def test_full_fetch_keeps_reasoning(self):
+        """limit 無しの全件取得（エクスポート）は従来どおり中身を載せ、parts は付けない。"""
+        sid, _, client = self._client_with(self._REASONING)
+        (m,) = client.get(f"/api/chat/sessions/{sid}").json()["messages"]
+        assert m["reasoning"] == self._REASONING
+        assert "reasoning_parts" not in m
+
+    def test_no_reasoning_sends_neither(self):
+        """reasoning の無い行は reasoning も parts も載せない（見出しを出さない）。"""
+        sid, _, client = self._client_with(None)
+        (m,) = client.get(f"/api/chat/sessions/{sid}?limit=10").json()["messages"]
+        assert "reasoning" not in m and "reasoning_parts" not in m
+
+    def test_reasoning_endpoint_returns_one(self):
+        """推論ブロックを開いたときの取得口は 1 件の reasoning を返す。"""
+        sqlite = MagicMock()
+        sqlite.get_chat_message_reasoning.return_value = (True, self._REASONING)
+        client = TestClient(_make_app(sqlite))
+        res = client.get("/api/chat/sessions/sess-1/messages/m1/reasoning")
+        assert res.status_code == 200
+        assert res.json() == {"reasoning": self._REASONING}
+        sqlite.get_chat_message_reasoning.assert_called_once_with("sess-1", "m1")
+
+    def test_reasoning_endpoint_404_for_unknown_message(self):
+        """そのセッションに無いメッセージは 404。"""
+        sqlite = MagicMock()
+        sqlite.get_chat_message_reasoning.return_value = (False, None)
+        client = TestClient(_make_app(sqlite))
+        assert client.get("/api/chat/sessions/sess-1/messages/nope/reasoning").status_code == 404
+
+
 # ---------------------------------------------------------------------------
 # PATCH /api/chat/sessions/{session_id}
 # ---------------------------------------------------------------------------

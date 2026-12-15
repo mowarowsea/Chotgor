@@ -232,6 +232,17 @@ class ChatStoreMixin:
             rows.reverse()
             return rows
 
+    def get_chat_message_reasoning(self, session_id: str, message_id: str) -> tuple[bool, str | None]:
+        """1 件の reasoning を返す（推論ブロックの遅延取得用）。(見つかったか, reasoning)。"""
+        with self.get_session() as session:
+            from backend.repositories.sqlite.store import ChatMessage
+            row = (
+                session.query(ChatMessage.reasoning)
+                .filter(ChatMessage.session_id == session_id, ChatMessage.id == message_id)
+                .first()
+            )
+            return (row is not None, row[0] if row else None)
+
     def get_last_chat_message(self, session_id: str, role: str | None = None):
         """セッション内で最新のメッセージを返す（`role` 指定でその役割に絞る）。無ければ None。
 

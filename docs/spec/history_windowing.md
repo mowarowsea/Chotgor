@@ -2,7 +2,7 @@
 
 > 状態: 稼働中
 > 最終更新: 2026-12-10（テンプレ整形・棚卸し反映。自動スクロールを useAnchorScroll 一本化に合わせて書き直し）
-> 主なコード: `backend/services/scenario_chat/serializers.py`（`response_key` / `scenario_turn_to_dict`）, `backend/repositories/sqlite/stores/scenario_store.py`（`list_scenario_turns`）, `backend/api/scenario_chat/sessions.py`, `backend/repositories/sqlite/stores/chat_store.py`（`list_chat_messages` / `_message_order`）, `backend/api/chat.py`（`_list_message_window`）, `frontend/src/hooks/useAnchorScroll.ts`, `frontend/src/lib/scrollAnchor.ts`, `frontend/src/hooks/useInfiniteScrollTop.ts`, `frontend/src/hooks/useScenarioChat.ts`, `frontend/src/hooks/useMessageWindow.ts`, `frontend/src/components/ScenarioChatView/index.tsx`, `frontend/src/components/MessageList.tsx`, `frontend/src/App.tsx`, `frontend/src/lib/sessionSnapshot.ts`
+> 主なコード: `backend/services/scenario_chat/serializers.py`（`response_key` / `scenario_turn_to_dict`）, `backend/repositories/sqlite/stores/scenario_store.py`（`list_scenario_turns`）, `backend/api/scenario_chat/sessions.py`, `backend/repositories/sqlite/stores/chat_store.py`（`list_chat_messages` / `_message_order`）, `backend/api/chat.py`（`_list_message_window`）, `backend/api/utils.py`（`message_to_dict` / `reasoning_parts`）, `frontend/src/components/ChatBubbles/ThinkingBlock.tsx`, `frontend/src/hooks/useAnchorScroll.ts`, `frontend/src/lib/scrollAnchor.ts`, `frontend/src/hooks/useInfiniteScrollTop.ts`, `frontend/src/hooks/useScenarioChat.ts`, `frontend/src/hooks/useMessageWindow.ts`, `frontend/src/components/ScenarioChatView/index.tsx`, `frontend/src/components/MessageList.tsx`, `frontend/src/App.tsx`, `frontend/src/lib/sessionSnapshot.ts`
 > 関連: [scenario_chat.md](scenario_chat.md), [scenario_turn_variants.md](scenario_turn_variants.md), [chat_turn_variants.md](chat_turn_variants.md)
 
 ## 概要
@@ -140,15 +140,29 @@ response_key = sha1(raw_response.encode("utf-8")).hexdigest()[:16]   # None は 
 
 ### 7. エクスポート
 
-表示中の一覧はウィンドウ内しか持たないので、エクスポートダイアログを開くときに `limit` 無しで**全件を取り直す**
-（シナリオ・1on1 とも `App.handleOpenExport`。1on1 は手前が残っている＝`hasOlderMessages` のときだけ）。1on1 は reasoning も全件から組み直す。
+表示中の一覧はウィンドウ内しか持たず、1on1 は reasoning も開いたぶんしか持たない（§9）ので、エクスポートダイアログを
+開くときに `limit` 無しで**全件を取り直す**（シナリオ・1on1 とも `App.handleOpenExport`）。1on1 は reasoning も全件から組み直す。
+
+### 9. reasoning の遅延取得（1on1）
+
+1on1 の直近ウィンドウは、データ量の 8〜9 割を reasoning（想起した記憶・スケッチ）が占める
+（2026-12-15 実測: 60 件で本文 1〜3 万字に対し reasoning 15〜19 万字）。開くときには中身を送らず、
+推論ブロックを開いたときに 1 件ずつ取る。
+
+- ウィンドウ取得（`GET /sessions/{id}?limit=`・`GET .../messages?before=&limit=`）は `reasoning` を載せず、
+  代わりに `reasoning_parts: {"recall": bool, "sketch": bool}` を載せる（reasoning が無い行は載せない）。
+  見出し（「想起した記憶」「スケッチ」）を中身なしで出すため。仕分けはフロントの `ThinkingBlock` と同じ
+  （`(score: X)` で終わる行とスレッド行 `⟦thread⟧ ` が想起、それ以外の空でない行がスケッチ）
+- 中身は `GET /api/chat/sessions/{id}/messages/{message_id}/reasoning` → `{reasoning}`。ブロックを最初に開いたときに取り、
+  `reasoningMap` に足す（以後はスナップショットにも残る）
+- `limit` 無しの全件取得（エクスポート・`/v1` 互換）、送信の完了・引き直し・枝の切替で返る行は、従来どおり `reasoning` を載せる
 
 ## 制約・将来枠
 
 - ウィンドウ外にあらすじ境界がある場合、区切り線（`SynopsisDivider`）は表示されない。遡って読み込めば出る（仕様として許容）
 - 1on1 の `GET /sessions/{id}` は `limit` 省略時に全件を返す経路を残している（`/v1` 互換層や既存テストのため）
 - `anticipation`（シナリオのペイロードの 1.3%）はフロント未使用だが、将来 UI で使う可能性があるので API に残している
-- `reasoning` の遅延取得は未実装（上記「保留」）
+- シナリオの `reasoning` は遅延取得していない（下記「既知の不整合」）
 
 ### 既知の不整合（2026-12-10 棚卸し・未対応）
 
@@ -156,7 +170,8 @@ response_key = sha1(raw_response.encode("utf-8")).hexdigest()[:16]   # None は 
 
 - **シナリオのターン一覧にも `reasoning` が載る** — `scenario_turn_to_dict` が `reasoning` を返す（2026-08-05 `becc89e` で
   スケッチ表示のため追加）。シナリオの指紋化は 1on1 の `reasoning` 問題より前に設計したため、本仕様には扱いが無い。
-  1on1 で 80〜92% を占めた本文がシナリオでも載っている可能性があり、遅延取得の対象に含めるか判断が要る
+  2026-12-15 の実測では直近 60 ターンで reasoning 0.5〜4 万字（1on1 の 1/4 以下）なので、1on1 だけを遅延取得にして
+  シナリオは保留した（[ADR](../adr/2026-12-15_lazy_reasoning_1on1.md)）
 
 ## 変更履歴
 
@@ -166,3 +181,4 @@ response_key = sha1(raw_response.encode("utf-8")).hexdigest()[:16]   # None は 
 - 2026-12-10 1on1 とシナリオの自動スクロールを `useAnchorScroll` へ一本化。`scrollIntoView` を撤去し、開いた直後の起点の留め直し・出揃ったときの起点寄せ・生成中の最下端追従を共通化（`d507f28`）。本書をテンプレ整形し、旧題「シナリオ履歴の転送・描画コスト削減」（旧ファイル名 scenario_history_perf_plan）から改めた
 - 2026-12-15 1on1 の画面が自分で取り直すようにした（§8）。キャラ発のメッセージがリロードなしで出る
 - 2026-12-15 メッセージを指して開く（通知から）を自動スクロールの最優先に足した
+- 2026-12-15 1on1 の reasoning を遅延取得に（§9）。エクスポートは 1on1 も常に全件を取り直す

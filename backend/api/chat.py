@@ -262,7 +262,11 @@ async def get_session(
         raise HTTPException(status_code=404, detail="Session not found")
     messages, has_older = _list_message_window(request.app.state.sqlite, session_id, limit)
     result = session_to_dict(session)
-    result["messages"] = [message_to_dict(m, request.app.state.sqlite) for m in messages]
+    # ウィンドウ取得では reasoning を載せない（開いたときに取る）。全件取得は従来どおり載せる
+    result["messages"] = [
+        message_to_dict(m, request.app.state.sqlite, include_reasoning=limit is None)
+        for m in messages
+    ]
     result["has_older_messages"] = has_older
     # 枝ナビは最新ターン限定なので、末尾のキャラ応答にだけ付ける。
     if result["messages"] and messages[-1].role != "user":
@@ -296,9 +300,18 @@ async def list_messages(
     except ValueError:
         raise HTTPException(status_code=404, detail="Message not found")
     return {
-        "messages": [message_to_dict(m, sqlite) for m in messages],
+        "messages": [message_to_dict(m, sqlite, include_reasoning=False) for m in messages],
         "has_older": has_older,
     }
+
+
+@router.get("/sessions/{session_id}/messages/{message_id}/reasoning")
+async def get_message_reasoning(request: Request, session_id: str, message_id: str):
+    """1 件の reasoning を返す（推論ブロックを開いたときの遅延取得）。"""
+    found, reasoning = request.app.state.sqlite.get_chat_message_reasoning(session_id, message_id)
+    if not found:
+        raise HTTPException(status_code=404, detail="Message not found")
+    return {"reasoning": reasoning}
 
 
 class VariantActivate(BaseModel):

@@ -7,6 +7,7 @@ import {
   fetchModels,
   fetchSessions,
   fetchSession,
+  fetchMessageReasoning,
   deleteSession,
   uploadAttachments,
   fetchUserName,
@@ -671,7 +672,8 @@ export default function App() {
         setError(String(e));
         return;
       }
-    } else if (activeSessionId && hasOlderMessages) {
+    } else if (activeSessionId) {
+      // 1on1 は手前が残っていなくても取り直す（開いていない推論の本文を持っていないため）
       try {
         setExportSessionDetail(await fetchSession(activeSessionId));
       } catch (e) {
@@ -680,7 +682,23 @@ export default function App() {
       }
     }
     setExportDialogOpen(true);
-  }, [isScenarioSession, activeScenarioSession, activeSessionId, hasOlderMessages]);
+  }, [isScenarioSession, activeScenarioSession, activeSessionId]);
+
+  /**
+   * 推論ブロックを開いたときに reasoning の本文を取る（履歴ウィンドウは本文を持たない。
+   * docs/spec/history_windowing.md「reasoning の遅延取得（1on1）」）。
+   */
+  const handleLoadReasoning = useCallback(async (messageId: string) => {
+    const sid = activeSessionIdRef.current;
+    if (!sid) return;
+    try {
+      const reasoning = await fetchMessageReasoning(sid, messageId);
+      // 空でも入れる（undefined のままだと読み込み中の表示が続く）
+      setReasoningMap((m) => ({ ...m, [messageId]: reasoning ?? "" }));
+    } catch (e) {
+      setError(String(e));
+    }
+  }, [activeSessionIdRef, setReasoningMap]);
 
   /** エクスポートに渡す 1on1 の reasoning マップ（全件取り直したときはそちらから組む）。 */
   const exportReasoningMap = useMemo(() => {
@@ -926,6 +944,7 @@ export default function App() {
             onRetry={handleRetry}
             onRegenerate={handleRegenerate}
             onDeleteMessage={handleDeleteMessage}
+            onLoadReasoning={handleLoadReasoning}
             onSwitchVariant={handleSwitchVariant}
             onHeaderVisibilityChange={setHeaderVisible}
             msgLogIds={msgLogIds}
