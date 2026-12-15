@@ -23,6 +23,8 @@ interface Props {
      * 未指定なら寄せない（常に最下部へ寄せる従来動作）。
      */
     sessionId?: string;
+    /** 指して開くメッセージ（通知から）。その位置へ寄せて強調する。 */
+    focusMessageId?: string | null;
     /** ユーザ名（表示用） */
     userName: string;
     /** スクロールに応じたヘッダー表示/非表示の通知コールバック。 */
@@ -87,6 +89,7 @@ export default function MessageList({
     loadingOlderMessages = false,
     onLoadOlder,
     sessionId,
+    focusMessageId,
     userName,
     sending,
     reasoningMap,
@@ -148,6 +151,8 @@ export default function MessageList({
         followBehavior: "smooth",
         findOpenAnchor: lastUserBubble,
         findSettleAnchor: lastUserBubble,
+        focusId: focusMessageId,
+        findItem: (id) => scrollRef.current?.querySelector(`[data-message-id="${id}"]`) ?? null,
     });
 
     let lastNormalIdx = -1;
@@ -187,8 +192,8 @@ export default function MessageList({
                     // 持たないので、後続のある発話に出すと巻き添えで消えてしまうため。
                     const isTail = idx === messages.length - 1;
                     return (
+                        <div key={msg.id} data-message-id={msg.id}>
                         <UserBubble
-                            key={msg.id}
                             content={msg.content}
                             userName={userName}
                             attachments={msg.attachments}
@@ -202,6 +207,7 @@ export default function MessageList({
                                     : undefined
                             }
                         />
+                        </div>
                     );
                 }
 
@@ -214,8 +220,8 @@ export default function MessageList({
                 const variantIndex = msg.variant_index ?? 1;
 
                 return (
+                    <div key={msg.id} data-message-id={msg.id}>
                     <CharacterBubble
-                        key={msg.id}
                         characterName={charName}
                         presetName={msg.preset_name}
                         content={msg.content}
@@ -255,6 +261,7 @@ export default function MessageList({
                             }
                         } : undefined}
                     />
+                    </div>
                 );
             })}
 

@@ -17,6 +17,8 @@ import MessageInput from "./MessageInput";
 interface Props {
   /** セッションID（入力下書きのキャッシュキーに使用） */
   sessionId: string;
+  /** 指して開くメッセージ（通知から）。 */
+  focusMessageId?: string | null;
   /** 表示するメッセージ一覧（直近ウィンドウぶん） */
   messages: ChatMessage[];
   /** 表示中ウィンドウより過去のメッセージが残っているか。 */
@@ -92,6 +94,7 @@ interface Props {
 /** 1on1チャットのレイアウトコンポーネント。 */
 export default function ChatView({
   sessionId,
+  focusMessageId,
   messages,
   hasOlderMessages,
   loadingOlderMessages,
@@ -141,6 +144,7 @@ export default function ChatView({
           loadingOlderMessages={loadingOlderMessages}
           onLoadOlder={onLoadOlder}
           sessionId={sessionId}
+          focusMessageId={focusMessageId}
           userName={userName}
           sending={sending}
           reasoningMap={reasoningMap}

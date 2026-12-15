@@ -76,3 +76,13 @@ export function pinAnchorToTop(container: HTMLElement, anchor: Element): () => v
 
 /** ユーザ自身がスクロールを始めたとみなすイベント。scroll は自前の寄せ直しでも出るので含めない。 */
 const USER_SCROLL_EVENTS = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
+
+/** 指して開いたメッセージを枠で強調しておく時間。 */
+const FLASH_DURATION_MS = 2500;
+const FLASH_CLASSES = ["ring-2", "ring-ch-accent", "rounded-lg"] as const;
+
+/** `el` をしばらく枠で強調する（通知から開いたとき、どの発話かを分かるように）。 */
+export function flashElement(el: Element): void {
+  el.classList.add(...FLASH_CLASSES);
+  window.setTimeout(() => el.classList.remove(...FLASH_CLASSES), FLASH_DURATION_MS);
+}

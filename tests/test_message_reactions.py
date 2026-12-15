@@ -84,7 +84,7 @@ def patched_llm(monkeypatch):
     )
     monkeypatch.setattr(
         "backend.lib.notify.notify_character_spoke",
-        lambda name, *, source, session_id: captured["notified"].append(name),
+        lambda name, *, source, session_id, message_id=None: captured["notified"].append(name),
     )
     return captured
 

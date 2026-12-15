@@ -69,6 +69,8 @@ interface Props {
   npcs: ScenarioNpc[];
   /** これまでの確定ターン（直近ウィンドウぶん。過去は遡り読み込みで伸びる）。 */
   turns: ScenarioTurn[];
+  /** 指して開くターン（通知から）。その位置へ寄せて強調する。 */
+  focusMessageId?: string | null;
   /** 表示中ウィンドウより過去のターンが残っているか（遡りボタンの表示可否）。 */
   hasOlderTurns?: boolean;
   /** 遡り読み込みの実行中フラグ。 */
@@ -145,6 +147,7 @@ function ScenarioChatViewInner({
   scenario,
   npcs,
   turns,
+  focusMessageId,
   hasOlderTurns = false,
   loadingOlderTurns = false,
   onLoadOlder,
@@ -200,6 +203,8 @@ function ScenarioChatViewInner({
     followKeys: [pendingBubbles.length > 0 ? pendingBubbles : null],
     followBehavior: "auto",
     findOpenAnchor: () => (turns.length > 0 ? turnElement(findLatestSendStart(turns).id) : null),
+    focusId: focusMessageId,
+    findItem: turnElement,
     /**
      * 起点は「送信開始時点の末尾より後に増えた最初のターン」。ふつうはユーザ発話。
      * 「ターンを譲る」や引き直しでユーザ発話が増えなかった場合は最初の GM バブルになるが、

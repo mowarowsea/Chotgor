@@ -467,7 +467,9 @@ async def _deliver_session(
     # キャラクター回答到着完了（遅延返信の配達）→ ntfy プッシュ通知（ベストエフォート）。
     # 預かり配達もユーザ宛メッセージなので 1on1 扱い（うつつのシーン内発話とは区別する）。
     from backend.lib.notify import notify_character_spoke
-    notify_character_spoke(used_char_name, source="1on1", session_id=session.id)
+    notify_character_spoke(
+        used_char_name, source="1on1", session_id=session.id, message_id=char_msg.id,
+    )
 
     logger.info(
         "能動配達: 返信を保存 char=%s session=%s chars=%d",

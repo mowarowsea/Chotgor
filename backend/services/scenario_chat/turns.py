@@ -68,7 +68,8 @@ def _save_turn(
         sess = sqlite.get_scenario_session(session_id)
         is_usual = getattr(sess, "engine_type", "") == "usual_days"
         notify_character_spoke(
-            speaker_name, source="うつつ" if is_usual else "シナリオ", session_id=session_id,
+            speaker_name, source="うつつ" if is_usual else "シナリオ",
+            session_id=session_id, message_id=turn_id,
         )
     return saved
 def parse_intro_to_turns(

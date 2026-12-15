@@ -81,6 +81,15 @@ class TestNotifyCharacterSpoke:
         assert payload["click"] == "/app/#s1"
         assert "topic" not in payload
 
+    def test_click_points_at_message(self, monkeypatch):
+        """届いた発話を渡すと、押した先がその発話の位置になる（/app/#{セッション}/{メッセージ}）。
+
+        リアクションだけの返事は指す発話が無いので、上のテストのとおりセッションだけを指す。
+        """
+        sent = self._capture(monkeypatch)
+        notify_mod.notify_character_spoke("はる", source="1on1", session_id="s1", message_id="m1")
+        assert [p["click"] for p in sent] == ["/app/#s1/m1"]
+
     def test_send_posts_to_hub_and_swallows_errors(self, monkeypatch):
         """_send はハブの /api/hub/notify へ JSON で POST し、失敗しても例外を外へ出さない。"""
         posted = []
@@ -146,7 +155,7 @@ class TestSaveTurnNotifySource:
         calls = []
         monkeypatch.setattr(
             notify_mod, "notify_character_spoke",
-            lambda name, *, source, session_id: calls.append((name, source, session_id)),
+            lambda name, *, source, session_id, message_id=None: calls.append((name, source, session_id)),
         )
         return calls
 

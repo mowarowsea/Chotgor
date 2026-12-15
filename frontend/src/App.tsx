@@ -88,6 +88,17 @@ function scenarioTurnsToExportMessages(
   });
 }
 
+/**
+ * URL ハッシュを読む。`#{セッションID}` か、通知から来た `#{セッションID}/{メッセージID}`。
+ * メッセージ ID は読んだらハッシュから外す（残すとリロードのたびに同じ位置へ戻される）。
+ * replaceState は hashchange を起こさない。
+ */
+function takeLocationHash(): { sessionId: string; messageId: string | null } {
+  const [sessionId = "", messageId = ""] = window.location.hash.slice(1).split("/");
+  if (messageId) window.history.replaceState(null, "", `#${sessionId}`);
+  return { sessionId, messageId: messageId || null };
+}
+
 /** アプリ全体のルートコンポーネント。 */
 export default function App() {
   const [models, setModels] = useState<Model[]>([]);
@@ -98,6 +109,8 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(typeof window !== "undefined" ? window.innerWidth >= 640 : true);
   const [userName, setUserName] = useState("ユーザ");
   const [error, setError] = useState<string | null>(null);
+  /** 指して開くメッセージ（通知から来た URL ハッシュの `/{メッセージID}`）。 */
+  const [focusMessageId, setFocusMessageId] = useState<string | null>(null);
   /** エクスポートダイアログの開閉状態。 */
   const [exportDialogOpen, setExportDialogOpen] = useState(false);
   /**
@@ -443,7 +456,8 @@ export default function App() {
    * ネットワークを待たずに画面が戻るので、リロードされたこと自体が目に付きにくくなる。
    */
   useEffect(() => {
-    const hashSessionId = window.location.hash.slice(1);
+    const { sessionId: hashSessionId, messageId: hashMessageId } = takeLocationHash();
+    if (hashMessageId) setFocusMessageId(hashMessageId);
     if (hashSessionId) {
       const snap = loadSessionSnapshot(hashSessionId);
       if (snap) {
@@ -566,7 +580,9 @@ export default function App() {
    */
   useEffect(() => {
     const onHashChange = () => {
-      const id = window.location.hash.slice(1);
+      const { sessionId: id, messageId } = takeLocationHash();
+      // 開いているセッションを指されたときも、メッセージは寄せる（自動の取り直しで届いた時点で）
+      if (messageId) setFocusMessageId(messageId);
       if (!id || id === activeSessionIdRef.current) return;
       handleSelectSession(id);
     };
@@ -848,6 +864,7 @@ export default function App() {
             scenario={activeScenarioTemplate}
             npcs={scenarioNpcs}
             turns={scenarioTurns}
+            focusMessageId={focusMessageId}
             hasOlderTurns={hasOlderTurns}
             loadingOlderTurns={loadingOlderTurns}
             onLoadOlder={loadOlderScenarioTurns}
@@ -872,6 +889,7 @@ export default function App() {
         ) : activeSessionId ? (
           <ChatView
             sessionId={activeSessionId}
+            focusMessageId={focusMessageId}
             messages={messages}
             hasOlderMessages={hasOlderMessages}
             loadingOlderMessages={loadingOlderMessages}

@@ -3,6 +3,9 @@
  * （ScenarioChatView）で共有する。
  *
  * 担うこと（優先順）:
+ *   0. メッセージを指して開いたとき（通知から。focusId）は、そのメッセージを 1 と同じく上端へ
+ *      寄せて留め直し、少しのあいだ強調する。指されたメッセージが一覧に現れるまで待つ
+ *      （開いているセッションを指され、自動の取り直しで後から届く場合）。
  *   1. セッションを開いた最初の 1 回（リロード・サイドバーからの切替）は、直近の送信の
  *      起点を画面上端へぱっと寄せ、しばらく留め直す（pinAnchorToTop）。生成中・起点なしなら最下端。
  *   2. 応答が出揃った瞬間（sending: true → false）は、その送信の起点を smooth で上端へ寄せる。
@@ -21,7 +24,7 @@
  */
 import { useEffect, useRef } from "react";
 import type { RefObject } from "react";
-import { pinAnchorToTop, scrollAnchorToTop } from "../lib/scrollAnchor";
+import { flashElement, pinAnchorToTop, scrollAnchorToTop } from "../lib/scrollAnchor";
 
 interface Options {
   /** 表示中のセッション。未指定なら「開いた直後の寄せ」をしない。 */
@@ -43,6 +46,10 @@ interface Options {
    * 引数は送信開始時点の末尾 id（undefined は送信開始を見ていない）。
    */
   findSettleAnchor: (sendStartLastItemId: string | null | undefined) => Element | null;
+  /** 指して開くメッセージ（通知から）。変わるたびに 1 回だけ寄せる。 */
+  focusId?: string | null;
+  /** id の要素。focusId を使う画面だけ渡す。 */
+  findItem?: (id: string) => Element | null;
 }
 
 export function useAnchorScroll(
@@ -56,10 +63,14 @@ export function useAnchorScroll(
     followBehavior,
     findOpenAnchor,
     findSettleAnchor,
+    focusId,
+    findItem,
   }: Options,
 ): void {
-  const findersRef = useRef({ findOpenAnchor, findSettleAnchor });
-  findersRef.current = { findOpenAnchor, findSettleAnchor };
+  const findersRef = useRef({ findOpenAnchor, findSettleAnchor, findItem });
+  findersRef.current = { findOpenAnchor, findSettleAnchor, findItem };
+  /** 寄せを済ませた focusId。同じ指し先で何度も引き戻さないための番人。 */
+  const focusedRef = useRef<string | null>(null);
   /** 直前の描画時点の sending。送信中→完了の切り替わりを検出するために持つ。 */
   const prevSendingRef = useRef(sending);
   /** 送信開始時点の末尾 id。undefined は「記録なし」。 */
@@ -85,6 +96,20 @@ export function useAnchorScroll(
     const toBottom = (behavior: ScrollBehavior) =>
       container.scrollTo({ top: container.scrollHeight, behavior });
 
+    if (
+      focusId && focusedRef.current !== focusId && !sending
+      && sessionId && itemsSessionId === sessionId
+    ) {
+      const target = findersRef.current.findItem?.(focusId);
+      if (target) {
+        focusedRef.current = focusId;
+        openedForRef.current = sessionId;
+        unpinRef.current = pinAnchorToTop(container, target);
+        flashElement(target);
+        return;
+      }
+    }
+
     if (sessionId && openedForRef.current !== sessionId) {
       // このセッションの一覧が描画されるまで待つ（移動先が定まらないため）。
       if (itemsSessionId !== sessionId) return;
@@ -109,7 +134,7 @@ export function useAnchorScroll(
     toBottom(followBehavior);
     // followKeys は呼び出し側が意味のある単位で渡す値の列。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionId, itemsSessionId, lastItemId, sending, followBehavior, scrollRef, ...followKeys]);
+  }, [sessionId, itemsSessionId, lastItemId, sending, followBehavior, scrollRef, focusId, ...followKeys]);
 
   // アンマウント時に留め直しを止める（rAF とリスナーを残さない）。
   useEffect(() => () => unpinRef.current?.(), []);

@@ -84,6 +84,9 @@ response_key = sha1(raw_response.encode("utf-8")).hexdigest()[:16]   # None は 
 シナリオ（`ScenarioChatView`）と 1on1（`MessageList`）の自動スクロールは `hooks/useAnchorScroll.ts` に一本化している。
 優先順に:
 
+0. **メッセージを指して開いたとき**（通知から。URL ハッシュの `/{メッセージID}`）— そのメッセージを 1 と同じ留め直しで上端へ寄せ、
+   少しのあいだ枠で強調する。開いているセッションを指されたときも、そのメッセージが一覧に現れた時点で寄せる。
+   ウィンドウより古くて一覧に無いメッセージは指せない（1 に落ちる）
 1. **開いた直後**（リロード・サイドバーからの切替。セッションごとに 1 回）— 一覧がそのセッションのものに
    描き替わるのを待って、直近の送信の**起点**を画面上端へ寄せ、`PIN_DURATION_MS`（= 3000ms）のあいだ毎フレーム
    位置を確かめて留め直す（`lib/scrollAnchor.pinAnchorToTop`）。後から画像・Markdown・推論ブロックの高さが伸びても
@@ -162,3 +165,4 @@ response_key = sha1(raw_response.encode("utf-8")).hexdigest()[:16]   # None は 
 - 2026-11-03 1on1 への横展開: `GET /api/chat/sessions/{id}?limit=`・`GET .../messages?before=&limit=`・`(created_at, rowid)` カーソル・`useMessageWindow`・`useInfiniteScrollTop`（`ScenarioChatView` から抽出）・スナップショットの `hasOlderMessages`。テストは `tests/test_sqlite_chat.py` と `tests/test_chat_api.py`
 - 2026-12-10 1on1 とシナリオの自動スクロールを `useAnchorScroll` へ一本化。`scrollIntoView` を撤去し、開いた直後の起点の留め直し・出揃ったときの起点寄せ・生成中の最下端追従を共通化（`d507f28`）。本書をテンプレ整形し、旧題「シナリオ履歴の転送・描画コスト削減」（旧ファイル名 scenario_history_perf_plan）から改めた
 - 2026-12-15 1on1 の画面が自分で取り直すようにした（§8）。キャラ発のメッセージがリロードなしで出る
+- 2026-12-15 メッセージを指して開く（通知から）を自動スクロールの最優先に足した
