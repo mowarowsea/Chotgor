@@ -1,5 +1,6 @@
 """キャラクター CRUD REST API。"""
 
+import asyncio
 import base64
 import logging
 import uuid
@@ -324,8 +325,10 @@ async def get_pressures(request: Request, character_id: str):
 @router.delete("/{character_id}", status_code=204)
 async def delete_character(request: Request, character_id: str):
     """キャラクターと、紐づく全データをカスケード削除する（SQLite → LanceDB の順）。"""
-    ok = request.app.state.memory_manager.delete_character_with_inscribed_memories(
-        character_id, uploads_dir=request.app.state.uploads_dir
+    # playground の後片付けは docker（WSL）を最大で数十秒待つため、ループを塞がないよう別スレッドで回す
+    ok = await asyncio.to_thread(
+        request.app.state.memory_manager.delete_character_with_inscribed_memories,
+        character_id, uploads_dir=request.app.state.uploads_dir,
     )
     if not ok:
         raise HTTPException(status_code=404, detail="Character not found")

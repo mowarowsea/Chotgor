@@ -4,6 +4,7 @@
 フォーム解釈ヘルパーを提供する。
 """
 
+import asyncio
 import json
 import uuid
 from datetime import date
@@ -561,8 +562,10 @@ def _persist_usual_world(sqlite, character_id: str, character_name: str, form) -
 @router.post("/characters/{character_id}/delete")
 async def delete_character(request: Request, character_id: str):
     """キャラクターと、紐づく全データをカスケード削除する（SQLite → LanceDB の順）。"""
-    request.app.state.memory_manager.delete_character_with_inscribed_memories(
-        character_id, uploads_dir=request.app.state.uploads_dir
+    # playground の後片付けは docker（WSL）を最大で数十秒待つため、ループを塞がないよう別スレッドで回す
+    await asyncio.to_thread(
+        request.app.state.memory_manager.delete_character_with_inscribed_memories,
+        character_id, uploads_dir=request.app.state.uploads_dir,
     )
     return RedirectResponse(url="/ui/characters", status_code=303)
 
