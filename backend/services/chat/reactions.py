@@ -47,12 +47,23 @@ def _quote(content: str) -> str:
     return text
 
 
+# 単独配達のターンで「言葉を返さない」を表す本文。これだけの本文は保存しない。
+# 書き方を決めておかないと、モデルは返さなかったこと自体を本文に書く（例: "No reply."）。
+NO_REPLY_MARKER = "[no_reply]"
+
+
+def is_no_reply(text: str) -> bool:
+    return (text or "").strip() == NO_REPLY_MARKER
+
+
 def build_reaction_delivery_annotation(
-    reactions: list, messages_by_id: dict, user_label: str
+    reactions: list, messages_by_id: dict, user_label: str, *, standalone: bool = False
 ) -> str:
     """届けるユーザのリアクションを、キャラ本人へ伝える注釈文に組む。
 
     返事を書く癖を抑えるため、返さない選択肢を明示する（確率の指示は書かない）。
+    standalone=True（それだけを知らせる単独配達のターン）では、言葉を返さないときの
+    本文 ``NO_REPLY_MARKER`` も添える。送信に併合するターンは返事を書く前提なので添えない。
     対象の発言が消えているリアクションは載せない。載せるものが無ければ空文字列。
     """
     lines = []
@@ -69,6 +80,7 @@ def build_reaction_delivery_annotation(
         "【リアクション】\n"
         + "\n".join(lines)
         + "\n返事はしてもいいし、しなくてもいい。リアクションを返すだけでも、何もしなくてもいい。"
+        + (f"\n言葉を返さないなら、本文には {NO_REPLY_MARKER} とだけ書く。" if standalone else "")
     )
 
 

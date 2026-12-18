@@ -311,6 +311,7 @@ async def _deliver_session(
         reaction_text = build_reaction_delivery_annotation(
             pending_reactions, {m.id: m for m in messages},
             resolve_user_label(char, sqlite),
+            standalone=True,
         )
         # 配達マークは LLM 呼び出しの前（預かりメッセージと同じく再送ループを作らない）
         sqlite.mark_reactions_delivered([r.id for r in pending_reactions], started_at)
@@ -414,8 +415,11 @@ async def _deliver_session(
 
     if accumulated_reasoning:
         debug_logger.log_reasoning(accumulated_reasoning)
-    if not full_text.strip():
-        # 空応答は保存しない（配達マークは済んでいるため、次のユーザターンで
+    from backend.services.chat.reactions import is_no_reply
+
+    no_reply = is_no_reply(full_text)
+    if no_reply or not full_text.strip():
+        # 空応答・「言葉を返さない」（NO_REPLY_MARKER だけの本文）は保存しない（配達マークは済んでいるため、次のユーザターンで
         # 通常履歴としてキャラに渡る — 時間差注釈だけが失われる）。
         # リアクションだけを返した場合は、それも本人からの返事なので通知する。
         if sqlite.has_character_reaction_since(session.id, started_at):
@@ -423,6 +427,12 @@ async def _deliver_session(
             notify_character_spoke(char.name, source="1on1", session_id=session.id)
             logger.info(
                 "能動配達: リアクションだけを返した char=%s session=%s",
+                char.name, session.id,
+            )
+            return
+        if no_reply:
+            logger.info(
+                "能動配達: 言葉を返さないことを選んだ char=%s session=%s",
                 char.name, session.id,
             )
             return

@@ -98,6 +98,8 @@ class TestPaletteAndAnnotation:
 
     ハートは異体字セレクタの有無を吸収すること、パレット外は弾くこと、
     注釈に「返さない選択肢」が明示されること（返事を書く癖を抑えるため）を確認する。
+    言葉を返さないときの本文 [no_reply] は、単独配達（standalone=True）のときだけ添える
+    （送信に併合するターンはユーザの発言へ返事を書く前提なので添えない）。
     """
 
     def test_normalize_heart_and_reject_others(self):
@@ -114,6 +116,14 @@ class TestPaletteAndAnnotation:
         assert "もわが、あなたの「今日は雨だったね」に 👍 を付けた" in text
         assert "しなくてもいい" in text
         assert "何もしなくてもいい" in text
+
+    def test_no_reply_marker_only_in_standalone(self):
+        r = SimpleNamespace(message_id="m1", emoji="👍")
+        msg = SimpleNamespace(content="今日は雨だったね")
+        assert "[no_reply]" in build_reaction_delivery_annotation(
+            [r], {"m1": msg}, "もわ", standalone=True,
+        )
+        assert "[no_reply]" not in build_reaction_delivery_annotation([r], {"m1": msg}, "もわ")
 
     def test_annotation_skips_vanished_messages(self):
         r = SimpleNamespace(message_id="gone", emoji="👍")
@@ -297,6 +307,8 @@ class TestReactionDelivery:
     - 未配達のメッセージがあるセッションは能動配達に任せる（二重に問い合わせない）
     - 返信は生成開始時刻で保存され、生成中にユーザが送った発言より前に並ぶ（行き違い）
     - 本文なしでリアクションだけ返したときも通知する
+    - 本文が [no_reply] だけなら保存しない（「No reply.」等が発言として表示されるのを防ぐ）。
+      リアクションも返していれば、リアクションだけの返事として通知する
     - 対面に入る前に付けたリアクションも、対面中にそのまま届ける
     """
 
@@ -378,6 +390,38 @@ class TestReactionDelivery:
         assert len(sqlite_store.list_chat_messages(sid)) == 1
         assert patched_llm["notified"] == []
         assert sqlite_store.list_undelivered_user_reactions(sid) == []
+
+    @pytest.mark.asyncio
+    async def test_no_reply_marker_is_not_saved(self, sqlite_store, patched_llm):
+        _, sid = _make_char_session(sqlite_store)
+        mid = _msg(sqlite_store, sid, "character", "やあ")
+        r = sqlite_store.set_reaction(session_id=sid, message_id=mid, reactor="user", emoji="👍")
+        await run_pending_reaction_deliveries(
+            _state(sqlite_store, _FakeFlow(events=[("text", " [no_reply]\n")])),
+            now=r.created_at + timedelta(minutes=5),
+        )
+        assert [m.content for m in sqlite_store.list_chat_messages(sid)] == ["やあ"]
+        assert patched_llm["notified"] == []
+        assert "[no_reply]" in patched_llm["user_content"]
+
+    @pytest.mark.asyncio
+    async def test_no_reply_marker_with_reaction_notifies(self, sqlite_store, patched_llm):
+        _, sid = _make_char_session(sqlite_store)
+        user_mid = _msg(sqlite_store, sid, "user", "見て見て")
+        mid = _msg(sqlite_store, sid, "character", "どれどれ")
+        r = sqlite_store.set_reaction(session_id=sid, message_id=mid, reactor="user", emoji="🎉")
+
+        def _she_reacts():
+            sqlite_store.set_reaction(
+                session_id=sid, message_id=user_mid, reactor="character", emoji="👀",
+            )
+
+        flow = _FakeFlow(events=[("text", "[no_reply]")], on_stream=_she_reacts)
+        await run_pending_reaction_deliveries(
+            _state(sqlite_store, flow), now=r.created_at + timedelta(minutes=5),
+        )
+        assert [m.content for m in sqlite_store.list_chat_messages(sid)] == ["見て見て", "どれどれ"]
+        assert patched_llm["notified"] == ["はる"]
 
     @pytest.mark.asyncio
     async def test_pre_face_to_face_reaction_still_delivered(self, sqlite_store, patched_llm):
