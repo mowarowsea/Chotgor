@@ -434,9 +434,16 @@ export default function App() {
   sessionsRef.current = sessions;
   const sendingRef = useRef(sending);
   sendingRef.current = sending;
+  const charactersRef = useRef(characters);
+  charactersRef.current = characters;
   const refreshOpenChat = useCallback(async () => {
-    const list = await fetchSessions();
+    // キャラ一覧は対面モードのため（別端末・visit_user で対面に入ると背景が付かないまま残る）
+    const [list, chars] = await Promise.all([
+      fetchSessions(),
+      fetchCharacters().catch(() => null),
+    ]);
     if (JSON.stringify(list) !== JSON.stringify(sessionsRef.current)) setSessions(list);
+    if (chars && JSON.stringify(chars) !== JSON.stringify(charactersRef.current)) setCharacters(chars);
     const sid = activeSessionIdRef.current;
     if (!sid || isScenarioSessionRef.current) return;
     const detail = await fetchSession(sid, { limit: MESSAGE_PAGE_SIZE });
@@ -446,7 +453,7 @@ export default function App() {
     if (detail.messages.some((m) => !known.has(m.id))) applyMessageWindow(detail);
     if (sendingRef.current) return;
     await reloadReactions();
-  }, [activeSessionIdRef, applyMessageWindow, reloadReactions, setSessions]);
+  }, [activeSessionIdRef, applyMessageWindow, reloadReactions, setSessions, setCharacters]);
   useAutoRefresh({ sending, refresh: refreshOpenChat });
 
   /**

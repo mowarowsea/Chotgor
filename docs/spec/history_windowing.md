@@ -1,7 +1,7 @@
 # 履歴ウィンドウと無限スクロール（History windowing）
 
 > 状態: 稼働中
-> 最終更新: 2026-12-10（テンプレ整形・棚卸し反映。自動スクロールを useAnchorScroll 一本化に合わせて書き直し）
+> 最終更新: 2026-12-18（自動の取り直しにキャラ一覧を追加）
 > 主なコード: `backend/services/scenario_chat/serializers.py`（`response_key` / `scenario_turn_to_dict`）, `backend/repositories/sqlite/stores/scenario_store.py`（`list_scenario_turns`）, `backend/api/scenario_chat/sessions.py`, `backend/repositories/sqlite/stores/chat_store.py`（`list_chat_messages` / `_message_order`）, `backend/api/chat.py`（`_list_message_window`）, `backend/api/utils.py`（`message_to_dict` / `reasoning_parts`）, `frontend/src/components/ChatBubbles/ThinkingBlock.tsx`, `frontend/src/hooks/useAnchorScroll.ts`, `frontend/src/lib/scrollAnchor.ts`, `frontend/src/hooks/useInfiniteScrollTop.ts`, `frontend/src/hooks/useScenarioChat.ts`, `frontend/src/hooks/useMessageWindow.ts`, `frontend/src/components/ScenarioChatView/index.tsx`, `frontend/src/components/MessageList.tsx`, `frontend/src/App.tsx`, `frontend/src/lib/sessionSnapshot.ts`
 > 関連: [scenario_chat.md](scenario_chat.md), [scenario_turn_variants.md](scenario_turn_variants.md), [chat_turn_variants.md](chat_turn_variants.md)
 
@@ -128,8 +128,9 @@ response_key = sha1(raw_response.encode("utf-8")).hexdigest()[:16]   # None は 
 キャラ発のメッセージは、ユーザの送信と関係なく届くことがある。能動配達の返信、`speak_later`、push（新規セッション）、
 キャラのリアクションがそれにあたる。これらをリロードせずに画面へ出すため、1on1 の画面は自分で取り直す（`hooks/useAutoRefresh.ts`）。
 
-- **タブが見えている間は 30 秒ごと**に、セッション一覧と、開いている 1on1 の直近ウィンドウ・リアクション一覧を取り直す。
-  見えていないタブでは取り直さない
+- **タブが見えている間は 30 秒ごと**に、セッション一覧・キャラ一覧と、開いている 1on1 の直近ウィンドウ・リアクション一覧を取り直す。
+  見えていないタブでは取り直さない。キャラ一覧は対面モードのため（別の端末やキャラ本人の `visit_user` で対面に入ると、
+  メッセージだけ対面のものになり背景が付かない）。中身が変わったときだけ反映する
 - **タブが見える状態に戻ったら（`visibilitychange` / `focus`）すぐ取り直す**。ntfy の通知から開いたときに、待たずに出るように。
   続けて起きた契機は 2 秒以内なら 1 回にまとめる
 - **送信中は取り直さない**（楽観バブル・ストリーミングとの取り合いを避ける。リアクションの再取得と同じ）
@@ -182,3 +183,4 @@ response_key = sha1(raw_response.encode("utf-8")).hexdigest()[:16]   # None は 
 - 2026-12-15 1on1 の画面が自分で取り直すようにした（§8）。キャラ発のメッセージがリロードなしで出る
 - 2026-12-15 メッセージを指して開く（通知から）を自動スクロールの最優先に足した
 - 2026-12-15 1on1 の reasoning を遅延取得に（§9）。エクスポートは 1on1 も常に全件を取り直す
+- 2026-12-18 自動の取り直しでキャラ一覧も取り直す（対面モードの追従。タブ復帰で背景が付かなかった）
