@@ -14,6 +14,8 @@
 """
 
 import uuid
+
+import pytest
 from datetime import datetime, timedelta
 
 from backend.services.chat.request_builder import build_system_prompt, build_turn_annotation
@@ -26,6 +28,7 @@ from backend.services.pressure.engine import (
     _BOREDOM_MID_LINES,
     _FATIGUE_DEFAULT_RATE,
     _FATIGUE_MIN_RATE,
+    _FATIGUE_ONSET_RATE,
     _SOCIAL_GOOD_LINES,
     _SOCIAL_HIGH_LINES,
     _SOCIAL_MID_LINES,
@@ -604,6 +607,57 @@ class TestOutwardActs:
         calm = compute_body(base, _NOW, profile, "c1", self_name="はる")
         busy = compute_body(base + scene, _NOW, profile, "c1", self_name="はる")
         assert busy > calm
+
+
+class TestFatigueOnsetRate:
+    """疲れはじめる下限（_FATIGUE_ONSET_RATE）を検証するテストクラス。
+
+    疲労は本人の平常との比で測るので、平常が小さい静かな子は少し話しただけで比が大きく
+    振れていた（キャラの平常約12件/日で、38件話した翌日に体調圧 0.96）。超過側だけ平常件数を
+    max(平常, 下限) に置き換え、1日に下限ほどまでなら疲れが増えないようにする。
+    好調側（平常より静かな日）は本人の平常のまま測るので、下限の影響を受けない。
+    """
+
+    @staticmethod
+    def _quiet_history():
+        events = []
+        for day in range(1, 30):
+            events.extend(_acts_on_day(day, 5))  # 平常 5件/日の静かな子
+        return events
+
+    def test_below_onset_does_not_tire(self):
+        """平常より多くても、下限に届かない日なら疲労はちょうど平常（0.5）に留まる。"""
+        profile = merge_profile({"body": {"fatigue_sensitivity": 1.4}})
+        events = self._quiet_history() + _acts_on_day(0, 12)
+        body = compute_body(events, _NOW, profile, "c-onset")
+        assert body - rhythm_component("c-onset", _NOW) == pytest.approx(0.5)
+
+    def test_above_onset_tires(self):
+        """下限を大きく超えて話した日は、ちゃんと疲れる。"""
+        profile = merge_profile(None)
+        events = self._quiet_history() + _acts_on_day(0, 80)
+        body = compute_body(events, _NOW, profile, "c-onset")
+        assert body - rhythm_component("c-onset", _NOW) > 0.6
+
+    def test_quiet_side_uses_own_baseline(self):
+        """平常より静かな日は本人の平常で測る（下限で好調側が潰れない）。"""
+        profile = merge_profile(None)
+        events = []
+        for day in range(3, 30):
+            events.extend(_acts_on_day(day, 5))
+        body = compute_body(events, _NOW, profile, "c-onset")
+        assert body - rhythm_component("c-onset", _NOW) < 0.4
+
+    def test_busy_character_unaffected(self):
+        """平常が下限を上回るよく喋る子には、下限は効かない（本人の平常で測る）。"""
+        assert _FATIGUE_ONSET_RATE < 20
+        profile = merge_profile(None)
+        events = []
+        for day in range(1, 30):
+            events.extend(_acts_on_day(day, 20))
+        events.extend(_acts_on_day(0, 20))
+        body = compute_body(events, _NOW, profile, "c-busy")
+        assert abs(body - rhythm_component("c-busy", _NOW) - 0.5) < 0.1
 
 
 class TestPlainLines:

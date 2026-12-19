@@ -288,6 +288,9 @@ world_frame 注入の2箇所。
     `_FATIGUE_BASELINE_WINDOW_DAYS`（= 30）日で calendar-day 除算（ゼロ件の日も分母に含める）。データが
     `_FATIGUE_BASELINE_MIN_DAYS`（= 7）日未満の間は `_FATIGUE_DEFAULT_RATE`（= 12件/日）でコールドスタート。
     下限 `_FATIGUE_MIN_RATE`（= 4件/日）でクランプ（寡動キャラで平常 load を極端に小さくしない安全弁）
+  - **疲れはじめる下限** `_FATIGUE_ONSET_RATE`（= 18件/日）: 超過側（ratio>1）だけ、平常件数を
+    max(平常件数, 18) に置き換えて測り直す（1未満は1に揃える）。静かな子は平常が小さく、少し話しただけで
+    率が大きく振れるため、1日18件ほどまでは疲れが増えないようにする。好調側（ratio≤1）は本人の平常のまま
   - 回復は**夜バッチに依存させず**、静かな日の指数減衰に一本化（night.chronicle を回復項に使わない）
   - 体質係数 `fatigue_sensitivity` は**超過側（ratio>1）にのみ**掛ける（「疲れやすさ」であって「回復しにくさ」ではない）
 - 体調圧 = clamp(疲労 + リズム, 0, 1)。
@@ -501,7 +504,7 @@ settings キーは `spontaneous_initiative_daily_cap`（既定12）／カウン�
   「その子にとって重い日」で離席する相対量。
 - β = `_DEFAULT_BETA`（= 0.2）。θ_hard = `_DEFAULT_THETA_HARD`（= 0.95）は**絶対値で固定**（相対化しない）。
   対数中心化した体調圧では、キャラの体質（fatigue_sensitivity=1.4）で θ_hard=0.95 が平常の約2.0倍の負荷、
-  θ_base 0.75 なら約1.5倍に相当する。
+  θ_base 0.75 なら約1.5倍に相当する（平常が疲れはじめる下限を下回る子は、下限の何倍か）。
 - 発火時: `away_until = now + rest_hours`（`_DEFAULT_REST_HOURS` = 4時間）・`away_reason` を設定 →
   退去挨拶のシステムメッセージを保存（**LLM で生成しない**。`farewell_config["farewell_message"]["fatigue"]`
   があればその文面、無ければ固定の淡白な掲示）→ `chat.farewell` 封筒（payload に `farewell_type="fatigue"`・
@@ -694,3 +697,4 @@ settings キーは `spontaneous_initiative_daily_cap`（既定12）／カウン�
 - 2026-12-15 push の新規セッションが、開いている画面の一覧へリロードなしで出るようにした（history_windowing.md）
 - 2026-12-15 Tier 3（判定巡回）と設定「計器の判定モデル」を撤去。Tier 1 に `scheduler_error`（決定ログの error）・`tool_call_error`（ツールの失敗）を追加し、Chronicle / Forget の失敗を決定ログへ残すようにした
 - 2026-12-19 体調圧の疲労を「外に向けてやったこと」だけで数えるようにした（1往復は1件、GM・NPC の行や内側の作業は数えない）。平常件数の既定・下限を 12・4件/日に。退屈圧の密度は全イベントのまま（[経緯](../adr/2026-12-19_fatigue_counts_outward_acts.md)）
+- 2026-12-19 体調圧に疲れはじめる下限（18件/日）を入れた（[経緯](../adr/2026-12-19_fatigue_onset_rate.md)）

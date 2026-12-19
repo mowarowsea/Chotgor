@@ -59,6 +59,9 @@ _FATIGUE_BASELINE_MIN_DAYS = 7
 _FATIGUE_DEFAULT_RATE = 12.0
 # 平常件数/日 の下限（寡動キャラでも極端に小さい平常 load にしない安全弁）。
 _FATIGUE_MIN_RATE = 4.0
+# 疲れはじめる下限（件/日）。超過側だけ平常件数を max(平常, これ) に置き換える。
+# 平常が小さい静かな子は、少し話しただけで比が大きく振れるため（2026-12-19、本人と相談して決定）。
+_FATIGUE_ONSET_RATE = 18.0
 # load の下限。完全無活動（load=0）で log(0) が発散するのを防ぐ。
 # この値なら ratio が下限クランプ（疲労0.0）に十分届く。
 _FATIGUE_MIN_RATIO = 1e-6
@@ -553,8 +556,12 @@ def compute_body(
     load = 0.0
     for ev in acts:
         load += math.exp(-_days_between(now, ev.occurred_at) / _FATIGUE_TAU_DAYS)
-    base_load = _baseline_activity_rate(acts, now) * _FATIGUE_STEADY_FACTOR
-    ratio = max(load, _FATIGUE_MIN_RATIO) / base_load
+    rate = _baseline_activity_rate(acts, now)
+    ratio = max(load, _FATIGUE_MIN_RATIO) / (rate * _FATIGUE_STEADY_FACTOR)
+    if ratio > 1.0:
+        # 好調側は本人の平常のまま、疲れる側だけ下限まで基準を持ち上げる
+        onset_load = max(rate, _FATIGUE_ONSET_RATE) * _FATIGUE_STEADY_FACTOR
+        ratio = max(1.0, load / onset_load)
     fatigue = 0.5 + 0.5 * math.log(ratio) / math.log(_FATIGUE_HEADROOM)
     if ratio > 1.0:
         fatigue = 0.5 + (fatigue - 0.5) * sensitivity
