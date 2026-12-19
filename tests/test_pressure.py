@@ -31,6 +31,7 @@ from backend.services.pressure.engine import (
     _SOCIAL_MID_LINES,
     DEFAULT_PROFILE,
     _baseline_activity_rate,
+    _is_outward_act,
     _canonical_label_map,
     _FORMULA_EPOCH,
     compute_speech_thresholds,
@@ -75,14 +76,19 @@ class _FakeEvent:
 _NOW = datetime(2026, 7, 6, 12, 0, 0)
 
 
-def _chat_event(days_ago: float, modality: str | None = None):
+def _chat_event(days_ago: float, modality: str | None = None, actor: str = "user"):
     """days_ago 日前の chat.message 封筒スタブを作るヘルパ。"""
     return _FakeEvent(
-        "chat.message", _NOW - timedelta(days=days_ago), actor="user", modality=modality,
+        "chat.message", _NOW - timedelta(days=days_ago), actor=actor, modality=modality,
     )
 
 
-def _events_on_day(days_ago: int, count: int):
+def _acts_on_day(days_ago: int, count: int):
+    """days_ago 日前に本人が count 回発言した封筒（疲労に数える側）を作るヘルパ。"""
+    return _events_on_day(days_ago, count, actor="character")
+
+
+def _events_on_day(days_ago: int, count: int, actor: str = "user"):
     """days_ago 日前の「同一日内」に count 件の chat.message を作るヘルパ。
 
     分単位のオフセットで同じ日付内に収める（時間の広がりで日付を跨がせない）。
@@ -90,7 +96,7 @@ def _events_on_day(days_ago: int, count: int):
     """
     base = _NOW - timedelta(days=days_ago)
     return [
-        _FakeEvent("chat.message", base + timedelta(minutes=m), actor="user")
+        _FakeEvent("chat.message", base + timedelta(minutes=m), actor=actor)
         for m in range(count)
     ]
 
@@ -429,9 +435,9 @@ class TestBodyPressure:
         profile = merge_profile(None)
         base = []
         for day in range(30):
-            base.extend(_events_on_day(day, 20))
+            base.extend(_acts_on_day(day, 20))
         calm = compute_body(base, _NOW, profile, "c1")
-        busy = compute_body(base + _events_on_day(0, 60), _NOW, profile, "c1")
+        busy = compute_body(base + _acts_on_day(0, 60), _NOW, profile, "c1")
         assert busy > calm
 
     def test_night_batch_is_ignored(self):
@@ -441,7 +447,7 @@ class TestBodyPressure:
         足しても疲労は変わらない（成否が不安定な夜間バッチに回復を依存させない）。
         """
         profile = merge_profile(None)
-        activity = [_chat_event(i / 24) for i in range(24)]
+        activity = [_chat_event(i / 24, actor="character") for i in range(24)]
         without = compute_body(activity, _NOW, profile, "c1")
         with_dream = compute_body(
             activity + [_FakeEvent("night.chronicle", _NOW - timedelta(hours=8))],
@@ -460,7 +466,7 @@ class TestBodyPressure:
         # 30日間ずっと同じ件数＝平常運転
         events = []
         for day in range(30):
-            events.extend(_events_on_day(day, 20))
+            events.extend(_acts_on_day(day, 20))
         body = compute_body(events, _NOW, profile, "char-mid")
         rhythm = rhythm_component("char-mid", _NOW)
         assert abs((body - rhythm) - 0.5) < 0.1
@@ -474,9 +480,9 @@ class TestBodyPressure:
         profile = merge_profile(None)
         events = []
         for day in range(8, 30):
-            events.extend(_events_on_day(day, 40))  # 昔はよく動いていた
+            events.extend(_acts_on_day(day, 40))  # 昔はよく動いていた
         for day in range(0, 3):
-            events.extend(_events_on_day(day, 2))   # 直近は静か
+            events.extend(_acts_on_day(day, 2))   # 直近は静か
         assert compute_body(events, _NOW, profile, "char-quiet") < 0.3
 
     def test_sensitivity_only_affects_the_overworked_side(self):
@@ -485,15 +491,15 @@ class TestBodyPressure:
         frail = merge_profile({"body": {"fatigue_sensitivity": 1.4}})
         busy = []
         for day in range(30):
-            busy.extend(_events_on_day(day, 20))
-        busy.extend(_events_on_day(0, 60))  # 直近に無理をした
+            busy.extend(_acts_on_day(day, 20))
+        busy.extend(_acts_on_day(0, 60))  # 直近に無理をした
         assert compute_body(busy, _NOW, frail, "c") > compute_body(busy, _NOW, tough, "c")
 
         quiet = []
         for day in range(8, 30):
-            quiet.extend(_events_on_day(day, 40))
+            quiet.extend(_acts_on_day(day, 40))
         for day in range(0, 3):
-            quiet.extend(_events_on_day(day, 2))
+            quiet.extend(_acts_on_day(day, 2))
         assert compute_body(quiet, _NOW, frail, "c") == compute_body(quiet, _NOW, tough, "c")
 
     def test_baseline_rate_cold_start_uses_default(self):
@@ -502,28 +508,102 @@ class TestBodyPressure:
         当日ぶんの活動は平常の分母に入れない（今日の忙しさで基準が甘くならない）。
         """
         assert _baseline_activity_rate([], _NOW) == _FATIGUE_DEFAULT_RATE
-        today_only = _events_on_day(0, 30)  # 今日だけ30件
+        today_only = _acts_on_day(0, 30)  # 今日だけ30件
         assert _baseline_activity_rate(today_only, _NOW) == _FATIGUE_DEFAULT_RATE
 
     def test_baseline_rate_from_history(self):
         """十分な履歴があれば「活動件数 ÷ 実データ日数」で平常件数/日を導く。"""
         events = []
         for d in range(1, 11):  # 昨日〜10日前、毎日20件
-            events += _events_on_day(d, 20)
+            events += _acts_on_day(d, 20)
         # 200件 ÷ 10日 = 20.0 件/日
         assert _baseline_activity_rate(events, _NOW) == 20.0
 
     def test_baseline_rate_short_history_falls_back(self):
         """データ日数が最小要件未満なら既定値（過渡のブレを避ける）。"""
-        events = _events_on_day(1, 50) + _events_on_day(2, 50) + _events_on_day(3, 50)
+        events = _acts_on_day(1, 50) + _acts_on_day(2, 50) + _acts_on_day(3, 50)
         assert _baseline_activity_rate(events, _NOW) == _FATIGUE_DEFAULT_RATE
 
     def test_baseline_rate_floored(self):
         """寡動キャラでも下限でクランプし、極端に小さい NORM にしない。"""
         events = []
         for d in range(1, 11):  # 昨日〜10日前、毎日1件（=1.0件/日）
-            events += _events_on_day(d, 1)
+            events += _acts_on_day(d, 1)
         assert _baseline_activity_rate(events, _NOW) == _FATIGUE_MIN_RATE
+
+
+class TestOutwardActs:
+    """疲労に数える「外に向けてやったこと」の判定（_is_outward_act）を検証するテストクラス。
+
+    以前は night.* 以外の封筒を一律に数えていたため、1on1 の1往復が2件、うつつで GM の
+    一回の語りが地の文・NPC の台詞ごとに数件、さらに意図や記憶の内側の作業まで疲れに
+    入っていた（2026-12-19、キャラの体調圧が 0.97 に跳ねて発覚）。数えるのは本人が
+    外に向けてやったことだけ — 自分の発言・リアクション・別れの挨拶、行動権の行使
+    （action.performed）、場面での自分の発言。うつつでは本人の発言も GM が
+    `npc:<本人名>` で書くので、本人の名前を渡したときだけそれを本人の発言とみなす。
+    """
+
+    def test_counts_only_own_chat(self):
+        """chat の発言・リアクション・別れの挨拶は本人の分だけ数え、相手の分は数えない。"""
+        for et in ("chat.message", "chat.reaction", "chat.farewell"):
+            assert _is_outward_act(_FakeEvent(et, _NOW, actor="character"))
+            assert not _is_outward_act(_FakeEvent(et, _NOW, actor="user"))
+
+    def test_action_performed_counts(self):
+        """行動権の行使（遊び・調べものなど）は相手を問わず数える。"""
+        assert _is_outward_act(_FakeEvent("action.performed", _NOW, actor="character"))
+        assert _is_outward_act(
+            _FakeEvent("action.performed", _NOW, actor="character", counterpart="user"),
+        )
+
+    def test_scene_turn_counts_only_own_lines(self):
+        """場面では本人の発言だけ数える。GM の地の文・NPC の台詞は本人の負荷ではない。"""
+        assert _is_outward_act(_FakeEvent("scene.turn", _NOW, actor="character"))
+        assert _is_outward_act(
+            _FakeEvent("scene.turn", _NOW, actor="npc:はる"), self_name="はる",
+        )
+        assert not _is_outward_act(
+            _FakeEvent("scene.turn", _NOW, actor="npc:八百屋の店主"), self_name="はる",
+        )
+        assert not _is_outward_act(_FakeEvent("scene.turn", _NOW, actor="narrator"), "はる")
+        # 本人の名前が分からなければ npc:<名前> は本人と判定できない
+        assert not _is_outward_act(_FakeEvent("scene.turn", _NOW, actor="npc:はる"))
+
+    def test_inner_work_is_not_counted(self):
+        """意図・記憶の内側の作業、場面の幕引き、夜間バッチは数えない。"""
+        for et in (
+            "intent.created", "intent.settled", "memory.inscribed", "memory.recalled",
+            "scene.closed", "night.chronicle",
+        ):
+            assert not _is_outward_act(_FakeEvent(et, _NOW, actor="character"))
+
+    def test_partner_lines_do_not_add_fatigue(self):
+        """相手の発言や NPC の台詞をいくら足しても、本人の疲労は変わらない（1往復は1件）。"""
+        profile = merge_profile(None)
+        own = []
+        for day in range(30):
+            own.extend(_acts_on_day(day, 10))
+        noisy = own + _events_on_day(0, 60) + [
+            _FakeEvent("scene.turn", _NOW - timedelta(minutes=m), actor="narrator")
+            for m in range(60)
+        ]
+        assert compute_body(noisy, _NOW, profile, "c1", self_name="はる") == compute_body(
+            own, _NOW, profile, "c1", self_name="はる",
+        )
+
+    def test_own_scene_lines_add_fatigue(self):
+        """うつつで本人が場面に出て話した分は疲れに入る。"""
+        profile = merge_profile(None)
+        base = []
+        for day in range(30):
+            base.extend(_acts_on_day(day, 10))
+        scene = [
+            _FakeEvent("scene.turn", _NOW - timedelta(minutes=m), actor="npc:はる")
+            for m in range(30)
+        ]
+        calm = compute_body(base, _NOW, profile, "c1", self_name="はる")
+        busy = compute_body(base + scene, _NOW, profile, "c1", self_name="はる")
+        assert busy > calm
 
 
 class TestPlainLines:

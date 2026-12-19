@@ -256,7 +256,9 @@ class TestFatigueLeave:
     _HARD_SAFE_THETA = 1.0 - _RHYTHM_AMPLITUDE / 2 - 0.05
 
     def _exhaust(self, sqlite_store, char_id, count=300, base=None):
-        """直近数時間に大量の活動イベントを積んで体調圧を最大化するヘルパ。
+        """直近数時間に本人の発言を大量に積んで体調圧を最大化するヘルパ。
+
+        疲労に数えるのは外に向けてやったことだけなので、actor は本人（character）にする。
 
         1分刻みで詰めるのは、体調圧が**平常との比の対数**になったため。
         5分刻み（25時間に散る）だと減衰で load が目減りし、リズム成分（±0.125）の
@@ -265,7 +267,7 @@ class TestFatigueLeave:
         base = base or datetime.now()
         for i in range(count):
             sqlite_store.record_timeline_event(
-                character_id=char_id, event_type="scene.turn",
+                character_id=char_id, event_type="scene.turn", actor="character",
                 origin="usual", occurred_at=base - timedelta(minutes=i),
             )
 

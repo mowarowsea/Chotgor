@@ -352,7 +352,7 @@ def _pressures_at(
     """
     window_start = t - timedelta(days=_EVENT_WINDOW_DAYS)
     windowed = [e for e in events if e.occurred_at >= window_start]
-    body = compute_body(windowed, t, profile, character_id)
+    body = compute_body(windowed, t, profile, character_id, self_name=self_name)
     return {
         "social": compute_social(
             windowed, t, profile, weight_fn, self_name=self_name, top_weight=top_weight,

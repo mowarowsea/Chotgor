@@ -54,11 +54,11 @@ _FATIGUE_HEADROOM = 3.0
 _FATIGUE_BASELINE_WINDOW_DAYS = 30
 # 平常が信頼して測れる最小データ日数。これ未満はコールドスタート扱い。
 _FATIGUE_BASELINE_MIN_DAYS = 7
-# コールドスタート時に仮定する平常件数/日。既定の平常 load ≈ 45×2.055 ≈ 92 となり、
-# データが貯まるまでは「1日90件クラスの活動が平常」の固定基準として振る舞う。
-_FATIGUE_DEFAULT_RATE = 45.0
+# コールドスタート時に仮定する平常件数/日（外に向けてやったことの件数。_is_outward_act）。
+# キャラの実測が約12件/日（2026-12-19）だったのに合わせる。
+_FATIGUE_DEFAULT_RATE = 12.0
 # 平常件数/日 の下限（寡動キャラでも極端に小さい平常 load にしない安全弁）。
-_FATIGUE_MIN_RATE = 15.0
+_FATIGUE_MIN_RATE = 4.0
 # load の下限。完全無活動（load=0）で log(0) が発散するのを防ぐ。
 # この値なら ratio が下限クランプ（疲労0.0）に十分届く。
 _FATIGUE_MIN_RATIO = 1e-6
@@ -71,6 +71,9 @@ _BOREDOM_LOOKBACK_DAYS = 23
 # 新規性側の重みになる（体調が良い日ほど「代わり映えのなさ」が効く）。
 _BOREDOM_W_BASE = 0.3
 _BOREDOM_W_SPAN = 0.4
+# 退屈圧の密度の平常件数/日。体調圧と違い全イベントで数えるので、既定・下限も別に持つ。
+_BOREDOM_DEFAULT_RATE = 45.0
+_BOREDOM_MIN_RATE = 15.0
 
 # 関係の重みが引けない相手の既定値（コールドスタート）
 _DEFAULT_RELATION_WEIGHT = 0.35
@@ -398,7 +401,9 @@ def compute_boredom(
     ]
 
     per_day = len(recent) / _BOREDOM_WINDOW_DAYS
-    baseline = _baseline_activity_rate(events, now)
+    baseline = _baseline_activity_rate(
+        events, now, default_rate=_BOREDOM_DEFAULT_RATE, min_rate=_BOREDOM_MIN_RATE,
+    )
     density = min(1.0, per_day / baseline) if baseline > 0 else 0.0
 
     canon = _canonical_label_map({
@@ -444,7 +449,30 @@ def rhythm_component(character_id: str, now: datetime) -> float:
     return _RHYTHM_AMPLITUDE * 0.5 * wave
 
 
-def _baseline_activity_rate(events: list, now: datetime) -> float:
+def _is_outward_act(event, self_name: str | None = None) -> bool:
+    """疲労に数える「外に向けてやったこと」か。
+
+    相手の発言・GM の地の文・NPC の台詞・内側の作業（intent.* / memory.* / night.*）・
+    scene.closed は数えない。1往復は1件、GM の語りが行ごとに分かれても本人の負荷にしない。
+    うつつでは本人の発言も GM が `npc:<本人名>` で書くため、self_name が要る。
+    """
+    et = event.event_type
+    actor = getattr(event, "actor", None) or ""
+    if et in ("chat.message", "chat.reaction", "chat.farewell"):
+        return actor == "character"
+    if et == "action.performed":
+        return True
+    if et == "scene.turn":
+        return actor == "character" or bool(self_name and actor == f"npc:{self_name}")
+    return False
+
+
+def _baseline_activity_rate(
+    events: list,
+    now: datetime,
+    default_rate: float = _FATIGUE_DEFAULT_RATE,
+    min_rate: float = _FATIGUE_MIN_RATE,
+) -> float:
     """キャラの「平常の活動量（件/日）」を封筒から導く（疲労の動的正規化に使う）。
 
     当日を除く観測窓内の活動イベント（night.* は活動ではないので除外）を、最古の
@@ -470,11 +498,11 @@ def _baseline_activity_rate(events: list, now: datetime) -> float:
         and _days_between(now, ev.occurred_at) <= _FATIGUE_BASELINE_WINDOW_DAYS
     ]
     if not dates:
-        return _FATIGUE_DEFAULT_RATE
+        return default_rate
     span_days = (today - min(dates)).days  # 最古の活動日から昨日（＝今日の前日）まで
     if span_days < _FATIGUE_BASELINE_MIN_DAYS:
-        return _FATIGUE_DEFAULT_RATE
-    return max(_FATIGUE_MIN_RATE, len(dates) / span_days)
+        return default_rate
+    return max(min_rate, len(dates) / span_days)
 
 
 def compute_body(
@@ -482,6 +510,7 @@ def compute_body(
     now: datetime,
     profile: dict,
     character_id: str,
+    self_name: str | None = None,
 ) -> float:
     """体調圧 — 疲労成分（イベント密度の減衰積分）＋リズム成分（固有周期の波）。
 
@@ -495,7 +524,8 @@ def compute_body(
     よく喋る子は基準が上がり同じ量では疲れない。夢中で夜更かしした翌日は疲労が
     溜まった状態から始まる（減衰積分なので「後でどっと来る」は追加実装なしに創発する）。
     回復は静かな日の指数減衰が担う（τ=1.5 = 1日で約半分回復）。
-    夜間バッチ（night.*）は活動でも回復項でもなく無視する。
+    数えるのは外に向けてやったことだけ（_is_outward_act）。夜間バッチ（night.*）や
+    内側の作業は活動でも回復項でもなく無視する。
 
     中心を 0.5 に置くのは、**好調側にも解像度を残す**ため。かつては
     `load / (HEADROOM × 平常rate × τ)` としていたが、定常状態では load ≈ 平常rate × τ
@@ -518,12 +548,12 @@ def compute_body(
         体調圧（0.0〜1.0）。
     """
     sensitivity = float(profile["body"]["fatigue_sensitivity"])
+    # 疲れに数えるのは外に向けてやったことだけ（load も平常も同じ物差しで測る）
+    acts = [ev for ev in events if _is_outward_act(ev, self_name)]
     load = 0.0
-    for ev in events:
-        if ev.event_type.startswith("night."):
-            continue  # 夜間バッチは活動でも回復でもない（回復は減衰が担う）
+    for ev in acts:
         load += math.exp(-_days_between(now, ev.occurred_at) / _FATIGUE_TAU_DAYS)
-    base_load = _baseline_activity_rate(events, now) * _FATIGUE_STEADY_FACTOR
+    base_load = _baseline_activity_rate(acts, now) * _FATIGUE_STEADY_FACTOR
     ratio = max(load, _FATIGUE_MIN_RATIO) / base_load
     fatigue = 0.5 + 0.5 * math.log(ratio) / math.log(_FATIGUE_HEADROOM)
     if ratio > 1.0:
@@ -584,7 +614,10 @@ def compute_pressures(sqlite, character_id: str, now: datetime | None = None) ->
     )
     weight_fn, top_weight = _make_relation_weight_fn(sqlite, character_id)
     # 退屈圧は体調圧で配合が変わる（§4.1）ため、体調圧を先に確定させる
-    body = compute_body(events, now, profile, character_id)
+    body = compute_body(
+        events, now, profile, character_id,
+        self_name=(getattr(char, "name", None) if char else None),
+    )
     return {
         "social": compute_social(
             events, now, profile, weight_fn,
