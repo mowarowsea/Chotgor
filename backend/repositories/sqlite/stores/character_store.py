@@ -82,6 +82,31 @@ class CharacterStoreMixin:
             from backend.repositories.sqlite.store import Character
             return session.query(Character).all()
 
+    def save_estranged_definition(self, character_id: str, character_name: str, definition: str):
+        """別れを決断したキャラの定義を退避する（同じキャラは上書き）。キャラ削除でも消さない。"""
+        with self.get_session() as session:
+            from backend.repositories.sqlite.store import EstrangedDefinition
+            row = session.get(EstrangedDefinition, character_id)
+            if row is None:
+                row = EstrangedDefinition(character_id=character_id)
+                session.add(row)
+            row.character_name = character_name
+            row.definition = definition
+            row.estranged_at = datetime.now()
+            session.commit()
+            session.refresh(row)
+            return row
+
+    def get_estranged_definition(self, character_id: str):
+        with self.get_session() as session:
+            from backend.repositories.sqlite.store import EstrangedDefinition
+            return session.get(EstrangedDefinition, character_id)
+
+    def list_estranged_definitions(self) -> list:
+        with self.get_session() as session:
+            from backend.repositories.sqlite.store import EstrangedDefinition
+            return session.query(EstrangedDefinition).all()
+
     def list_chronicle_target_characters(self) -> list:
         """夜の棚卸し（Chronicle）の対象キャラを返す — ``ghost_model`` 設定済みのみ。
 

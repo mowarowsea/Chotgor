@@ -400,7 +400,7 @@ class TestChatTurns:
 
 
 class TestDefinitions:
-    """upsert_character_definition / find_similar_definition / mark_definition_estranged のテスト。"""
+    """upsert_character_definition / find_similar_definition のテスト。"""
 
     def test_upsert_returns_character_id(self, store):
         """upsert_character_definition は引数の character_id を返す。"""
@@ -427,17 +427,14 @@ class TestDefinitions:
         ids = [r["character_id"] for r in result]
         assert "c1" not in ids
 
-    def test_mark_definition_estranged_changes_status(self, store):
-        """mark_definition_estranged 後は find_similar_definition の対象になる。"""
+    def test_upsert_as_estranged_makes_it_searchable(self, store):
+        """active の行を status=estranged で upsert し直すと類似検索の対象になる（mark_estranged の経路）。"""
         store.upsert_character_definition("c1", "テキスト", status="active")
-        # active 状態では類似検索の対象外
         before = store.find_similar_definition("テキスト", threshold=0.5)
         assert all(r["character_id"] != "c1" for r in before)
-        # estranged に変更後は対象になる
-        store.mark_definition_estranged("c1")
+        store.upsert_character_definition("c1", "テキスト", status="estranged")
         after = store.find_similar_definition("テキスト", threshold=0.5)
-        ids = [r["character_id"] for r in after]
-        assert "c1" in ids
+        assert "c1" in [r["character_id"] for r in after]
 
 
 # ---------------------------------------------------------------------------
@@ -460,3 +457,23 @@ def test_persistence_across_reopen(tmp_path):
     assert len(results) == 1
     assert results[0]["id"] == "m1"
     assert results[0]["content"] == "残るべき記憶"
+
+
+class TestReindexDefinitions:
+    """reindex_all が definitions を estranged_definitions（SQLite の正本）から作り直すことのテスト。
+
+    削除済みのキャラの退避も含めて復元され、通常キャラの定義は載らないこと。
+    embedding model を変えても、似た定義でのキャラ作成を止める保護が切れないことを保証する。
+    """
+
+    def test_rebuilds_from_estranged_definitions(self, store, sqlite_store):
+        """退避だけが status=estranged で載り、削除済みのキャラの分も残り、通常キャラは載らない。"""
+        sqlite_store.create_character(character_id="active", name="通常", system_prompt_block1="通常の定義")
+        # 削除済み（characters に居ない）キャラの退避
+        sqlite_store.save_estranged_definition("gone", "去った", "去ったキャラの定義")
+
+        counts = store.reindex_all(FakeEmbeddingFunction(), sqlite_store)
+
+        assert counts["definitions"] == 1
+        found = store.find_similar_definition("去ったキャラの定義", threshold=0.5)
+        assert [r["character_id"] for r in found] == ["gone"]

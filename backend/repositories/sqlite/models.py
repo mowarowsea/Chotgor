@@ -772,6 +772,22 @@ class ScheduleEntry(Base):
     )
 
 
+class EstrangedDefinition(Base):
+    """別れを決断したキャラの定義の退避（docs/spec/ARCHITECTURE.md「別れを決断したキャラの定義」）。
+
+    似た定義でキャラを作り直して別れを「なかったこと」にするのを防ぐための保護データ。
+    LanceDB ``definitions`` の正本で、再インデックスはここから作り直す。
+    キャラを削除しても消さない（削除と作り直しで抜けられないようにするため）。
+    """
+
+    __tablename__ = "estranged_definitions"
+
+    character_id = Column(String, primary_key=True)  # 別れを決断したキャラの id（削除後も残る）
+    character_name = Column(String, nullable=False)
+    definition = Column(Text, nullable=False)        # 別れを決断した時点の system_prompt_block1
+    estranged_at = Column(DateTime, nullable=False, default=lambda: datetime.now())
+
+
 class SpeechReservation(Base):
     """発話予約（speak_later）— キャラ発の時限発話の1件（docs/spec/speak_later.md）。
 

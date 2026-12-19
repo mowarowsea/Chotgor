@@ -15,6 +15,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from backend.api.ui.common import (
     _bubble_color_owners,
     _conflict_response,
+    _is_ajax,
     _parse_bubble_color,
     _read_image_data,
     _save_response,
@@ -24,6 +25,7 @@ from backend.lib.log_context import current_log_target, new_message_id
 from backend.lib.optimistic_lock import character_fingerprint, verify
 from backend.providers.registry import PROVIDER_LABELS
 from backend.services.character_query import ask_character
+from backend.services.estrangement import ESTRANGED_CLONE_MESSAGE, find_estranged_clone
 from backend.services.schedule.scene_selection import DEFAULT_SCENES_PER_DAY
 
 router = APIRouter(prefix="/ui", tags=["ui"])
@@ -43,11 +45,16 @@ async def characters_list(request: Request):
 
 @router.get("/characters/new", response_class=HTMLResponse)
 async def new_character_form(request: Request):
+    return _render_new_form(request)
+
+
+def _render_new_form(request: Request, error: str | None = None, status_code: int = 200):
     model_presets = request.app.state.sqlite.list_model_presets()
     return get_templates().TemplateResponse(
         request,
         "character_edit.html",
         {
+            "error": error,
             "character": None,
             "action": "/ui/characters/new",
             "model_presets": model_presets,
@@ -61,6 +68,7 @@ async def new_character_form(request: Request):
                 request.app.state.sqlite.list_characters()
             ),
         },
+        status_code=status_code,
     )
 
 
@@ -70,6 +78,13 @@ async def create_character(request: Request):
     name = (form.get("name") or "").strip()
     if not name:
         return RedirectResponse(url="/ui/characters/new", status_code=303)
+
+    if await asyncio.to_thread(
+        find_estranged_clone,
+        getattr(request.app.state, "vector_store", None),
+        form.get("system_prompt_block1", ""),
+    ):
+        return _render_new_form(request, error=ESTRANGED_CLONE_MESSAGE, status_code=409)
 
     image_data = await _read_image_data(form)
 
@@ -154,6 +169,20 @@ async def update_character(request: Request, character_id: str):
     if not verify(form, character_fingerprint(sqlite, character_id)):
         return _conflict_response(request, form, f"/ui/characters/{character_id}")
 
+    new_definition = form.get("system_prompt_block1", "")
+    existing = sqlite.get_character(character_id)
+    if (
+        existing is not None
+        and new_definition.strip() != (existing.system_prompt_block1 or "").strip()
+        and await asyncio.to_thread(
+            find_estranged_clone,
+            getattr(request.app.state, "vector_store", None),
+            new_definition,
+            character_id,
+        )
+    ):
+        return _estranged_clone_response(request, character_id)
+
     ghost_model = form.get("ghost_model") or None
     judge_preset_id = form.get("judge_preset_id") or None
 
@@ -210,6 +239,16 @@ async def update_character(request: Request, character_id: str):
         _persist_usual_world(sqlite, character_id, char.name, form)
     # 保存後の指紋を返し、開いたままのフォームを最新状態に追従させる。
     return _save_response(request, "/ui/characters", character_fingerprint(sqlite, character_id))
+
+
+def _estranged_clone_response(request: Request, character_id: str):
+    """定義を別れを決断したキャラに似せる保存を拒む。何も保存しない。
+
+    自動保存には 422 と文言（autosave.js が状態表示に出す）、通常送信には編集画面へ戻す。
+    """
+    if _is_ajax(request):
+        return JSONResponse({"ok": False, "message": ESTRANGED_CLONE_MESSAGE}, status_code=422)
+    return RedirectResponse(url=f"/ui/characters/{character_id}", status_code=303)
 
 
 async def _build_face_bg_images(form, existing: list) -> list | None:

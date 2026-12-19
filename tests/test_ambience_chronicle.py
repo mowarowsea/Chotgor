@@ -191,10 +191,12 @@ class TestCheckEstrangement:
         char = sqlite_store.get_character(cid)
         assert getattr(char, "relationship_status", "active") == "estranged"
 
-    def test_vector_store_mark_called_when_estranged(self, sqlite_store, farewell_config_dict):
-        """疎遠化確定時に vector_store.mark_definition_estranged() が呼ばれること。"""
+    def test_definition_saved_and_registered_when_estranged(self, sqlite_store, farewell_config_dict):
+        """疎遠化確定時に定義が estranged_definitions へ退避され、ベクトルストアへ status=estranged で載ること。"""
         cid = str(uuid.uuid4())
-        sqlite_store.create_character(character_id=cid, name="EstrangedVector")
+        sqlite_store.create_character(
+            character_id=cid, name="EstrangedVector", system_prompt_block1="静かな図書館の司書",
+        )
         sqlite_store.update_character(cid, farewell_config=farewell_config_dict)
         char = sqlite_store.get_character(cid)
 
@@ -202,7 +204,11 @@ class TestCheckEstrangement:
         with patch.object(sqlite_store, "get_negative_exit_count", return_value=5):
             asyncio.run(_check_estrangement(char, sqlite_store, vector_store=mock_vector_store))
 
-        mock_vector_store.mark_definition_estranged.assert_called_once_with(cid)
+        mock_vector_store.upsert_character_definition.assert_called_once_with(
+            cid, "静かな図書館の司書", status="estranged",
+        )
+        saved = sqlite_store.get_estranged_definition(cid)
+        assert saved is not None and saved.definition == "静かな図書館の司書"
 
     def test_vector_store_none_does_not_raise(self, sqlite_store, farewell_config_dict):
         """vector_store が None でも例外が発生しないこと。"""
@@ -217,20 +223,23 @@ class TestCheckEstrangement:
         assert getattr(char, "relationship_status", "active") == "estranged"
 
     def test_vector_store_error_does_not_propagate(self, sqlite_store, farewell_config_dict):
-        """vector_store.mark_definition_estranged() が例外を投げても run_chronicle が落ちないこと。"""
+        """ベクトルストアへの登録が例外を投げても落ちず、SQLite の更新と退避は残ること。"""
         cid = str(uuid.uuid4())
-        sqlite_store.create_character(character_id=cid, name="VectorStoreError")
+        sqlite_store.create_character(
+            character_id=cid, name="VectorStoreError", system_prompt_block1="定義",
+        )
         sqlite_store.update_character(cid, farewell_config=farewell_config_dict)
         char = sqlite_store.get_character(cid)
 
         mock_vector_store = MagicMock()
-        mock_vector_store.mark_definition_estranged.side_effect = RuntimeError("LanceDB接続失敗")
+        mock_vector_store.upsert_character_definition.side_effect = RuntimeError("LanceDB接続失敗")
         with patch.object(sqlite_store, "get_negative_exit_count", return_value=5):
             asyncio.run(_check_estrangement(char, sqlite_store, vector_store=mock_vector_store))
 
         # ベクトルストアエラーがあっても relationship_status は更新されていること
         char = sqlite_store.get_character(cid)
         assert getattr(char, "relationship_status", "active") == "estranged"
+        assert sqlite_store.get_estranged_definition(cid) is not None
 
 
 # ─── run_chronicle() — farewell_config 更新 ───────────────────────────────────

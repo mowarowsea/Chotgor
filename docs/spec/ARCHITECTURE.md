@@ -259,19 +259,25 @@
 
 | パス | 内容 |
 |---|---|
-| `data/chotgor.db` | SQLite。キャラクター・セッション・記憶メタデータ・設定の source of truth |
-| `data/lancedb/` | LanceDB。`inscribed_memories` / `chat_turns` / `definitions` / `working_memory_threads` の4テーブル（単一テーブル＋`character_id` フィルタ方式）。`definitions` の用途は下 |
+| `data/chotgor.db` | SQLite。キャラクター・セッション・記憶メタデータ・設定の source of truth。`estranged_definitions` の用途は下 |
+| `data/lancedb/` | LanceDB。`inscribed_memories` / `chat_turns` / `definitions` / `working_memory_threads` の4テーブル（単一テーブル＋`character_id` フィルタ方式）。`definitions` の用途は下（別れを決断したキャラの定義） |
 | `data/syukujitsu.csv` | 内閣府の祝日一覧のキャッシュ。`lib/jp_holidays.py` が無い／30日より古いときに自動取得する（失敗時は手元のファイルで続行） |
 | `data/uploads/` | チャット添付の実体（画像・音声・テキスト）。ファイル名は添付ID（拡張子なし）、種別・MIME は `chat_attachments` 側 |
 | `data/character_files/` | キャラ本人が `note` で書き留めた部屋・体の記述。`{character_id}/{my_room,user_room,my_body}.txt` |
 | `data/playground/` | playground の `/keep` の実体。`{character_id}/` を箱の `/keep` へバインドマウントする（[playground.md](playground.md)） |
 | `data/backups/` ・ `data/chotgor.db.bak*` | 手作業のバックアップ置き場（マイグレーション前の退避など。コードは参照しない） |
 
-- **LanceDB `definitions` テーブル**: キャラクター定義（`system_prompt_block1`）のベクトル。
-  `POST /api/characters`（REST）での作成時に「別れを決断した（estranged）キャラと類似する定義」での
-  再作成を 409 で拒むためにあり、作成・定義変更時に upsert、キャラ削除時に削除する。
-  管理UI（`/ui/characters/new`）経由の作成はこの検査を通らず、status を `estranged` で登録する経路も
-  現状無いため、実質的には働いていない。
+- **別れを決断したキャラの定義（SQLite `estranged_definitions`・LanceDB `definitions`）**: 別れを決断した
+  （estranged）キャラと似た定義でキャラを作り直し、別れを「なかったこと」にするのを防ぐためにある。
+  - 別れを決断した瞬間に、その時点の定義（`system_prompt_block1`）を SQLite `estranged_definitions` へ退避し、
+    同じ文を LanceDB `definitions` へ status=`estranged` で登録する（`services/estrangement.mark_estranged`。
+    なりゆきの退席判定と Chronicle 後の確認の2経路が共有）。`definitions` に載るのはこの行だけ
+  - 作成（REST `POST /api/characters`・管理UI `/ui/characters/new`）と定義の変更（REST PATCH・管理UI 保存）の前に、
+    `definitions` と似ていないかを確かめる（`services/estrangement.find_estranged_clone`。コサイン距離 0.1 未満で拒否。
+    定義変更では自分自身の行を除く）。REST は 409、管理UIの新規作成はフォームへ警告つきで戻し、自動保存は 422 と文言を返す。
+    ベクトルストアが使えないときは検査せずに通す
+  - キャラを削除しても両方とも残す（保護のためのデータなので、削除と作り直しで抜けられないように）。
+    embedding model を変えたときの再インデックスでは、`estranged_definitions` を正として `definitions` を作り直す
 - **キャラクター削除**: そのキャラに紐づくデータは全部消す。入口は
   `memory/manager.delete_character_with_inscribed_memories`（REST・管理UIの両方から呼ぶ）。
   SQLite を `character_store.delete_character_cascade` で1トランザクションで消してから、
@@ -284,7 +290,8 @@
     その NPC・セッション・ターン、キー名に character_id を含む `global_settings` 行
     （`last_interaction_{id}`・`face_to_face_asleep_{id}` など）
   - 残すもの: ログ・計測系（`debug_log_entries`／`llm_usage_events`／`tool_call_events`／`alarms`）。
-    他キャラと共有しうるもの（持ち主の無い通常シナリオで PC として出た回のターン、グループの発話）も残す
+    他キャラと共有しうるもの（持ち主の無い通常シナリオで PC として出た回のターン、グループの発話）も残す。
+    別れを決断したキャラの定義（SQLite `estranged_definitions`・LanceDB `definitions`）も残す（上の「別れを決断したキャラの定義」）
 - **未使用の列**: `characters.allowed_tools`（Claude CLI の組み込みツール許可。`_build_tools_flag` は常に空を返し、
   組み込みツールは一切有効にしない）・`characters.cleanup_config`（保存されるだけで読む処理が無い）。
 
@@ -1052,7 +1059,6 @@ Ollama の思考を切る `ollama_no_think` はプリセットではなくグロ
   `api/chat.py` の一部は `split("@")[0]`（resolver は `rsplit("@", 1)`）で `@` を含むキャラ名でずれる。
 - **添付の能力宣言**: anthropic・ollama は画像を宣言（基底の既定 `{"image","text"}`）するが実際は渡らない（ollama は黙って捨てる）。
 - **Docker 残骸**: backend は Docker 不可だが、ルートに `Dockerfile` が残っている。
-- **LanceDB `definitions`**: 類似 estranged 検査が REST 作成経路にしか無く、estranged で登録する経路も無い（§2「data/」）。
 
 ## 8. 変更履歴
 - 2026-06-11 ツール実行を `tool_call_events` へ実行時記録するように。生ログの逆解析（`tag_extract.py`）は過去ログ互換へ降格
@@ -1085,3 +1091,4 @@ Ollama の思考を切る `ollama_no_think` はプリセットではなくグロ
 - 2026-12-11 1on1 の引き直し中にプロバイダーがエラーを返したら、旧応答を残して失敗を返すように
 - 2026-12-13 「設計メモ」7か所を `docs/adr/2026-12-13_architecture_legacy.md` へ移す
 - 2026-12-13 削除したメッセージを LanceDB `chat_turns` からも消す（9-29 のブランチをマージ）
+- 2026-12-19 別れを決断したキャラの定義を SQLite `estranged_definitions` へ退避し、似た定義での作成・定義変更を管理UIでも止める。削除しても残す（それまでは estranged で登録する経路が無く、検査は働いていなかった）

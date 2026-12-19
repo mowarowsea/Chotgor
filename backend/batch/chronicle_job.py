@@ -832,13 +832,8 @@ async def _check_estrangement(
         "疎遠化確定 char=%s count=%d threshold=%d lookback_days=%d",
         char.name, count, threshold, lookback_days,
     )
-    sqlite.update_character(char.id, relationship_status="estranged")
-
-    if vector_store:
-        try:
-            vector_store.mark_definition_estranged(char.id)
-        except Exception:
-            logger.exception("ベクトルストア 疎遠化マーク失敗 char=%s", char.name)
+    from backend.services.estrangement import mark_estranged
+    mark_estranged(sqlite, vector_store, char.id)
 
 
 async def run_chronicle(

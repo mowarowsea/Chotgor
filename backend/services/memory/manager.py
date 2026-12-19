@@ -632,7 +632,9 @@ class InscribedMemoryManager:
             self.vector_store.delete_all_inscribed_memories(character_id)
             self.vector_store.delete_all_working_memory_threads(character_id)
             self.vector_store.delete_all_chat_turns(character_id)
-            self.vector_store.delete_definition(character_id)
+            # 別れを決断したキャラの定義は保護データなので削除しても残す（estrangement.py）
+            if self.sqlite.get_estranged_definition(character_id) is None:
+                self.vector_store.delete_definition(character_id)
             if uploads_dir:
                 for att_id in attachment_ids:
                     try:

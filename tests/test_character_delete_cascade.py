@@ -11,6 +11,7 @@
 を全て削除し、かつ
 - 別キャラクターのデータは一切巻き込まない
 - ログ・計測系（debug_log_entries など）は残す
+- 別れを決断したキャラの定義（estranged_definitions と LanceDB definitions）は残す
 ことを保証する。SQLite には FK の ON DELETE CASCADE が無いため、
 このカスケードはアプリ側で明示削除されることが前提となる。
 削除範囲の正は docs/spec/ARCHITECTURE.md §2「キャラクター削除」。
@@ -245,6 +246,35 @@ def test_cascade_keeps_logs(sqlite_store):
     sqlite_store.delete_character_cascade(char_id)
     with sqlite_store.get_session() as s:
         assert s.query(DebugLogEntry).filter(DebugLogEntry.target == "Alice").count() == 1
+
+
+def test_cascade_keeps_estranged_definition(sqlite_store):
+    """別れを決断したキャラの定義（estranged_definitions）は削除後も残ることを検証する。
+
+    保護データなので、削除して作り直せば似た定義の検査を抜けられる、という穴を作らない。
+    """
+    char_id = _seed_character(sqlite_store, "Alice")
+    sqlite_store.save_estranged_definition(char_id, "Alice", "Alice の定義")
+    sqlite_store.delete_character_cascade(char_id)
+    kept = sqlite_store.get_estranged_definition(char_id)
+    assert kept is not None and kept.definition == "Alice の定義"
+
+
+def test_manager_keeps_vector_definition_only_when_estranged(sqlite_store):
+    """MemoryManager 経由の削除で、LanceDB definitions は estranged のときだけ残すことを検証する。
+
+    estranged の退避がある Alice は delete_definition を呼ばず、無い Bob は呼ぶ。
+    """
+    alice_id = _seed_character(sqlite_store, "Alice")
+    bob_id = _seed_character(sqlite_store, "Bob")
+    sqlite_store.save_estranged_definition(alice_id, "Alice", "Alice の定義")
+
+    vector_store = MagicMock()
+    manager = InscribedMemoryManager(sqlite=sqlite_store, vector_store=vector_store)
+    assert manager.delete_character_with_inscribed_memories(alice_id)
+    vector_store.delete_definition.assert_not_called()
+    assert manager.delete_character_with_inscribed_memories(bob_id)
+    vector_store.delete_definition.assert_called_once_with(bob_id)
 
 
 def test_manager_removes_attachment_files(sqlite_store, tmp_path):

@@ -32,7 +32,7 @@ class ReindexOpsMixin:
 
         - inscribed_memories     : SQLite ``InscribedMemory`` テーブルから全アクティブ記憶を取得して再 embed
         - chat_turns             : SQLite ``chat_messages`` から全メッセージを取得して再 embed
-        - definitions            : SQLite ``characters`` から system_prompt_block1 を取得して再 embed
+        - definitions            : SQLite ``estranged_definitions``（別れを決断したキャラの定義）から再 embed
         - working_memory_threads : SQLite ``working_memory_threads`` から全スレッドを取得し summary + 最新ポストで再 embed
 
         パフォーマンス: 行データをテーブルごとに一旦メモリに集約し、
@@ -124,19 +124,19 @@ class ReindexOpsMixin:
                 _TABLE_CHAT_TURNS, ct_rows, ct_texts,
             )
 
-            # 5. definitions: 行データを集約してバッチ embed
+            # 5. definitions: 別れを決断したキャラの定義だけ。正本は estranged_definitions
+            #    （削除済みのキャラの分も残っている。characters からは作らない）
             def_rows: list[dict] = []
             def_texts: list[str] = []
-            for char in characters:
-                text = (getattr(char, "system_prompt_block1", "") or "").strip()
+            for est in sqlite.list_estranged_definitions():
+                text = (est.definition or "").strip()
                 if not text:
                     continue
-                status = getattr(char, "relationship_status", "active") or "active"
                 def_rows.append({
-                    "id": char.id,
-                    "character_id": char.id,
+                    "id": est.character_id,
+                    "character_id": est.character_id,
                     "content": text,
-                    "status": status,
+                    "status": "estranged",
                 })
                 def_texts.append(text)
             counts["definitions"] = self._bulk_embed_and_upsert(

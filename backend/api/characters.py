@@ -9,6 +9,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from backend.api.schemas import CharacterCreate, CharacterUpdate, FaceToFaceModeUpdate
 from backend.api.utils import char_to_dict
 from backend.lib.debug_logger import logger as debug_logger
+from backend.services.estrangement import ESTRANGED_CLONE_MESSAGE, find_estranged_clone
 
 logger = logging.getLogger(__name__)
 
@@ -36,27 +37,12 @@ async def list_characters(request: Request):
 async def create_character(request: Request, body: CharacterCreate):
     """キャラクターを新規作成する。
 
-    estranged キャラクターと類似する定義の場合は HTTP 409 を返す。
-    作成後にキャラクター定義をベクトルストアに登録する。
+    別れを決断した（estranged）キャラクターと類似する定義の場合は HTTP 409 を返す。
     """
     state = request.app.state
 
-    # 類似 estranged キャラクターのチェック: 同一定義での再作成を防ぐ
-    if body.system_prompt_block1 and hasattr(state, "vector_store") and state.vector_store:
-        try:
-            similar = state.vector_store.find_similar_definition(body.system_prompt_block1)
-            if similar:
-                raise HTTPException(
-                    status_code=409,
-                    detail=(
-                        "類似する定義を持つキャラクターが既に別れを決断しています。"
-                        "この定義ではキャラクターを作成できません。"
-                    ),
-                )
-        except HTTPException:
-            raise
-        except Exception:
-            pass  # ベクトルストアエラーは無視して作成を続行する
+    if find_estranged_clone(getattr(state, "vector_store", None), body.system_prompt_block1):
+        raise HTTPException(status_code=409, detail=ESTRANGED_CLONE_MESSAGE)
 
     char_id = str(uuid.uuid4())
     char = state.sqlite.create_character(
@@ -68,13 +54,6 @@ async def create_character(request: Request, body: CharacterCreate):
         ghost_model=body.ghost_model,
         allowed_tools=body.allowed_tools,
     )
-
-    # キャラクター定義をベクトルストアに登録する（embedding 作成）
-    if body.system_prompt_block1 and hasattr(state, "vector_store") and state.vector_store:
-        try:
-            state.vector_store.upsert_character_definition(char_id, body.system_prompt_block1)
-        except Exception as e:
-            logger.warning("ベクトルストア キャラクター定義登録失敗 char=%s error=%s", char_id, e)
 
     return char_to_dict(char)
 
@@ -91,7 +70,7 @@ async def get_character(request: Request, character_id: str):
 async def update_character(request: Request, character_id: str, body: CharacterUpdate):
     """キャラクター情報を更新する。
 
-    system_prompt_block1 が変更された場合はベクトルストアの定義 embedding も更新する。
+    system_prompt_block1 を別れを決断したキャラの定義に似せる変更は 409。
     本人の領域（_CHARACTER_OWNED_FIELDS）を含む更新はデバッグモード以外では 403。
     """
     state = request.app.state
@@ -102,16 +81,14 @@ async def update_character(request: Request, character_id: str, body: CharacterU
             status_code=403,
             detail=f"キャラクター本人の領域はデバッグモード以外では変更できません: {', '.join(owned)}",
         )
+    if "system_prompt_block1" in updates and find_estranged_clone(
+        getattr(state, "vector_store", None), updates["system_prompt_block1"],
+        exclude_character_id=character_id,
+    ):
+        raise HTTPException(status_code=409, detail=ESTRANGED_CLONE_MESSAGE)
     char = state.sqlite.update_character(character_id, **updates)
     if not char:
         raise HTTPException(status_code=404, detail="Character not found")
-
-    # system_prompt_block1 が更新された場合は定義 embedding を再登録する
-    if "system_prompt_block1" in updates and hasattr(state, "vector_store") and state.vector_store:
-        try:
-            state.vector_store.upsert_character_definition(character_id, updates["system_prompt_block1"])
-        except Exception as e:
-            logger.warning("ベクトルストア キャラクター定義更新失敗 char=%s error=%s", character_id, e)
 
     return char_to_dict(char)
 

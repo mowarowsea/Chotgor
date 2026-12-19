@@ -170,7 +170,12 @@
           if (res.status === 409) {
             conflicted = true;
           } else if (!res.ok) {
-            throw new Error("HTTP " + res.status);
+            // サーバが文言を返していれば状態表示に出す（保存を拒んだ理由）
+            return res.json().catch(function () {
+              return {};
+            }).then(function (data) {
+              throw { serverMessage: data && data.message };
+            });
           }
           return res.json().catch(function () {
             return {};
@@ -192,8 +197,8 @@
           saved = true;
           showStatus("保存しました", "saved");
         })
-        .catch(function () {
-          showStatus("保存に失敗しました", "error");
+        .catch(function (err) {
+          showStatus((err && err.serverMessage) || "保存に失敗しました", "error");
         })
         .then(function () {
           saving = false;

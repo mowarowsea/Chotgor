@@ -11,6 +11,7 @@
 
 {% block content %}
 <div class="ch-shell">
+    {% if error %}<div class="ch-notice ch-notice--warn">{{ error }}</div>{% endif %}
     <form method="post" action="{{ action }}" enctype="multipart/form-data"
           {% if character %}data-autosave{% endif %}>
         {# 楽観ロックの指紋。別端末の変更を古いフォームで巻き戻さないための照合値 #}

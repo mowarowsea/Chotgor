@@ -99,23 +99,6 @@ class DefinitionOpsMixin:
                 })
         return similar
 
-    def mark_definition_estranged(self, character_id: str) -> None:
-        """キャラクター定義の status を ``estranged`` に更新する。"""
-        if _TABLE_DEFINITIONS not in self._list_table_names():
-            return
-        with self._write_lock:
-            tbl = self._db.open_table(_TABLE_DEFINITIONS)
-            try:
-                tbl.update(
-                    where=f"character_id = {_quote_id(character_id)}",
-                    values={"status": "estranged"},
-                )
-            except Exception as e:
-                logger.warning(
-                    "LanceStore.mark_definition_estranged 更新失敗 char=%s error=%s",
-                    character_id, e,
-                )
-
     def delete_definition(self, character_id: str) -> None:
         """指定キャラクターの定義ベクトルを削除する（キャラクター削除時に使用）。"""
         if _TABLE_DEFINITIONS not in self._list_table_names():

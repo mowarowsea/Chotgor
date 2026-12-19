@@ -181,13 +181,13 @@ class TestAmbienceDetectionEstrangement:
         char = sqlite_store.get_character(char_id)
         assert getattr(char, "relationship_status", "active") == "estranged"
 
-    def test_vector_store_mark_definition_estranged_called_on_estrangement(
+    def test_definition_saved_and_registered_on_estrangement(
         self, sqlite_store, char_id, session_id
     ):
-        """疎遠化確定時に vector_store.mark_definition_estranged() が呼ばれること。
+        """疎遠化確定時に定義が退避され、ベクトルストアへ status=estranged で登録されること。
 
-        SQLite の更新だけでは LanceDB の status が "active" のままとなり、
-        類似キャラクター登録ブロックが機能しない。LanceDB の更新も必須。
+        LanceDB に estranged の行が無いと、似た定義でのキャラ作成を止める検査が空振りする。
+        管理UIで作ったキャラは事前に行が無いため、更新ではなく登録（upsert）が必須。
         """
         config = _make_farewell_config(threshold=3)
         _create_negative_exit_sessions(sqlite_store, "なりゆきサービステストキャラ", 2)
@@ -208,7 +208,10 @@ class TestAmbienceDetectionEstrangement:
             vector_store=mock_vector_store,
         ))
 
-        mock_vector_store.mark_definition_estranged.assert_called_once_with(char_id)
+        mock_vector_store.upsert_character_definition.assert_called_once_with(
+            char_id, "テスト用設定", status="estranged",
+        )
+        assert sqlite_store.get_estranged_definition(char_id).definition == "テスト用設定"
 
     def test_vector_store_none_does_not_raise_on_estrangement(self, sqlite_store, char_id, session_id):
         """vector_store=None でも疎遠化確定時に例外が発生しないこと。"""
@@ -233,13 +236,13 @@ class TestAmbienceDetectionEstrangement:
         assert getattr(char, "relationship_status", "active") == "estranged"
 
     def test_vector_store_error_does_not_prevent_sqlite_update(self, sqlite_store, char_id, session_id):
-        """vector_store.mark_definition_estranged() が例外を投げても SQLite の更新は完了すること。"""
+        """ベクトルストアへの登録が例外を投げても SQLite の更新と定義の退避は完了すること。"""
         config = _make_farewell_config(threshold=1)
 
         result = _make_ambience_reading(should_exit=True, farewell_type="negative")
         judge = _make_judge(sqlite_store, result)
         mock_vector_store = MagicMock()
-        mock_vector_store.mark_definition_estranged.side_effect = RuntimeError("LanceDB接続失敗")
+        mock_vector_store.upsert_character_definition.side_effect = RuntimeError("LanceDB接続失敗")
 
         _run(run_ambience_detection(
             judge=judge,
@@ -257,7 +260,7 @@ class TestAmbienceDetectionEstrangement:
         assert getattr(char, "relationship_status", "active") == "estranged"
 
     def test_vector_store_not_called_below_threshold(self, sqlite_store, char_id, session_id):
-        """閾値未満の場合、vector_store.mark_definition_estranged() が呼ばれないこと。"""
+        """閾値未満の場合、ベクトルストアへの登録も定義の退避も起きないこと。"""
         config = _make_farewell_config(threshold=5)
         # prev=0 → total=1 < threshold=5
 
@@ -277,7 +280,8 @@ class TestAmbienceDetectionEstrangement:
             vector_store=mock_vector_store,
         ))
 
-        mock_vector_store.mark_definition_estranged.assert_not_called()
+        mock_vector_store.upsert_character_definition.assert_not_called()
+        assert sqlite_store.get_estranged_definition(char_id) is None
 
 
 # ─── 非ネガティブ退席 — 疎遠化が起きないこと ─────────────────────────────────

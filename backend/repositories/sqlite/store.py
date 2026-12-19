@@ -41,6 +41,7 @@ from backend.repositories.sqlite.models import (  # noqa: F401
     ChatMessageVariant,
     ChatSession,
     DebugLogEntry,
+    EstrangedDefinition,
     GlobalSetting,
     InscribedMemory,
     Intent,

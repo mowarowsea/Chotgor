@@ -166,18 +166,13 @@ async def run_ambience_detection(
             total_count = prev_count + 1  # 今回の退席を含む合計
 
             if total_count >= threshold:
-                # 閾値到達: relationship_status を estranged に変更する
-                sqlite.update_character(character_id, relationship_status="estranged")
+                # 閾値到達: estranged にし、定義を退避して似たキャラの作成を止める
+                from backend.services.estrangement import mark_estranged
+                mark_estranged(sqlite, vector_store, character_id)
                 _log.info(
                     "別れ決断: 閾値到達 char=%s total=%d threshold=%d → estranged",
                     character_name, total_count, threshold,
                 )
-                # ベクトルストアの定義 embedding も estranged に更新する（類似キャラ登録ブロックに必要）
-                if vector_store is not None:
-                    try:
-                        vector_store.mark_definition_estranged(character_id)
-                    except Exception:
-                        _log.exception("ベクトルストア 疎遠化マーク失敗 char=%s", character_name)
                 farewell_messages = farewell_config.get("farewell_message") or {}
                 estranged_msg = farewell_messages.get("estranged", "")
                 reason = estranged_msg if estranged_msg else reason
