@@ -1282,3 +1282,69 @@ class TestDeleteMessagesFrom:
 
         assert res.status_code == 404
         app.state.vector_store.delete_chat_turns.assert_not_called()
+
+
+class TestStreamNoReply:
+    """通常の 1on1 送信で、言葉を返さないターンがバブルを作らないことのテスト。
+
+    本文が [no_reply] だけなら react の有無にかかわらず吹き出しを作らない（character_message=None）。
+    通知はリアクションを返したときだけ飛ぶ。以前は単独配達だけが [no_reply] を見ており、
+    通常の送信ではこの文字のまま保存・表示されていた（docs/spec/character_resident_rules.md §7.14）。
+    """
+
+    def _post(self, sqlite, text, notified):
+        """[no_reply] などの本文を返すキャラとしてストリーミング送信し、done イベントを返す。"""
+        sid = sqlite.get_chat_session.return_value.id
+
+        async def fake_stream(_request):
+            yield ("text", text)
+
+        chat_service = MagicMock()
+        chat_service.execute_stream = fake_stream
+        memory_manager = MagicMock()
+        memory_manager.recall_inscribed_memory.return_value = []
+
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setattr("backend.lib.debug_logger.ChotgorLogger.log_front_output", lambda *_: None)
+            mp.setattr("backend.lib.notify.notify_character_spoke", lambda *a, **k: notified.append(a))
+            client = TestClient(_make_app(sqlite, chat_service, memory_manager))
+            res = client.post(f"/api/chat/sessions/{sid}/messages/stream", json={"content": "こんにちは"})
+
+        events = [json.loads(l[6:]) for l in res.text.splitlines() if l.startswith("data: ")]
+        return next(e for e in events if e["type"] == "done")
+
+    def test_no_reply_without_reaction_makes_no_bubble_and_no_notice(self):
+        """react なしの [no_reply]: 吹き出しも通知も無い（既読スルーも本人の選択）。"""
+        sid = str(uuid.uuid4())
+        sqlite, _, _ = TestStreamMessage()._make_sqlite_for_stream(sid)
+        sqlite.has_character_reaction_since.return_value = False
+        notified: list = []
+
+        done = self._post(sqlite, " [no_reply]\n", notified)
+
+        assert done["character_message"] is None
+        assert sqlite.create_chat_message.call_count == 1  # ユーザ発言だけ
+        assert notified == []
+
+    def test_no_reply_with_reaction_notifies_without_bubble(self):
+        """react ありの [no_reply]: 吹き出しは作らず、通知は飛ぶ。"""
+        sid = str(uuid.uuid4())
+        sqlite, _, _ = TestStreamMessage()._make_sqlite_for_stream(sid)
+        sqlite.has_character_reaction_since.return_value = True
+        notified: list = []
+
+        done = self._post(sqlite, "[no_reply]", notified)
+
+        assert done["character_message"] is None
+        assert len(notified) == 1
+
+    def test_words_around_marker_are_kept(self):
+        """[no_reply] の前後に言葉があれば、ふつうの発言として保存される。"""
+        sid = str(uuid.uuid4())
+        sqlite, _, _ = TestStreamMessage()._make_sqlite_for_stream(sid)
+        sqlite.has_character_reaction_since.return_value = False
+
+        done = self._post(sqlite, "うん [no_reply]", [])
+
+        assert done["character_message"] is not None
+        assert sqlite.create_chat_message.call_args_list[-1].kwargs["content"] == "うん [no_reply]"

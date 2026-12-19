@@ -55,6 +55,7 @@ import re
 
 from backend.character_actions.recaller import POWER_RECALL_TAG_GUIDE, POWER_RECALL_TOOLS_HINT
 from backend.character_actions.web_searcher import WEB_SEARCH_TOOLS_HINT
+from backend.services.chat.no_reply import NO_REPLY_TAG_GUIDE
 from backend.character_actions.carver import (
     build_carve_narrative_tag_guide,
     build_carve_narrative_tools_hint,
@@ -821,6 +822,8 @@ def _build_chotgor_block(
     # 存在しないため付与しない。
     if include_anticipation_guide:
         parts.append(ANTICIPATE_RESPONSE_TAG_GUIDE)
+        # 言葉を返さない [no_reply] も、返事を書くターンがあるチャットでだけ案内する（全モード共通）
+        parts.append(NO_REPLY_TAG_GUIDE)
 
     # 意図の決着タグも全プロバイダー一律。動機ブロックに ID 付きで意図が載っている
     # ときだけ出す（めぐり §5.3）。

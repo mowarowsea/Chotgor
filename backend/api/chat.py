@@ -893,15 +893,18 @@ async def stream_message(request: Request, session_id: str, body: MessageCreate)
             logger.log_reasoning(accumulated_reasoning)
         used_char_name, used_preset_name = effective_model_id.rsplit("@", 1) if "@" in effective_model_id else (effective_model_id, None)
 
-        # リアクションだけで返したターン（本文なし＋react を呼んだ）は、空のバブルを作らない。
-        # 引き直しでは旧応答を置き換える行が要るので、この扱いをしない。
-        if (
-            regen_user_msg is None
-            and not clean_text.strip()
-            and state.sqlite.has_character_reaction_since(session_id, turn_started_at)
-        ):
-            from backend.lib.notify import notify_character_spoke
-            notify_character_spoke(used_char_name, source="1on1", session_id=session_id)
+        # 言葉を返さないターン（本文が [no_reply] だけ、または本文なし＋react）は、バブルを作らない。
+        # 引き直しでは旧応答を置き換える行が要るので、この扱いをせず空の本文で保存する。
+        from backend.services.chat.no_reply import is_no_reply
+        no_reply = is_no_reply(clean_text)
+        if regen_user_msg is None and (no_reply or not clean_text.strip()):
+            reacted = state.sqlite.has_character_reaction_since(session_id, turn_started_at)
+        else:
+            reacted = False
+        if regen_user_msg is None and (no_reply or reacted):
+            if reacted:
+                from backend.lib.notify import notify_character_spoke
+                notify_character_spoke(used_char_name, source="1on1", session_id=session_id)
             state.sqlite.update_chat_session(session_id, title=effective_title, model_id=effective_model_id)
             yield ("done", {
                 "log_message_id": log_msg_id,
@@ -909,6 +912,9 @@ async def stream_message(request: Request, session_id: str, body: MessageCreate)
                 "character_message": None,
             })
             return
+
+        if no_reply:
+            clean_text = ""
 
         # ここまで来た＝応答が確定した。この瞬間にだけ旧ターンを落として置き換える。
         _drop_replaced_turn()

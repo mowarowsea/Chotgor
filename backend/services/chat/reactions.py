@@ -4,6 +4,8 @@ docs/spec/message_reactions.md。API・配達・react ツール・履歴整形�
 共通で使う定義をここに集める（パレットの二重定義を作らない）。
 """
 
+from backend.services.chat.no_reply import NO_REPLY_MARKER
+
 # 固定パレット。ハートは異体字セレクタ付き（U+2764 U+FE0F）で持つ — 単体の U+2764 は
 # 環境によって白黒の記号で表示されるため。フロントは API からこの並びを受け取る。
 REACTION_PALETTE: tuple[str, ...] = ("👍", "😁", "😭", "😡", "❤️", "😲", "🎉", "👀", "🤔")
@@ -47,13 +49,6 @@ def _quote(content: str) -> str:
     return text
 
 
-# 単独配達のターンで「言葉を返さない」を表す本文。これだけの本文は保存しない。
-# 書き方を決めておかないと、モデルは返さなかったこと自体を本文に書く（例: "No reply."）。
-NO_REPLY_MARKER = "[no_reply]"
-
-
-def is_no_reply(text: str) -> bool:
-    return (text or "").strip() == NO_REPLY_MARKER
 
 
 def build_reaction_delivery_annotation(

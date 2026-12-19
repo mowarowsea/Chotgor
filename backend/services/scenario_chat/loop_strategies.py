@@ -30,6 +30,7 @@ from backend.lib.log_context import (
     new_log_row_id,
 )
 from backend.providers.base import LLMApiError
+from backend.services.chat.no_reply import is_silent
 from backend.services.chat_flow.scene_loop import (
     LoopState,
     SpeakerInfo,
@@ -566,7 +567,8 @@ class ScenarioTurnExecutor:
             yield ("turn_result", TurnResult(text="", error=str(last_error)))
             return
 
-        if full_text.strip():
+        # 本文が空・[no_reply] だけなら発言として残さない（no_reply.py。全モード共通）
+        if not is_silent(full_text):
             saved = _save_turn(
                 sqlite=sc.sqlite,
                 session_id=sc.session_id,

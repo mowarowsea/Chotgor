@@ -415,7 +415,7 @@ async def _deliver_session(
 
     if accumulated_reasoning:
         debug_logger.log_reasoning(accumulated_reasoning)
-    from backend.services.chat.reactions import is_no_reply
+    from backend.services.chat.no_reply import is_no_reply
 
     no_reply = is_no_reply(full_text)
     if no_reply or not full_text.strip():
