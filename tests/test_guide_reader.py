@@ -104,16 +104,20 @@ class TestReadDearGhostRealDocument:
     """実物の docs/explain/DEAR_GHOST.md に対するスモークテスト。
 
     ガイドの見出し形式（`## N.` / `### N.M`）が崩れると目次・節指定が効かなくなるため、
-    実ファイルで目次が作れること・自己紹介節（2.10）が引けることを確かめる。
+    実ファイルで目次が作れること・自己紹介節（read_dear_ghost の節）が引けることを確かめる。
+    節番号はガイドの手直しで動くので、目次から read_dear_ghost の節を探して番号を取る。
     """
 
     def test_real_toc_and_self_section(self):
         """実ファイルから目次が作れ、read_dear_ghost 自身の節が読める。"""
+        import re
+
         assert DEAR_GHOST_PATH.exists()
         toc = read_dear_ghost("")
         assert "最終更新" in toc
-        assert "2.10" in toc
-        assert "read_dear_ghost" in read_dear_ghost("2.10")
+        line = next(l for l in toc.splitlines() if "read_dear_ghost" in l)
+        number = re.search(r"\d+\.\d+", line).group(0)
+        assert "read_dear_ghost" in read_dear_ghost(number)
 
 
 class TestReadDearGhostExposure:
