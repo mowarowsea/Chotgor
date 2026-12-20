@@ -283,6 +283,48 @@ class TestIntentDates:
         assert f"{short_date(active.created_at)}から" in text
 
 
+class TestIntentSettledDates:
+    """意図の「最後の一区切りはいつか」の表示の検証。
+
+    一区切り（settled）を打っても本人からは見えず、受け口が4つ（1on1・拾い上げ・
+    行動権の見送り・帰還）あるため、同じ意図に同じ日に何度も区切りを打ち直していた
+    （2026-12-20）。動機ブロックと拾い上げの一覧の括弧書きに、最後の一区切りの日付を
+    いつも添える。区切ったことのない意図には何も足さない。
+    """
+
+    def test_daily_block_shows_last_settle(self):
+        """日常注入の意図行に「◯◯に一区切り」が出ること。"""
+        since = datetime.now() - timedelta(days=18)
+        settled = datetime.now() - timedelta(days=2)
+        text = _build_motive_block(None, [{
+            "description": "首が治ったら噛み返したい", "target": "user",
+            "created_at": since.isoformat(timespec="seconds"),
+            "settled_at": settled.isoformat(timespec="seconds"),
+        }])
+        assert f"（相手: user・{short_date(since)}から・{short_date(settled)}に一区切り）" in text
+
+    def test_daily_block_without_settle_adds_nothing(self):
+        """区切ったことのない意図には「一区切り」が出ないこと。"""
+        text = _build_motive_block(None, [{"description": "散歩したい", "target": "self"}])
+        assert "一区切り）" not in text
+
+    def test_pickup_lists_show_last_settle(self):
+        """拾い上げの既存一覧・終端候補の両方に、最後の一区切りの日付が出ること。"""
+        active = _intent("i-3", "映画を観たい", days_ago=3, target="self")
+        stale = _intent("i-4", "あの話をちゃんと伝えたい", days_ago=18)
+        settled = datetime.now() - timedelta(days=1)
+        text = build_pickup_question(
+            [active], [stale], settled_map={"i-3": settled, "i-4": settled},
+        )
+        assert text.count(f"{short_date(settled)}に一区切り") == 2
+
+    def test_pickup_without_settled_map_keeps_dates_only(self):
+        """settled_map を渡さなければ、従来どおり「いつから」だけ出ること。"""
+        stale = _intent("i-5", "あの話をちゃんと伝えたい", days_ago=18)
+        text = build_pickup_question([], [stale])
+        assert "一区切り）" not in text
+
+
 # ---------------------------------------------------------------------------
 # 棚卸しプロンプトへの統合
 # ---------------------------------------------------------------------------

@@ -45,12 +45,15 @@ _TIDY_HINT_THRESHOLD = 10
 def build_pickup_question(
     active_intents: list,
     stale: list,
+    settled_map: dict | None = None,
 ) -> str:
     """拾い上げの設問文を組み立てる。
 
     Args:
         active_intents: 既存の active 意図（束ね・重複判断の材料として添える）。
         stale: 終端遷移の候補（14日超 active。手放す／満ちた／不満／継続は本人が選ぶ）。
+        settled_map: {intent_id: 最後の一区切りの時刻}。一覧の括弧書きに日付を添える
+            （見えないと同じ意図に区切りを打ち直してしまう）。
 
     Returns:
         ask_character に渡す設問テキスト。
@@ -78,6 +81,9 @@ def build_pickup_question(
             since = short_date(getattr(intent, "created_at", None))
             if since:
                 bits.append(f"{since}から")
+            settled = short_date((settled_map or {}).get(intent.id))
+            if settled:
+                bits.append(f"{settled}に一区切り")
             suffix = "（" + "・".join(bits) + "）" if bits else ""
             lines.append(f"- [{intent_ref(intent)}] {intent.description}{suffix}")
         lines += [
@@ -102,8 +108,14 @@ def build_pickup_question(
         for intent in stale:
             # 「しばらく経っている」だけでは、どれだけ抱えていたのか本人が判断できない。
             # 手放す／果たした／もどかしい の裁定は、経った長さが分かって初めて選べる。
+            bits = []
             since = short_date(getattr(intent, "created_at", None))
-            suffix = f"（{since}から）" if since else ""
+            if since:
+                bits.append(f"{since}から")
+            settled = short_date((settled_map or {}).get(intent.id))
+            if settled:
+                bits.append(f"{settled}に一区切り")
+            suffix = "（" + "・".join(bits) + "）" if bits else ""
             lines.append(f"- [{intent_ref(intent)}] {intent.description}{suffix}")
     lines += [
         "",
@@ -169,7 +181,7 @@ async def run_intent_pickup(
     settled_map = sqlite.latest_settled_map(character_id)
     stale = stale_candidates(active, now=now, settled_map=settled_map)
 
-    question = build_pickup_question(active, stale)
+    question = build_pickup_question(active, stale, settled_map=settled_map)
     response = await ask_character(
         character_id=character_id,
         preset_id=ghost_model,

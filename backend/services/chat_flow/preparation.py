@@ -295,7 +295,10 @@ async def prepare_context(
             )
             active_intents = [
                 {"id": i.id, "description": i.description, "target": i.target,
-                 "created_at": i.created_at.isoformat(timespec="seconds") if i.created_at else None}
+                 "created_at": i.created_at.isoformat(timespec="seconds") if i.created_at else None,
+                 "settled_at": (
+                     settled_map[i.id].isoformat(timespec="seconds") if i.id in settled_map else None
+                 )}
                 for i in ranked[:_MOTIVE_INTENT_LIMIT]
             ] or None
     except Exception:

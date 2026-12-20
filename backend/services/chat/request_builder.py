@@ -698,6 +698,10 @@ def _build_motive_block(
             since = short_date(intent.get("created_at"))
             if since:
                 bits.append(f"{since}から")
+            # 最後の一区切りが見えないと、同じ意図に何度も区切りを打ち直してしまう
+            settled = short_date(intent.get("settled_at"))
+            if settled:
+                bits.append(f"{settled}に一区切り")
             suffix = "（" + "・".join(bits) + "）" if bits else ""
             # ID は短縮8桁。本人が [INTENT_SETTLED:...] で参照するために出す
             # （WM スレッド一覧と同じ流儀・前方一致で解決する）。
