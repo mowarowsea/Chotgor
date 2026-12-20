@@ -98,7 +98,8 @@ def apply_intent_marks(
         marks: extract_intent_marks の結果。
 
     Returns:
-        適用結果のリスト [{"kind", "intent_id", "description"}]。空なら何も適用していない。
+        適用結果のリスト [{"kind", "intent_id", "description", "recorded"}]。空なら何も適用していない。
+        recorded は封筒を足したか（settled が直近に区切り済みなら False）。
     """
     # ID 断片の解決は拾い上げ・行動権と共有する（めぐり §4.3「意図タグの解釈は1箇所」）。
     # 遅延 import: services.intents → character_query → request_builder → 本モジュールの循環を避ける
@@ -126,6 +127,8 @@ def apply_intent_marks(
             "kind": kind,
             "intent_id": intent_id,
             "description": result.description,
+            # settled は直近に区切り済みなら封筒を足さない（settle_intent のべき等）
+            "recorded": getattr(result, "settle_recorded", True),
         })
         logger.info(
             "意図の決着を1on1から適用 char=%s kind=%s intent=%s",

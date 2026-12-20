@@ -461,12 +461,60 @@ class TestSettleIntent:
         assert events[0].counterpart == "user"
 
     def test_settle_is_repeatable(self, sqlite_store):
-        """一区切りは何度でも打てる（そのたびに起点が今へ移る）。"""
+        """時間を置けば一区切りは何度でも打てる（そのたびに起点が今へ移る）。"""
         char_id, _ = _make_character(sqlite_store)
         intent = sqlite_store.create_intent(char_id, "また気になってきた")
+        t0 = datetime.now()
+        sqlite_store.settle_intent(intent.id, now=t0)
+        later = t0 + timedelta(hours=7)
+        assert sqlite_store.settle_intent(intent.id, now=later).settle_recorded is True
+        assert sqlite_store.latest_settled_map(char_id)[intent.id] == later
+        assert len(self._settled_events(sqlite_store, char_id)) == 2
+
+    @staticmethod
+    def _settled_events(sqlite_store, char_id):
+        return [
+            e for e in sqlite_store.list_timeline_events(char_id)
+            if e.event_type == "intent.settled"
+        ]
+
+    def test_settle_twice_in_a_row_records_once(self, sqlite_store):
+        """続けて区切っても封筒は1本（受け口が4つあり打ち直しが重なっていた）。
+
+        2本目も区切れた扱いで Intent を返す（呼び出し側は本人の宣言を通ったものとして扱う）が、
+        settle_recorded が False になり、封筒は増えない。
+        """
+        char_id, _ = _make_character(sqlite_store)
+        intent = sqlite_store.create_intent(char_id, "首が治ったら噛み返したい")
+        t0 = datetime.now()
+        first = sqlite_store.settle_intent(intent.id, now=t0)
+        second = sqlite_store.settle_intent(intent.id, now=t0 + timedelta(hours=5))
+        assert first.settle_recorded is True
+        assert second is not None and second.settle_recorded is False
+        assert len(self._settled_events(sqlite_store, char_id)) == 1
+        assert sqlite_store.latest_settled_map(char_id)[intent.id] == t0
+
+    def test_retracted_settle_does_not_block(self, sqlite_store):
+        """取り消された区切りは数えない（打ち直せば新しく記録される）。"""
+        from backend.repositories.sqlite.models import TimelineEvent
+
+        char_id, _ = _make_character(sqlite_store)
+        intent = sqlite_store.create_intent(char_id, "取り消された区切り")
         sqlite_store.settle_intent(intent.id)
-        sqlite_store.settle_intent(intent.id)
-        assert len(sqlite_store.latest_settled_map(char_id)) == 1
+        with sqlite_store.get_session() as s:
+            s.query(TimelineEvent).filter(TimelineEvent.intent_id == intent.id).filter(
+                TimelineEvent.event_type == "intent.settled"
+            ).update({"retracted_at": datetime.now()})
+            s.commit()
+        assert sqlite_store.settle_intent(intent.id).settle_recorded is True
+
+    def test_dedup_is_per_intent(self, sqlite_store):
+        """別の意図の区切りには影響しない。"""
+        char_id, _ = _make_character(sqlite_store)
+        a = sqlite_store.create_intent(char_id, "意図A")
+        b = sqlite_store.create_intent(char_id, "意図B")
+        sqlite_store.settle_intent(a.id)
+        assert sqlite_store.settle_intent(b.id).settle_recorded is True
 
     def test_settle_ignores_terminated_intent(self, sqlite_store):
         """終端済みの意図には打てない（None が返る）。"""
@@ -546,6 +594,23 @@ class TestIntentMarks:
         char_id, _ = _make_character(sqlite_store)
         sqlite_store.create_intent(char_id, "無関係な意図")
         assert apply_intent_marks(sqlite_store, char_id, [("settled", "deadbeef")]) == []
+
+    def test_apply_twice_records_once(self, sqlite_store):
+        """別のターン（引き直し・打ち直し）で同じ意図を区切っても封筒は1本。
+
+        2回目は区切れた扱いで返るが recorded=False になり、1on1 のツールイベントも記録されない。
+        """
+        char_id, _ = _make_character(sqlite_store)
+        intent = sqlite_store.create_intent(char_id, "打ち直される意図")
+        first = apply_intent_marks(sqlite_store, char_id, [("settled", intent.id[:8])])
+        second = apply_intent_marks(sqlite_store, char_id, [("settled", intent.id[:8])])
+        assert first[0]["recorded"] is True
+        assert second[0]["recorded"] is False
+        events = [
+            e for e in sqlite_store.list_timeline_events(char_id)
+            if e.event_type == "intent.settled"
+        ]
+        assert len(events) == 1
 
     def test_apply_is_idempotent_within_a_turn(self, sqlite_store):
         """同じ意図を1ターンに二度指しても1回しか適用しない。"""

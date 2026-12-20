@@ -358,6 +358,8 @@ class ChatFlow:
                     )
                     applied = []
                 for item in applied:
+                    if not item.get("recorded", True):
+                        continue  # 直近に区切り済みで封筒を足していない
                     record_tool_event(
                         f"intent_{item['kind']}",
                         {"intent_id": item["intent_id"], "content": item["description"]},

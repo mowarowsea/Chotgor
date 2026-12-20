@@ -14,10 +14,13 @@
 """
 
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 
 # 意図の終端状態（active 以外）。遷移はこのいずれかへ一度だけ起きる。
 _TERMINAL_STATUSES = ("fulfilled", "expired", "soured")
+
+# 同じ意図の settled はこの時間内に1本だけ記録する（受け口が4つあり打ち直しが重なるため）。
+_SETTLE_DEDUP_HOURS = 6
 
 
 class IntentStoreMixin:
@@ -108,30 +111,46 @@ class IntentStoreMixin:
                 q = q.filter(Intent.status == status)
             return q.order_by(Intent.created_at.desc()).limit(limit).all()
 
-    def settle_intent(self, intent_id: str):
+    def settle_intent(self, intent_id: str, now: datetime | None = None):
         """意図に「一区切り」を刻む — status は active のまま封筒だけ残す。
 
         終端遷移ではない。まだ持っている意図の圧を落とすためだけの遷移で、
         意図圧の起点がこの封筒の時刻へ移る（`latest_settled_map` が読み出す）。
         時間が経てば圧はまた積み上がる＝「やっぱり納得いかない」が再燃する。
 
-        Args:
-            intent_id: 対象意図 ID。
+        べき等: 直近 _SETTLE_DEDUP_HOURS 時間内に取り消されていない settled があれば
+        封筒を足さず、区切れたものとして Intent を返す。戻り値の `settle_recorded` 属性
+        （ORM に載せた一時属性）が、今回封筒を足したかを表す。
 
         Returns:
             対象の Intent。存在しない・すでに終端済みなら None。
         """
-        from backend.repositories.sqlite.models import Intent
+        from backend.repositories.sqlite.models import Intent, TimelineEvent
 
+        now = now or datetime.now()
         with self.get_session() as session:
             intent = session.get(Intent, intent_id)
             if intent is None or intent.status != "active":
                 return None
-            intent.updated_at = datetime.now()
+            recent = (
+                session.query(TimelineEvent.id)
+                .filter(
+                    TimelineEvent.intent_id == intent_id,
+                    TimelineEvent.event_type == "intent.settled",
+                    TimelineEvent.retracted_at.is_(None),
+                    TimelineEvent.occurred_at > now - timedelta(hours=_SETTLE_DEDUP_HOURS),
+                )
+                .first()
+            )
+            if recent is not None:
+                intent.settle_recorded = False
+                return intent
+            intent.updated_at = now
             self._append_timeline_event(
                 session,
                 character_id=intent.character_id,
                 event_type="intent.settled",
+                occurred_at=now,
                 actor="character",
                 counterpart=(
                     intent.target if intent.target and intent.target != "self" else None
@@ -143,6 +162,7 @@ class IntentStoreMixin:
             )
             session.commit()
             session.refresh(intent)
+            intent.settle_recorded = True
             return intent
 
     def latest_settled_map(self, character_id: str) -> dict:
