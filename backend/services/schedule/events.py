@@ -17,11 +17,12 @@
 
 import logging
 import random
+import re
 from datetime import date, datetime, timedelta
 
 from backend.lib.log_context import current_log_feature
 from backend.providers.registry import create_provider
-from backend.services.schedule.plan_parser import parse_event_line
+from backend.services.schedule.plan_parser import describe_day_override, parse_event_line
 from backend.services.schedule.weekly_batch import (
     _find_usual_scenario,
     resolve_gm_preset,
@@ -40,6 +41,9 @@ _EVENT_FIRE_GRACE_HOURS = 6
 # 突発イベントの発火の日次上限（GM 具体化＋玉突き裁定の LLM 呼び出しを抑える・§8）。
 # 超過分は捨てる（通過分は捨てる思想）。0 は「突発イベントを止める」有効設定。
 _DEFAULT_SUDDEN_EVENT_CAP = 3
+# GM が「この状況ではどう読み替えても起きない」と返すときの行（休日に仕事の種が当たった等）
+_NO_EVENT_RE = re.compile(r"\[EVENT:\s*なし\s*\]")
+_WEEKDAY_LABELS = ("月", "火", "水", "木", "金", "土", "日")
 
 
 def _living_enabled(char) -> bool:
@@ -221,6 +225,29 @@ async def run_pending_sudden_events(state, now: datetime | None = None) -> None:
                 )
 
 
+def _describe_situation(sqlite, char, fire_at: datetime) -> tuple[list[str], str]:
+    """発火時点の状況を GM へ渡す行リストと、その時刻の予定の1行を返す。
+
+    insert 前に呼ぶこと（insert 後だと突発自身が「その時刻の予定」になる）。
+    """
+    lines = [f"発火日時: {fire_at:%m/%d}（{_WEEKDAY_LABELS[fire_at.weekday()]}）{fire_at:%H:%M}"]
+    day_desc = describe_day_override(getattr(char, "availability_schedule", None), fire_at.date())
+    if day_desc:
+        lines.append(f"この日の扱い: {day_desc}")
+    active = sqlite.get_active_schedule_entries(char.id, fire_at)  # 占有圧降順
+    if active:
+        cur = active[0]
+        label = (getattr(cur, "label", None) or "予定").strip()
+        plan_line = (
+            f"その時刻の予定: {label}"
+            f"（{getattr(cur, 'state', '') or ''}・{cur.start_at:%H:%M}〜{cur.end_at:%H:%M}）"
+        )
+    else:
+        plan_line = "その時刻の予定: なし（空いている時間）"
+    lines.append(plan_line)
+    return lines, plan_line
+
+
 async def _fire_sudden_event(state, char, seed, now: datetime) -> None:
     """1件の未発火の突発イベントを発火させる — GM 具体化 → 轢き判定 → insert → シーン → 玉突き裁定。
 
@@ -234,12 +261,23 @@ async def _fire_sudden_event(state, char, seed, now: datetime) -> None:
     current_log_feature.set("sudden_event")
     category = str((getattr(seed, "payload", None) or {}).get("category") or seed.label)
 
-    text = await _ask_gm_to_concretize(state, char, category, seed.start_at)
+    situation, plan_line = _describe_situation(sqlite, char, seed.start_at)
+    text = await _ask_gm_to_concretize(state, char, category, seed.start_at, situation)
     if not text:
         logger.warning("突発イベントの発火: GM 具体化が空 char=%s category=%s", char.name, category)
         sqlite.record_scheduler_decision(
             "sudden_event", "error", character_id=char.id,
             reason="GM 具体化が空", details={"seed_id": seed.id, "category": category},
+        )
+        return
+    if _NO_EVENT_RE.search(text) and parse_event_line(text, seed.start_at.date()) is None:
+        logger.info(
+            "突発イベントの発火: 状況に合わず GM が見送った char=%s category=%s", char.name, category,
+        )
+        sqlite.record_scheduler_decision(
+            "sudden_event", "skipped", character_id=char.id,
+            reason=f"状況に合わず GM が見送った（{plan_line}）",
+            details={"seed_id": seed.id, "category": category},
         )
         return
     event = parse_event_line(text, seed.start_at.date())
@@ -291,7 +329,7 @@ async def _fire_sudden_event(state, char, seed, now: datetime) -> None:
     )
 
     # シーン実行（突発イベントの発火 = うつつシーン）。世界の突発が生活に割り込む場面を GM が回す。
-    result = await _run_event_scene(state, char, event, category)
+    result = await _run_event_scene(state, char, event, category, plan_line)
     skipped = bool(result is not None and result.get("skipped"))
     sqlite.record_scheduler_decision(
         "sudden_event",
@@ -327,18 +365,14 @@ async def _fire_sudden_event(state, char, seed, now: datetime) -> None:
 
 
 async def _ask_gm_to_concretize(
-    state, char, category: str, fire_at: datetime
+    state, char, category: str, fire_at: datetime, situation: list[str],
 ) -> str | None:
     """GM に突発イベントの具体化（[EVENT] 行）をリクエストする。
 
-    種（カテゴリ名）と発火日時だけを渡し、拘束時間・状態・占有圧・配達値を GM が定義する
-    （世界＝GM が外的フレームを与える思想）。プリセットは週次バッチと共通の解決順。
-
-    Args:
-        state: FastAPI の app.state。
-        char: 対象 Character ORM。
-        category: イベントカテゴリ（種）。
-        fire_at: 未発火の突発イベントの発火時刻。
+    種（カテゴリ名）と発火時点の状況（曜日・その日の扱い・その時刻の予定）を渡し、
+    拘束時間・状態・占有圧・配達値を GM が定義する（世界＝GM が外的フレームを与える思想）。
+    状況に合わない種は読み替えさせ、どうしても合わなければ `[EVENT: なし]` を返させる。
+    プリセットは週次バッチと共通の解決順。
 
     Returns:
         GM の出力テキスト。プリセット未解決・LLM 失敗時は None。
@@ -361,12 +395,17 @@ async def _ask_gm_to_concretize(
         "- reply= / check= は任意（省略時は状態の既定。特別に返信が鈍る/途切れるなら指定）\n\n"
         "# ルール\n"
         f"- 種「{category}」を具体的な1つの出来事に落とす（中身はあなたの即興）\n"
+        "- 発火時点の状況（曜日・その日の扱い・その時刻の予定）に合う出来事にする。"
+        "種がそのままでは合わないなら、状況に合う形へ読み替えてよい\n"
+        f"- 出来事は {char.name} がその時刻の予定どおりに過ごしているところへ届く形で始める"
+        "（いきなり別の場所にいることにしない）\n"
+        "- どう読み替えても状況に合わないときは、[EVENT] 行の代わりに [EVENT: なし] とだけ書く\n"
         f"- {char.name} の内面・選択には踏み込まない（世界の側の出来事だけを定義する）"
     )
     user_content = (
         f"種: {category}\n"
-        f"発火時刻の目安: {fire_at:%m/%d %H:%M}\n\n"
-        "この突発を [EVENT] 行として具体化してください。"
+        + "\n".join(situation)
+        + "\n\nこの突発を [EVENT] 行として具体化してください。"
     )
     try:
         provider = create_provider(
@@ -385,7 +424,9 @@ async def _ask_gm_to_concretize(
         return None
 
 
-async def _run_event_scene(state, char, event, category: str) -> dict | None:
+async def _run_event_scene(
+    state, char, event, category: str, plan_line: str = "",
+) -> dict | None:
     """突発イベントを題材にうつつシーンを1本走らせる（発火の体験化）。
 
     日次コストガード（usual_days_scene_count）はうつつスケジューラと共有する。
@@ -425,6 +466,7 @@ async def _run_event_scene(state, char, event, category: str) -> dict | None:
         f"[OOC] 世界の側から突発的な出来事が起きる: {event.label}"
         f"（種:「{category}」・{event.start_at:%H:%M}〜{event.end_at:%H:%M}）。"
         f"{char.name} の予定に割り込むかたちで、この出来事を場面として立ち上げてよい。"
+        + (f"出来事が届く直前、{char.name} は次の予定の中にいた — {plan_line}。" if plan_line else "")
     )
     result = await run_usual_days_scene(
         session_id=session.id,

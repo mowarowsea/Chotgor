@@ -26,6 +26,8 @@ from backend.services.gate.availability import resolve_day_blocks
 
 # 占有圧の4段ラベル → 内部値（schedule.md §4。初期値・計器で調整）
 PRESSURE_VALUES: dict[str, float] = {"弱": 0.25, "中": 0.5, "強": 0.75, "激強": 1.0}
+# 裸変換（テンプレ層の直接展開）の占有圧。状態を問わず一律に中
+_TEMPLATE_OCCUPANCY = PRESSURE_VALUES["中"]
 
 # 状態の正規化テーブル（小文字キー → 正準表記）
 _STATE_CANONICAL: dict[str, str] = {
@@ -260,8 +262,8 @@ def entries_from_template(
     """テンプレ層（characters.availability_schedule）を対象週へ裸で展開する。
 
     §3 の最終フォールバック「availability_schedule を裸で変換」。state はブロック指定
-    （既定 active）・隙間は OnTime。占有圧は初期値として offline=中(0.5)・
-    それ以外=強(0.75) を割り当てる（固定予定 = 世界の拘束力高めの流儀・§4 表）。
+    （既定 active）・隙間は OnTime。占有圧は状態を問わず一律に中(0.5)。ユーザ設定予定は
+    本人の意思で決めた予定ではないので、本人が強以上を付けた予定より突発に負けやすくする（§4 表）。
 
     各日に適用するブロックは `resolve_day_blocks` が決める（例外日 > 曜日テンプレ・§2）。
     週の各日を日付で引くので「今週の水曜だけ日曜扱い」がそのまま反映される。
@@ -298,10 +300,45 @@ def entries_from_template(
                     end_at=span[1],
                     label=str(block.get("label") or "予定"),
                     state=state,
-                    occupancy=0.5 if state == "offline" else 0.75,
+                    occupancy=_TEMPLATE_OCCUPANCY,
                 )
             )
     return entries
+
+
+_DAY_LABELS = ("月", "火", "水", "木", "金", "土", "日")
+
+
+def describe_day_override(schedule: dict | None, day: date) -> str | None:
+    """その日が例外日・祝日で曜日テンプレと違う扱いになるなら、その扱いを1文で返す（§2 の解決順）。
+
+    例: 「日曜と同じ扱い — お盆休み」「予定なし（終日そのままの時間） — 天皇誕生日」。
+    通常の曜日どおりの日は None。
+    """
+    if not schedule or not isinstance(schedule, dict):
+        return None
+    exceptions = schedule.get("exceptions")
+    if not isinstance(exceptions, dict):
+        exceptions = {}
+    holidays_as = str(schedule.get("holidays_as") or "").strip().lower()
+    override = exceptions.get(day.isoformat())
+    holiday = holiday_name(day)
+    if not isinstance(override, dict):
+        # 手入力の例外日が無い日だけ祝日の一括指定が効く（例外日 ＞ 祝日・§2）
+        if not holiday or not (holidays_as == "off" or holidays_as in _DAY_INDEX):
+            return None
+        override = {"as": holidays_as, "label": holiday}
+    elif holiday and not str(override.get("label") or "").strip():
+        override = {**override, "label": holiday}
+    as_key = str(override.get("as") or "").strip().lower()
+    if as_key == "off":
+        as_text = "予定なし（終日そのままの時間）"
+    elif as_key in _DAY_INDEX:
+        as_text = f"{_DAY_LABELS[_DAY_INDEX[as_key]]}曜と同じ扱い"
+    else:
+        return None
+    label = str(override.get("label") or "").strip()
+    return as_text + (f" — {label}" if label else "")
 
 
 def format_template_exceptions(schedule: dict | None, week_start: date) -> str:
@@ -311,44 +348,16 @@ def format_template_exceptions(schedule: dict | None, week_start: date) -> str:
     別立てで見せる（「8/12 は日曜と同じ扱い（お盆休み）」）。祝日（`holidays_as`）も
     祝日名をラベルにして同じ節へ載せる。
 
-    Args:
-        schedule: characters.availability_schedule の値。
-        week_start: 対象週の月曜日の日付。
-
     Returns:
         1行1例外のテキスト。対象週に例外が無ければ空文字列。
     """
-    if not schedule or not isinstance(schedule, dict):
-        return ""
-    exceptions = schedule.get("exceptions")
-    if not isinstance(exceptions, dict):
-        exceptions = {}
-    holidays_as = str(schedule.get("holidays_as") or "").strip().lower()
-    day_labels = ("月", "火", "水", "木", "金", "土", "日")
     lines = []
     for day_idx in range(7):
         day = week_start + timedelta(days=day_idx)
-        override = exceptions.get(day.isoformat())
-        holiday = holiday_name(day)
-        if not isinstance(override, dict):
-            # 手入力の例外日が無い日だけ祝日の一括指定が効く（例外日 ＞ 祝日・§2）
-            if not holiday or not (holidays_as == "off" or holidays_as in _DAY_INDEX):
-                continue
-            override = {"as": holidays_as, "label": holiday}
-        elif holiday and not str(override.get("label") or "").strip():
-            override = {**override, "label": holiday}
-        as_key = str(override.get("as") or "").strip().lower()
-        if as_key == "off":
-            as_text = "予定なし（終日そのままの時間）"
-        elif as_key in _DAY_INDEX:
-            as_text = f"{day_labels[_DAY_INDEX[as_key]]}曜と同じ扱い"
-        else:
+        desc = describe_day_override(schedule, day)
+        if desc is None:
             continue
-        label = str(override.get("label") or "").strip()
-        lines.append(
-            f"- {day.month}/{day.day}（{day_labels[day.weekday()]}）: {as_text}"
-            + (f" — {label}" if label else "")
-        )
+        lines.append(f"- {day.month}/{day.day}（{_DAY_LABELS[day.weekday()]}）: {desc}")
     return "\n".join(lines)
 
 

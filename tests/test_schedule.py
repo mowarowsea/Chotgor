@@ -30,6 +30,7 @@ from backend.services.gate.delivery import resolve_delivery_due
 from backend.services.schedule import (
     entries_from_template,
     format_plan_lines,
+    describe_day_override,
     format_template_exceptions,
     layer_has_offline,
     parse_plan_lines,
@@ -481,7 +482,11 @@ class TestEntriesFromTemplate:
     """テンプレ層（availability_schedule）の裸変換（§3 最終フォールバック）を検証する。"""
 
     def test_blocks_expand_with_state(self):
-        """ブロックの state 指定（既定 active）と占有圧の初期値（offline=中/他=強）。"""
+        """ブロックの state 指定（既定 active）と占有圧の初期値（状態を問わず一律に中）。
+
+        ユーザ設定予定は本人の意思で決めた予定ではないので、本人が強を付けた予定より
+        突発に負けやすいよう、仕事も就寝も中(0.5)で展開されること。
+        """
         schedule = {
             "mon": [
                 {"from": "09:00", "to": "18:00", "label": "仕事"},
@@ -491,7 +496,7 @@ class TestEntriesFromTemplate:
         got = entries_from_template(schedule, _WEEK)
         assert len(got) == 2
         work, sleep = got
-        assert work.state == "active" and work.occupancy == 0.75
+        assert work.state == "active" and work.occupancy == 0.5
         assert sleep.state == "offline" and sleep.occupancy == 0.5
         # from > to は日跨ぎ（月 23:00 → 火 07:00）
         assert sleep.start_at == datetime(2026, 7, 6, 23, 0)
@@ -1308,6 +1313,149 @@ class TestFireSuddenEvent:
         # 予定は insert 済みで残るが、シーン選出はまだこれを拾ってよい
         assert sqlite_store.get_setting(scene_run_key(entry.id), "") == ""
         assert ruling_calls == []
+
+
+
+class TestSuddenEventSituation:
+    """突発イベントの GM 具体化に発火時の状況を渡し、合わない種を見送れることを検証する。
+
+    背景: 土曜に「退勤後の寄り道判断」の種が当たり、GM が駅の場面にしたため、キャラが休日に
+    いきなり駅にいて戸惑った（2026-12-19）。具体化の GM には種と発火時刻しか渡っていなかった。
+    いまは曜日・その日の扱い（例外日・祝日）・その時刻の予定を渡し、どう読み替えても合わなければ
+    GM が [EVENT: なし] を返して流す。シーンの口火にも同じ「その時刻の予定」を添える。
+    """
+
+    def _seed(self, sqlite_store, char, fire_at, category="退勤後の寄り道判断"):
+        return sqlite_store.create_schedule_entry(
+            character_id=char.id, start_at=fire_at,
+            end_at=fire_at + timedelta(hours=1),
+            origin="adhoc", source="world", status="pending", occupancy=0.0,
+            label=category,
+            payload={"kind": "sudden_event_seed", "category": category},
+        )
+
+    def _patch_scene(self, monkeypatch, scene_spy=None):
+        monkeypatch.setattr(
+            events_module, "_run_event_scene", scene_spy or _async_return({"error": None}),
+        )
+        import backend.services.schedule.dilemma as dilemma_module
+        monkeypatch.setattr(
+            dilemma_module, "run_collision_ruling", _async_return({"status": "skipped"}),
+        )
+
+    async def test_gm_receives_weekday_and_current_plan(self, sqlite_store, monkeypatch):
+        """GM へ曜日つきの発火日時と、その時刻の予定（占有圧最大）が渡ること。"""
+        char = _make_character(sqlite_store, living_schedule_enabled=1)
+        sat = _MON + timedelta(days=5)  # 2026-07-11（土）
+        fire = sat.replace(hour=8, minute=15)
+        self._seed(sqlite_store, char, fire)
+        sqlite_store.create_schedule_entry(
+            character_id=char.id, start_at=sat.replace(hour=2),
+            end_at=sat.replace(hour=9), state="offline", status="planned",
+            occupancy=0.5, label="就寝",
+        )
+        seen: dict = {}
+
+        async def spy_gm(state, char_, category, fire_at, situation):
+            seen["situation"] = situation
+            return "[EVENT: なし]"
+
+        monkeypatch.setattr(events_module, "_ask_gm_to_concretize", spy_gm)
+        self._patch_scene(monkeypatch)
+        await run_pending_sudden_events(_make_event_state(sqlite_store), fire)
+
+        text = "\n".join(seen["situation"])
+        assert "07/11（土）08:15" in text
+        assert "その時刻の予定: 就寝（offline・02:00〜09:00）" in text
+
+    async def test_day_override_is_passed(self, sqlite_store, monkeypatch):
+        """例外日なら「この日の扱い」が GM へ渡ること（平日でも休日扱いの日を見分けられる）。"""
+        char = _make_character(
+            sqlite_store, living_schedule_enabled=1,
+            availability_schedule={
+                "mon": [{"from": "09:00", "to": "18:00", "label": "仕事"}],
+                "exceptions": {_MON.date().isoformat(): {"as": "sun", "label": "有休"}},
+            },
+        )
+        fire = _MON.replace(hour=13)
+        self._seed(sqlite_store, char, fire)
+        seen: dict = {}
+
+        async def spy_gm(state, char_, category, fire_at, situation):
+            seen["situation"] = situation
+            return "[EVENT: なし]"
+
+        monkeypatch.setattr(events_module, "_ask_gm_to_concretize", spy_gm)
+        self._patch_scene(monkeypatch)
+        await run_pending_sudden_events(_make_event_state(sqlite_store), fire)
+
+        text = "\n".join(seen["situation"])
+        assert "この日の扱い: 日曜と同じ扱い — 有休" in text
+        assert "その時刻の予定: なし（空いている時間）" in text
+
+    async def test_no_event_skips_without_insert(self, sqlite_store, monkeypatch):
+        """GM が [EVENT: なし] を返したら insert せず skipped で流れ、シーンも走らないこと。"""
+        char = _make_character(sqlite_store, living_schedule_enabled=1)
+        fire = _MON.replace(hour=13)
+        self._seed(sqlite_store, char, fire)
+        monkeypatch.setattr(
+            events_module, "_ask_gm_to_concretize",
+            _async_return("休日なので仕事の連絡は来ない。\n[EVENT: なし]"),
+        )
+        scene_calls: list[int] = []
+
+        async def spy_scene(*a, **k):
+            scene_calls.append(1)
+            return {"error": None}
+
+        self._patch_scene(monkeypatch, spy_scene)
+        await run_pending_sudden_events(_make_event_state(sqlite_store), fire)
+
+        assert sqlite_store.list_schedule_entries(char.id, statuses=["planned"]) == []
+        assert sqlite_store.list_schedule_entries(char.id, statuses=["pending"]) == []
+        assert scene_calls == []
+
+    async def test_scene_gets_plan_line_before_insert(self, sqlite_store, monkeypatch):
+        """シーンの口火へ渡す「その時刻の予定」は insert 前の予定であること（突発自身ではない）。"""
+        char = _make_character(sqlite_store, living_schedule_enabled=1)
+        fire = _MON.replace(hour=13)
+        self._seed(sqlite_store, char, fire, category="取引先からの連絡")
+        sqlite_store.create_schedule_entry(
+            character_id=char.id, start_at=_MON.replace(hour=12),
+            end_at=_MON.replace(hour=15), status="planned", occupancy=0.5, label="ゲーム",
+        )
+        monkeypatch.setattr(
+            events_module, "_ask_gm_to_concretize",
+            _async_return("[EVENT: 13:00-14:00 | 取引先から電話 | busy | 強]"),
+        )
+        seen: dict = {}
+
+        async def spy_scene(state, char_, event, category, plan_line=""):
+            seen["plan_line"] = plan_line
+            return {"error": None}
+
+        self._patch_scene(monkeypatch, spy_scene)
+        await run_pending_sudden_events(_make_event_state(sqlite_store), fire)
+
+        assert seen["plan_line"].startswith("その時刻の予定: ゲーム")
+
+
+class TestDescribeDayOverride:
+    """describe_day_override（その日が曜日テンプレと違う扱いになるときの1文）を検証する。"""
+
+    def test_normal_day_is_none(self):
+        """例外日でも祝日でもない日は None。"""
+        assert describe_day_override({"mon": []}, date(2026, 7, 6)) is None
+
+    def test_exception_day(self):
+        """手入力の例外日は「◯曜と同じ扱い — ラベル」になる。"""
+        schedule = {"exceptions": {"2026-07-06": {"as": "sun", "label": "有休"}}}
+        assert describe_day_override(schedule, date(2026, 7, 6)) == "日曜と同じ扱い — 有休"
+
+    def test_off_day(self):
+        """as: off は「予定なし」になる。"""
+        schedule = {"exceptions": {"2026-07-06": {"as": "off"}}}
+        assert describe_day_override(schedule, date(2026, 7, 6)) == "予定なし（終日そのままの時間）"
 
 
 # ---------------------------------------------------------------------------
